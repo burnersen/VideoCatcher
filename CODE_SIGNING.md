@@ -79,7 +79,7 @@ your other files.
   `Get-FileHash VideoCatcher.exe` and compare.
 - **Signature** (once active): right-click `VideoCatcher.exe` > *Properties* >
   *Digital Signatures*. A signed release shows *SignPath Foundation*.
-- **Build it yourself:** see [Building it yourself](README.md#-building-it-yourself).
+- **Build it yourself:** see [Building it yourself](MANUAL.md#-building-it-yourself).
 
 ## Reporting a problem
 
