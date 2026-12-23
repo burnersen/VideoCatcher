@@ -116,6 +116,9 @@ export async function startWindow({ exe, run, out, chromium, onWindow }) {
       await page.waitForFunction(() => document.getElementById("link").value === "" && !document.getElementById("add").disabled, null, { timeout: 15000 });
     })),
     cancel: async (id) => { await page.click(`#job-${id} button[data-action="cancel"]`); },
+    // Many starts at the same moment, as from a few quick clicks in the browser.
+    crowd: (links) => { for (const l of links) spawn(own, ["--add", l], { cwd: home, stdio: "ignore" }); },
+    answers: () => Promise.race([page.evaluate(() => document.title.length >= 0), sleep(5000).then(() => false)]),
     stop: async () => {
       await browser.close().catch(() => {}); // only the connection; the window ends below
       try { execFileSync("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" }); } catch { /* it has ended already */ }

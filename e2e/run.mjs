@@ -128,6 +128,20 @@ async function one(c) {
   return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}` };
 }
 
+// Every click in the extension starts VideoCatcher.exe once more, which hands
+// its link to the open window: many at once must neither be lost nor stop
+// the window. Only on Windows, where there is a window.
+async function crowd() {
+  const links = Array.from({ length: 12 }, (_, i) => `${site.A}/m/movie.mp4?crowd=${i}`);
+  program.crowd(links);
+  const mine = () => jobs().filter((j) => links.includes(j.url));
+  const end = Date.now() + 90000;
+  while (Date.now() < end && !(mine().length >= links.length && mine().every((j) => ["done", "failed"].includes(j.status)))) await sleep(500);
+  const got = mine(), done = got.filter((j) => j.status === "done").length, answers = await program.answers();
+  return { name: "crowd", ok: got.length === links.length && done === links.length && answers === true,
+    why: `${links.length} starts at once: ${got.length} in the list, ${done} done, the window ${answers ? "answers" : "stands still"}` };
+}
+
 try {
   // A few at a time: they mostly wait.
   const waiting = [...list];
@@ -141,6 +155,11 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
+  if (program.crowd && (only.length === 0 || only.includes("crowd"))) {
+    const t = Date.now(), r = await crowd().catch((e) => ({ name: "crowd", ok: false, why: "test broke: " + (e && e.stack || e) }));
+    results.push(r);
+    console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);
+  }
 } finally {
   await context.close();
   await shot("window");
