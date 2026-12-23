@@ -69,7 +69,7 @@ folder takes the keys over at its start.
 |---|---|
 | `background.js` (`webRequest`) | every request of a tab that was answered with a video: streams and files by the end of the address, the type of the answer, a stream named behind the `?`, the file name of a download, and what the browser itself loads into a `<video>`; with the Referer the request really had. Requests of a service worker belong to the tab of its site |
 | `page.js` (inside the page, world `MAIN`) | the start of what `fetch` and `XMLHttpRequest` bring, also in workers the page makes from memory: an answer that begins like an HLS list, a DASH or a Smooth Streaming manifest is a stream, and one that begins like a video file is a file (with picture, sound or both), whatever address and type say. It also knows whether an HLS list holds all qualities or one, how long that one is, and whether it is live. A list the player builds in the page's memory has no address; `page.js` passes on the list itself (see "A list built in memory" below). JSON answers, scripts and players in the page (JW Player, video.js) are looked through for links to streams and files ("named", listed after what was really loaded). It notes when a player asks for copy protection |
-| `content.js` (next to the page) | the videos the page names (`<video>`, `<audio>`, `<source>`, also in shadow trees), a video playing from memory (`blob:`), and a player inside a frame, whose address is listed as a page to send |
+| `content.js` (next to the page, with `ahead.js`) | the videos the page names (`<video>`, `<audio>`, `<source>`, also in shadow trees), a video playing from memory (`blob:`), and a player inside a frame, whose address is listed as a page to send |
 
 `page.js` tells `content.js` only the link (an event on the document),
 `content.js` tells `background.js`, which checks every field again
@@ -259,7 +259,7 @@ last seconds.
 
 The last way, for players that load their video in a form only they can read:
 whatever they do, in the end they hand pieces of a normal video to the
-browser. After "Record this tab" the page loads anew, and `page.js` copies
+browser. After "Record the video" the page loads anew, and `page.js` copies
 what goes through the browser's `MediaSource` (and files a page puts together
 itself and plays from a `blob:`), each piece with its place in time:
 
@@ -288,6 +288,28 @@ WebM), sorts them by their time, leaves out what was loaded twice (the later
 one, usually the better quality, stays), handles a change of quality, and
 FFmpeg puts picture and sound into one file without changing them. Holes are
 counted and shown.
+
+**As fast as it loads** (`ahead.js`, since 0.10.9): a player loads a piece of
+the film ahead of the picture (hls.js for example 30 seconds) and waits then.
+So `content.js` moves the picture to 2 seconds before the end of what is there
+without a hole, and the player goes on loading. It never moves past that end,
+so nothing is left out. `ahead.js` only decides, from what `content.js` reads
+off the `<video>`:
+
+- The first 8 seconds play as they are: time to choose the quality.
+- A player that began in the middle is sent back to the start.
+- When the picture gets better (a player in "Auto" begins small), `page.js`
+  empties the player's store up to there, as browsers do it themselves when it
+  gets full, and the player loads the start once more. The player does not
+  notice, what it wants to do in that moment waits.
+- Pieces that do not say their own time (MPEG-TS, raw AAC) cannot be
+  put in order later, so with them nothing is loaded twice.
+- When more than 32 MB are not written yet, it waits. The background script
+  replies to every piece with `wrote`.
+- A part that does not come within 20 seconds is skipped, and counted as a
+  hole in the end.
+- Videos under 90 seconds, files, and pages that take the jump back play 4
+  times as fast. Live streams are left alone.
 
 **Adverts:** many players let go of the film to show one, and feed it anew
 afterwards, as a new `source`. So the end a player announces (`endOfStream`)

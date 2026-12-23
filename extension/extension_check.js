@@ -588,7 +588,7 @@ function load(api) {
   // calls it), content.js outside it, and web pages only.
   check("page scripts: page.js in the page, content.js beside it", manifest.content_scripts.length === 2 &&
     manifest.content_scripts[0].world === "MAIN" && manifest.content_scripts[0].js.join() === "page.js" &&
-    manifest.content_scripts[1].world === undefined && manifest.content_scripts[1].js.join() === "content.js", manifest.content_scripts);
+    manifest.content_scripts[1].world === undefined && manifest.content_scripts[1].js.join() === "ahead.js,content.js", manifest.content_scripts);
   for (const c of manifest.content_scripts) {
     check(`page script ${c.js}: every frame, at the start, web pages only`, c.all_frames === true && c.run_at === "document_start" &&
       JSON.stringify(c.matches) === '["http://*/*","https://*/*"]', c);

@@ -122,6 +122,7 @@ const popup = {
   async showItems() {
     const list = $("items");
     list.textContent = "";
+    $("record").disabled = !this.canRecord();
     if (!this.tab) return;
     const got = await api.storage.session.get(tabKey(this.tab.id));
     const tab = got[tabKey(this.tab.id)] || { items: [] };
@@ -137,9 +138,12 @@ const popup = {
     $("nothing").hidden = items.length > 0 || hidden || tab.locked === true;
     $("locked-video").hidden = tab.locked !== true;
     if (tab.locked) $("hidden-video").hidden = true;
-    // A player that shows no stream: recording is what is left.
-    if (hidden && !tab.locked) $("record-box").open = true;
+    $("record").disabled = !this.canRecord() || tab.locked === true;
     for (const item of items) list.append(this.itemRow(item));
+  },
+
+  canRecord() {
+    return !!this.tab && /^https?:/i.test(this.tab.url || "");
   },
 
   // showRecording says how the recording of this tab goes (recorder.js).
@@ -151,9 +155,9 @@ const popup = {
     this.recording = running;
     const button = $("record");
     button.textContent = msg(running ? "recordStop" : "record");
-    button.className = running ? "recording" : "";
+    button.className = running ? "recording" : "primary";
     $("record-hint").hidden = running;
-    if (rec) $("record-box").open = true;
+    $("record-fast").disabled = running; // it counts when the page loads anew
     const out = $("record-state");
     out.hidden = !rec;
     if (!rec) return;
@@ -202,9 +206,8 @@ const popup = {
     this.texts();
     this.tab = await this.currentTab();
     const settings = await api.storage.local.get(["withCookies", "recordFast"]);
-    $("record-fast").checked = !!settings.recordFast;
+    $("record-fast").checked = settings.recordFast !== false;
     $("record-fast").addEventListener("change", (e) => api.storage.local.set({ recordFast: e.target.checked }));
-    $("record").disabled = !this.tab || !/^https?:/i.test(this.tab.url || "");
     $("record").addEventListener("click", () => this.toggleRecording());
     $("with-cookies").checked = !!settings.withCookies;
     $("with-cookies").addEventListener("change", (e) => api.storage.local.set({ withCookies: e.target.checked }));

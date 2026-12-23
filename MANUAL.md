@@ -30,7 +30,7 @@
 - **Drag and drop, or Ctrl+V:** drag a link from the browser onto the window, or press Ctrl+V anywhere in it. One link is looked up, several are added straight away; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
 - **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into Video-Catcher. When a newer Video-Catcher is out, the window says so at the bottom, with a link to the release; it installs nothing by itself.
 - **Errors in plain words:** "The site only shows this video to logged-in users" instead of a Python traceback, with what to do about it. What yt-dlp said is one click away, and **Copy details** puts everything a bug report needs into the clipboard.
-- **Straight from the browser:** the Video-Catcher extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, and sends them with one click. When a player gives nothing away, it can record the video while it plays, in full quality ([below](#-browser-extension)).
+- **Straight from the browser:** the Video-Catcher extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, and sends them with one click. When a player gives nothing away, it records the video, in full quality and as fast as it loads ([below](#-browser-extension)).
 - **Links from outside:** `VideoCatcher.exe --add <link>`, `videocatcher://` links and a bookmarklet ([how it works](docs/browser-bridge.md)).
 - **English and German,** light or dark like Windows.
 
@@ -59,9 +59,12 @@ It finds them in several ways, because sites hide their videos differently: by t
 **A list that opens only once:** some sites hand out the list of a stream a single time, to the player. The extension sends the player's copy along, and Video-Catcher uses it when the link is refused.
 
 <a id="recording"></a>
-**Nothing works: record the video while it plays.** Every player has to hand the video to the browser in the end. Open **Nothing else works?** in the extension's window and click **Record this tab**: the page loads anew, you start the video, choose the best quality in the player and let it play to the end. What the player gets is written along as it is, in full quality, without picking up anything from the screen; Video-Catcher then puts it together in the right order. It ends by itself after the film, or with **Stop and save**.
-   - Leave the tab open and do not jump: parts that were never played are missing, and the window says so.
-   - **Play it 4 times as fast** saves time: the film plays without sound, the recording has the sound all the same. If the player stutters, turn it off.
+**Record the video: works with almost every player.** Every player has to hand the video to the browser in the end. Click **Record the video** at the top of the extension's window: the page loads anew, you start the video and choose the quality in the player. What the player gets is written along as it is, in full quality, without picking up anything from the screen; Video-Catcher then puts it together in the right order. It ends by itself after the film, or with **Stop and save**.
+   - **As fast as it loads** (on by default): the picture jumps again and again to just before the end of what the player has loaded, so the player goes on loading without a break. Nothing is left out: it never jumps past what is loaded. A film takes about as long as a download of it, the first seconds play normally so you can choose the quality. The film plays without sound meanwhile, the recording has it. Short videos and players that take the jumps back play 4 times as fast instead. If a player stutters, turn it off: then the film plays in real time.
+   - Choose a **fixed quality** in the player if it has a choice. With "Auto" the player decides, and it may change in the middle of the film. What it loaded in a smaller picture at the start is loaded again in the better one.
+   - A player that goes on where you stopped last time is sent back to the start.
+   - Leave the tab open and do not jump yourself. If a part is missing in the end, the window says so.
+   - When the list below shows a video, **Download** next to it is the quicker way.
    - Adverts do not matter: the recording goes on through them, before the film and in the middle, and they are left out when they are much shorter than the film.
    - It takes room on the disk while it runs (about the size of the film, twice for a moment at the end).
    - Videos with copy protection (DRM: Netflix, Disney+, Prime Video and others) are not recorded; the extension says so.

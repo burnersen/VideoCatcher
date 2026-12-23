@@ -50,6 +50,33 @@ async function playHLS(video, url, getText, load) {
   await feed(video, sb, parts, load);
   ms.endOfStream();
 }
+// follow plays a long film like hls.js: it loads the part the picture needs
+// next, waits when enough is there, says "end" after the last one, and
+// loads what is missing when the picture goes back.
+async function follow(video, { count, ahead, from, quality }) {
+  const load = async (n) => new Uint8Array(await bytes("/x/q/" + n)).map((b) => b ^ 0x5a).buffer;
+  const ms = await openMedia(video); const sb = ms.addSourceBuffer(fullType); ms.duration = count * 4;
+  const have = new Set(); let now = "", over = false;
+  if (from) video.currentTime = from;
+  for (;;) {
+    if (quality() !== now) {
+      if (now) { await new Promise((ok) => { sb.addEventListener("updateend", ok, { once: true }); sb.remove(0, Infinity); }); have.clear(); }
+      now = quality(); await append(sb, await load(now + "/99"));
+    }
+    const at = video.currentTime; let i = Math.floor(at / 4 + 0.01);
+    while (have.has(i)) i++;
+    if (i >= count) { if (!over) { over = true; ms.endOfStream(); } if (have.size === count) return; }
+    if (i >= count || i * 4 - at > ahead) {
+      // Events as well: the timers of a tab in the background are slow.
+      await new Promise((ok) => { setTimeout(ok, 50); for (const n of ["seeking", "timeupdate"]) video.addEventListener(n, ok, { once: true }); });
+      continue;
+    }
+    const part = await load(now + "/" + (i % 6));
+    if (now !== quality()) continue;
+    sb.timestampOffset = Math.floor(i / 6) * 24;
+    await append(sb, part); have.add(i); over = false;
+  }
+}
 const video = () => document.querySelector("video");
 const go = (fn) => { fn().catch((e) => { document.title = "FAILED " + e; console.error(e); }); video() && video().play().catch(() => {}); };
 `;
@@ -69,7 +96,7 @@ function pack(js) {
 // The cases. "send" says what the test sends: "best" (the first entry of the
 // extension's list), "page" (the page itself, as pasted into the window),
 // "record" (nothing was found, the player is recorded). "min" is how long
-// the result has to be, "height" how high; "max" where it is longer than 40 seconds; "first" the link that must come to
+// the result has to be, "height" how high; "max" where it is longer than 40 seconds; "within" how many seconds it may take; "fast: false" a recording that plays as it is; "first" the link that must come to
 // the top of the list before it is sent (Firefox slows down the timers of tabs in the background).
 export function cases(A, B) {
   const full = { min: 22, height: 360 };
@@ -204,6 +231,19 @@ export function cases(A, B) {
           await advert();
           (await begin(14, 24)).endOfStream();
         });`) },
+    // Long films, fast: "within" is what it may take on a busy computer (4
+    // times as fast would take over 130 seconds with the start), and nothing
+    // of the film may lack. This player keeps its own list of what it loaded
+    // and does not see when the browser lets go of something.
+    { name: "record-fast", what: "a film of 8 minutes whose player loads 30 seconds ahead", send: "record", sound: true, min: 479, max: 481, height: 360, within: 100,
+      html: () => player(`go(() => follow(video(), { count: 120, ahead: 30, quality: () => "high" }));`) },
+    { name: "record-resume", what: "the same, but the player goes on where the visitor stopped the last time", send: "record", sound: true, min: 479, max: 481, height: 360, within: 100,
+      html: () => player(`go(() => follow(video(), { count: 120, ahead: 30, from: 300, quality: () => "high" }));`) },
+    { name: "record-better", what: "the visitor chooses a better quality after some seconds", send: "record", sound: true, min: 479, max: 481, height: 360, within: 100,
+      html: () => player(`let q = "low"; setTimeout(() => { q = "high"; }, 6000); go(() => follow(video(), { count: 120, ahead: 30, quality: () => q }));`) },
+    { name: "record-back", what: "a page that takes every jump back: it plays 4 times as fast", send: "record", sound: true, min: 95, max: 97, height: 360,
+      html: () => player(`let last = 0; const v = video(); v.addEventListener("timeupdate", () => { if (!v.seeking) last = v.currentTime; });
+        v.addEventListener("seeking", () => { if (Math.abs(v.currentTime - last) > 1) v.currentTime = last; }); go(() => follow(v, { count: 24, ahead: 30, quality: () => "high" }));`) },
     { name: "embed", what: "a player of another site in a frame, its stream wants that site as referer", send: "best", ...full,
       html: () => `<iframe src="${B}/embed/player" width="660" height="400" allow="autoplay"></iframe>` },
     { name: "frame-blob", what: "a player in a frame the page wrote itself", send: "best", ...full,

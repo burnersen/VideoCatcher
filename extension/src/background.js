@@ -233,7 +233,7 @@ async function startRecording(tabId, options) {
   const tab = await api.tabs.get(tabId);
   const state = await readTab(tabId);
   if (state.locked) return { ok: false, code: "locked" };
-  const reply = await recorder.start(tab, { fast: !!(options && options.fast) || (await api.storage.local.get("recordFast")).recordFast === true });
+  const reply = await recorder.start(tab, { fast: options && "fast" in options ? options.fast === true : (await api.storage.local.get("recordFast")).recordFast !== false });
   if (reply.ok) await api.tabs.reload(tabId);
   return reply;
 }

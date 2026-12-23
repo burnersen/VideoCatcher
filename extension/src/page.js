@@ -539,6 +539,7 @@
     let taken = null; // called when a piece has arrived in Video-Catcher
     const info = new WeakMap(); // SourceBuffer -> { source, track, cut, media }
     const sourceIds = new WeakMap(); // MediaSource -> number
+    let medias = []; // the MediaSources that are in use
 
     function send(message, bytes) {
       if (on === false || isLocked) return;
@@ -574,6 +575,7 @@
       port.onmessage = (m) => {
         if (m.data && "record" in m.data) start(m.data.record);
         else if (m.data && m.data.taken && taken) taken();
+        else if (m.data && m.data.drop > 0) drop(m.data.drop, m.data.length);
       };
     }
     if (typeof window.addEventListener === "function") {
@@ -603,6 +605,49 @@
       }
     }
 
+    // drop empties the store of a film up to a place, as browsers do it
+    // themselves when it gets full. The player hears nothing of it, and what
+    // it wants to feed in that moment waits until it is done.
+    const dropping = new Map(); // SourceBuffer -> what the player wants meanwhile
+    function drop(to, length) {
+      for (const media of medias) {
+        try {
+          if (media.readyState !== "open" || Math.abs(media.duration - length) > 6) continue;
+          for (const sb of media.sourceBuffers) {
+            if (sb.updating || dropping.has(sb) || !info.has(sb)) continue;
+            dropping.set(sb, []);
+            try {
+              info.get(sb).remove.call(sb, 0, to);
+            } catch (e) {
+              dropping.delete(sb);
+            }
+          }
+        } catch (e) {
+          // The player has let go of it.
+        }
+      }
+    }
+    function onDropEvent(e) {
+      const later = dropping.get(e.target);
+      if (!later) return;
+      e.stopImmediatePropagation();
+      if (e.type !== "updateend") return;
+      dropping.delete(e.target);
+      for (const fn of later) {
+        try {
+          fn();
+        } catch (err) {
+          e.target.dispatchEvent(new Event("updateend")); // refused: the player goes on and loads it again
+        }
+      }
+    }
+    // waits says whether a drop is under way; the call is made after it.
+    function waits(buffer, name, args) {
+      const later = dropping.get(buffer);
+      if (later) later.push(() => buffer[name](...args));
+      return !!later;
+    }
+
     function hook(win) {
       const ms = win.MediaSource && win.MediaSource.prototype;
       const sb = win.SourceBuffer && win.SourceBuffer.prototype;
@@ -613,16 +658,23 @@
         try {
           const source = idOf(this);
           const track = this.sourceBuffers.length;
-          info.set(buffer, { source, track, cut: false, media: this });
+          info.set(buffer, { source, track, cut: false, media: this, remove: pageRemove });
           note("fed to the browser: " + String(args[0]).slice(0, 80));
           send({ what: "track", source, track, mime: String(args[0]).slice(0, 200) }, 0);
+          if (on !== false) {
+            // Before the player can listen: what drop does is not its business.
+            for (const name of ["updatestart", "update", "updateend"]) buffer.addEventListener(name, onDropEvent);
+            if (!medias.includes(this)) medias = [...medias.filter((m) => m.readyState !== "closed"), this];
+          }
         } catch (e) {
           // The page has its buffer; only the recording would lack it.
         }
         return buffer;
       };
+      const pageRemove = sb.remove;
       const pageAppend = sb.appendBuffer;
       sb.appendBuffer = function appendBuffer(...args) {
+        if (waits(this, "appendBuffer", args)) return;
         let copy = null;
         const at = info.get(this);
         if (at && on !== false && !isLocked) {
@@ -640,12 +692,18 @@
         }
         return result;
       };
+      if (typeof pageRemove === "function") {
+        sb.remove = function remove(...args) {
+          if (!waits(this, "remove", args)) return pageRemove.apply(this, args);
+        };
+      }
       // After these the browser starts reading anew: a piece that was not
       // complete is dropped, so the recording must not join over it.
       for (const name of ["abort", "changeType"]) {
         const pageOwn = sb[name];
         if (typeof pageOwn !== "function") continue;
         sb[name] = function (...args) {
+          if (waits(this, name, args)) return;
           const at = info.get(this);
           if (at) at.cut = true;
           return pageOwn.apply(this, args);

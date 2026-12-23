@@ -232,42 +232,89 @@
   function record(channel, fast) {
     const out = api.runtime.connect({ name: "vc-record" });
     let open = true;
+    let best = null; // the longest video of this frame: the film, not an advert
+    let late = 0; // bytes that are not written yet
+    let fed = false; // a player feeds the video piece by piece
+    let raw = false; // pieces the program cannot put in order (mediaparts.go)
+    let held = null; // the player says it is done, but a part was left out
+    let heldAt = 0;
+    const ahead = globalThis.vcAhead.make();
     out.onDisconnect.addListener(() => {
       open = false;
       channel.postMessage({ record: false });
     });
-    out.onMessage.addListener((m) => { if (m && m.taken) channel.postMessage({ taken: true }); });
+    out.onMessage.addListener((m) => {
+      if (!m) return;
+      if (m.wrote > 0) late -= m.wrote;
+      if (m.taken) channel.postMessage({ taken: true });
+    });
     channel.onmessage = (e) => {
       const m = e.data;
       if (!open || !m || typeof m !== "object") return;
       const bytes = bytesOf(m.data);
+      if (m.what === "track" && m.file !== true) {
+        fed = true;
+        raw = raw || !/^(video|audio)\/(mp4|webm)\b/i.test(m.mime);
+      }
+      if (fast && m.what === "end" && m.file !== true && best && Math.abs(m.seconds - best.duration) < 6 && !ahead.whole(best.duration)) {
+        held = m;
+        heldAt = Date.now();
+        return;
+      }
       if (!bytes) {
         out.postMessage({ what: m.what, source: m.source, track: m.track, mime: m.mime, seconds: m.seconds, file: m.file === true });
         return;
       }
+      late += bytes.length;
       for (let i = 0; i < bytes.length; i += step) {
         out.postMessage({ what: "data", source: m.source, track: m.track, cut: m.cut === true && i === 0, offset: m.offset, length: m.length,
           wait: m.wait === true && i + step >= bytes.length, data: toText(bytes.subarray(i, i + step)) });
       }
     };
     channel.postMessage({ record: true });
-    // Where the video is, for the popup; and faster, if the user wants that.
+
+    // faster gets through the film as fast as it loads (ahead.js); what is
+    // too short for that, or does not go along, plays 4 times as fast.
+    function faster() {
+      const v = best;
+      if (!v || !open) return;
+      const now = Date.now();
+      let act = null;
+      if (fed && !/^https?:/i.test(v.currentSrc)) {
+        const ranges = [];
+        for (let i = 0; i < v.buffered.length; i++) ranges.push([v.buffered.start(i), v.buffered.end(i)]);
+        act = ahead.next(now, { at: v.currentTime, length: v.duration, height: v.videoHeight, paused: v.paused, seeking: v.seeking, ranges, raw }, late);
+      } else if (Number.isFinite(v.duration)) {
+        act = { play: true }; // a file: an advert, mostly
+      }
+      if (act && act.drop) return void channel.postMessage({ drop: act.drop, length: v.duration });
+      if (act && !v.paused) v.muted = true;
+      if (act && act.play && !v.paused && v.playbackRate < 4) v.playbackRate = 4;
+      if (act && "to" in act) v.currentTime = act.to;
+      if (held && (ahead.whole(v.duration) || now - heldAt > 60000)) {
+        out.postMessage({ what: "end", source: held.source, seconds: held.seconds, file: false });
+        held = null;
+      }
+    }
+    if (fast) {
+      setInterval(faster, 250);
+      // In a tab in the background timers are slow, the events of a video are not.
+      for (const name of ["timeupdate", "progress", "seeked"]) document.addEventListener(name, (e) => { if (e.target === best) faster(); }, true);
+    }
+
+    // Where the video is, for the popup.
     setInterval(() => {
-      let best = null;
       const all = [];
       const collect = (root, depth) => {
         all.push(...root.querySelectorAll("video"));
         if (depth < 3) for (const el of [...root.querySelectorAll("*")].slice(0, 20000)) { const inside = shadowOf(el); if (inside) collect(inside, depth + 1); }
       };
       collect(document, 0);
+      best = null;
       for (const v of all) if (!best || (v.duration || 0) > (best.duration || 0)) best = v;
       if (!best || !open) return;
-      if (fast && !best.paused && Number.isFinite(best.duration) && best.playbackRate < 4) {
-        best.muted = true;
-        best.playbackRate = 4;
-      }
-      out.postMessage({ what: "time", at: best.currentTime || 0, of: Number.isFinite(best.duration) ? best.duration : 0 });
-    }, 2000);
+      out.postMessage({ what: "time", at: (fast && ahead.loaded(best.duration)) || best.currentTime || 0, of: Number.isFinite(best.duration) ? best.duration : 0 });
+    }, fast ? 1000 : 2000);
   }
 
   try {

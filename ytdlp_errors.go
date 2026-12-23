@@ -213,7 +213,7 @@ const notVideoLine = "the downloaded file is not a video"
 
 const (
 	recGapsMsg  = "The recording has gaps"
-	recGapsHint = "The video was jumped over or stopped to load in places while it was recorded. For a whole one, record it again and let it play without jumping."
+	recGapsHint = "The video was jumped over or stopped to load in places while it was recorded. For a whole one, record it again without jumping yourself. If it happens again, turn off \"As fast as it loads\" in the extension's window."
 
 	gapsMsg  = "Some parts of this video are missing on the site's server"
 	gapsHint = "The rest was downloaded. The picture may jump where a part is missing."
