@@ -88,8 +88,9 @@ func NewApp(paths appPaths, logger *slog.Logger) *App {
 	plugins, err := installPlugin(paths.DataDir)
 	if err != nil {
 		logger.Warn("yt-dlp runs without the plugin", "err", err) // most sites do not need it
+	} else {
+		ts.Plugins = plugins
 	}
-	ts.Plugins = plugins
 	rt, err := loadRuntime()
 	if err != nil {
 		logger.Error("runtime.json", "err", err) // a build mistake; TestRuntimeJSONIsValid catches it

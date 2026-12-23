@@ -47,6 +47,8 @@ jobs:
           pip install --quiet --user "yt-dlp[default,curl-cffi]"
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"
           npx playwright install --with-deps chromium
+      - name: the plugin stays out of the own network
+        run: python3 e2e/plugin_check.py
       - name: end to end
         env:
           E2E_DIR: ${{ runner.temp }}/e2e

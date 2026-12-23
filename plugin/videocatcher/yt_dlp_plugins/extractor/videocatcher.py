@@ -12,16 +12,22 @@
 #  3. If yt-dlp finds nothing on a page, the page is read more closely: links
 #     in scripts and JSON, written with escapes, packed, as base64, and
 #     embedded players two levels deep, each asked with the page it is on.
+#     What the scripts of the page ask for (a list without a name, the
+#     settings of the player as JSON) is asked as well.
 #  4. A stream that is live says so.
 #
 # Everything read here comes from web pages: it is only ever searched for web
-# links, never run.
+# links, never run. A page on the internet never leads into the own network
+# (own_network): it could reach the router or a service of this computer.
 import base64
 import binascii
+import functools
 import hashlib
 import html as htmllib
+import ipaddress
 import json
 import re
+import socket
 import urllib.parse
 import xml.etree.ElementTree
 
@@ -38,6 +44,8 @@ MAX_FRAMES = 10  # embedded pages read for one link
 MAX_DEPTH = 3  # a player in a player in a player
 MAX_TEXT = 6 << 20  # a page of script heavy sites has 1 to 3 MB
 MAX_CHECKS = 6  # links without an extension that are looked into
+MAX_CALLS = 6  # addresses the page's scripts ask, that are asked as well
+MAX_ANSWER = 1 << 20  # of the answer to one of them
 
 FILE_EXTS = 'mp4|m4v|webm|mkv|mov|flv|avi|ogv|mpg|mpeg|3gp|wmv'
 AUDIO_EXTS = 'mp3|m4a|aac|ogg|opus|flac|wav'
@@ -63,6 +71,16 @@ RE_FRAME_SRC = re.compile(
     r'''(?ix)(?:^|[\s"'])(?:data-)?(?:[a-z]+-)*(?:src|url|embed|iframe|frame|player|lazy|litespeed-src|link)\s*=\s*(?P<q>["']?)(?P<url>[^\s"'<>]+)(?P=q)''')
 RE_FRAME_KEY = re.compile(
     r'''(?ix)["']?\b(?:embed_?url|embed_?link|iframe(?:_?(?:url|src))?|player_?(?:url|link|src)|frame_?(?:url|src))["']?\s*[:=]\s*(?P<q>["'])(?P<url>(?:https?:)?//[^\s"'<>\\]+|/[^\s"'<>\\]+)(?P=q)''')
+# An address a script hands to something that loads or plays: fetch("..."),
+# x.open("GET", "..."), $.getJSON("..."), hls.loadSource("..."), play(el, "...").
+RE_CALLED = re.compile(
+    r'''(?ix)(?:fetch|open|get|json|ajax|load\w{0,12}|play\w{0,12}|src|source|setup|hls\w{0,12}|stream\w{0,8}|video\w{0,8})\s*\((?:\s*["']GET["']\s*,)?
+    [^"'`;{}]{0,80}(?P<q>["'`])(?P<url>(?:https?:)?//[^\s"'`<>\\]{4,1000}|/[\w%~@+-][^\s"'`<>\\]{0,1000})(?P=q)''')
+# Only what sounds like the film is asked, and nothing that does something.
+RE_FILM_CALL = re.compile(r'(?i)play|video|media|stream|source|config|episode|film|movie|watch|embed|hls|dash|manifest|m3u|clip|vod|content')
+RE_NO_CALL = re.compile(
+    r'(?i)log-?(?:in|out)|sign-?(?:in|out|up)|register|delete|remove|report|subscri|track|analytic|telemetry|beacon|stat(?:s|istic)|count|rating|vote|like|comment|history|progress|search|related|recommend|suggest|playlists?$'
+    r'|\$\{|\.(?:js|mjs|css|html?|jpe?g|png|gif|webp|avif|svg|ico|woff2?|vtt|srt|wasm|mp3)(?:$|\?)')
 RE_PICTURE = re.compile(r'(?i)data:(?:image|font|audio|application/(?:font|x-font))[\w/.+;=-]{0,80};base64,[A-Za-z0-9+/=]{100,}')
 RE_HEIGHT = re.compile(r'(?i)(?<![0-9])(2160|1440|1080|720|576|540|480|360|320|270|240|180|144)p?(?![0-9])')
 RE_DIMENSIONS = re.compile(r'(?<!\d)(\d{3,4})x(\d{3,4})(?!\d)')
@@ -174,6 +192,22 @@ def layers(page):
     return out
 
 
+@functools.lru_cache(maxsize=256)
+def own_network(host):
+    """Whether a host is this computer or in the own network, by its address."""
+    try:
+        found = {info[4][0].partition('%')[0] for info in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        return False  # not known here: nothing can be reached there either, or a proxy asks for it
+    return any(not ipaddress.ip_address(ip).is_global for ip in found)
+
+
+def leads_inside(url, page_url):
+    """A link of a page on the internet to an address in the own network."""
+    host, page_host = (urllib.parse.urlparse(u).hostname or '' for u in (url, page_url))
+    return host != page_host and own_network(host) and not own_network(page_host)
+
+
 class Candidate:
     def __init__(self, url, pos, layer, height, sure):
         self.url, self.pos, self.layer, self.height, self.sure = url, pos, layer, height, sure
@@ -219,6 +253,9 @@ def candidates(page, base):
         for sure, regex in ((True, RE_MEDIA), (False, RE_KEYED)):
             for m in regex.finditer(text):
                 raw = m['url'].strip()
+                # "/v.mp4?start=" + n: a script puts the piece it wants
+                # behind it; without that it is the whole film.
+                raw = re.sub(r'(?:[?&][\w-]+=)+$', '', raw)
                 url = urllib.parse.urljoin(base, raw)
                 if not url.startswith(('http://', 'https://')) or len(url) > 4096:
                     continue
@@ -234,6 +271,20 @@ def candidates(page, base):
                 found.append(c)
     found.sort(key=lambda c: (not c.sure, c.layer, c.pos))
     return found
+
+
+def called(page, base):
+    """Addresses the scripts of a page ask for, as far as they sound like the film."""
+    seen, result = {base.partition('#')[0]}, []
+    for text in layers(page):
+        for m in RE_CALLED.finditer(text):
+            url = urllib.parse.urljoin(base, m['url'].strip()).partition('#')[0]
+            path = url.partition('//')[2].partition('/')[2]
+            if url in seen or not url.startswith(('http://', 'https://')) or not RE_FILM_CALL.search(path) or RE_NO_CALL.search(path) or RE_SIDE.search('/' + path):
+                continue
+            seen.add(url)
+            result.append(url)
+    return result
 
 
 def frames(page, base):
@@ -377,7 +428,7 @@ class VideoCatcherGenericIE(GenericIE, plugin_name='videocatcher'):
             return embeds
         plain, _ = unsmuggle_url(url, {})
         self.to_screen('Reading the page more closely')
-        state = {'frames': 0, 'seen': {plain.partition('#')[0]}, 'checks': 0}
+        state = {'frames': 0, 'seen': {plain.partition('#')[0]}, 'checks': 0, 'calls': 0}
         info = self._vc_scan(urlh.url if urlh else plain, webpage, dict(info_dict), state, 1)
         return [info] if info else []
 
@@ -403,31 +454,55 @@ class VideoCatcherGenericIE(GenericIE, plugin_name='videocatcher'):
             if c.sure or state['checks'] >= MAX_CHECKS:
                 continue
             state['checks'] += 1
-            info = self._vc_look(c, page_url, video_id)
+            info = self._vc_look(c.url, page_url, video_id)
+            if info:
+                return info
+        for url in called(page, page_url):
+            if url in state['seen'] or state['calls'] >= MAX_CALLS:
+                continue
+            state['seen'].add(url)
+            state['calls'] += 1
+            answer = []
+            info = self._vc_look(url, page_url, video_id, answer=answer)
+            if not info and answer and depth < MAX_DEPTH:
+                info = self._vc_scan(page_url, answer[0], info_dict, state, depth + 1)
             if info:
                 return info
         return None
 
     def _vc_from_lists(self, lists, page_url, video_id):
         for c in lists[:MAX_CHECKS]:
-            info = self._vc_look(c, page_url, video_id)
+            info = self._vc_look(c.url, page_url, video_id, c.height)
             if info:
                 return info
         return None
 
-    def _vc_look(self, c, page_url, video_id):
-        """Opens a link and says what it is, by its first bytes."""
+    def _vc_open(self, url, page_url, video_id, **kwargs):
+        """Asks for a link of a page, but never for one that leads into the own network."""
+        refused = ExtractorError('The page leads into the own network', expected=True)
+        if leads_inside(url, page_url):
+            raise refused
+        response = super()._request_webpage(url, video_id, **kwargs)
+        if leads_inside(response.url or url, page_url):  # redirected there
+            response.close()
+            raise refused
+        return response
+
+    def _vc_look(self, url, page_url, video_id, height=None, answer=None):
+        """Opens a link and says what it is, by its first bytes. Words go into answer, if that is a list."""
         try:
-            response = super()._request_webpage(c.url, video_id, note=f'Looking into a link of the page ({c.ext or "no extension"})',
-                                                headers={'Referer': page_url, 'Accept-Encoding': 'identity'})
+            response = self._vc_open(url, page_url, video_id, note='Looking into a link of the page',
+                                     headers={'Referer': page_url, 'Accept-Encoding': 'identity'})
             head = response.read(512)
             kind = list_kind(head)
             if kind:
-                info = self._vc_list_info(c.url, {'referer': page_url, 'force_videoid': video_id},
+                info = self._vc_list_info(url, {'referer': page_url, 'force_videoid': video_id},
                                           FoundList(kind, response, (head + response.read()).decode('utf-8', 'ignore').lstrip('\ufeff')))
                 del info['title']  # the page has a better one
                 return info if info['formats'] else None
             ext = magic_ext(head)
+            if not ext and answer is not None and b'\0' not in head:
+                answer.append((head + response.read(MAX_ANSWER)).decode('utf-8', 'ignore'))
             response.close()
         except Exception as e:  # one link of many: the next one
             self.write_debug(f'link not usable: {e}')
@@ -435,13 +510,13 @@ class VideoCatcherGenericIE(GenericIE, plugin_name='videocatcher'):
         if not ext:
             return None
         self.report_detected('video file')
-        return {'id': video_id, 'formats': [{'url': c.url, 'ext': ext, 'height': c.height, 'http_headers': {'Referer': page_url}}]}
+        return {'id': video_id, 'formats': [{'url': url, 'ext': ext, 'height': height, 'http_headers': {'Referer': page_url}}]}
 
     def _vc_files(self, files, page_url, video_id):
         """The first video of the page, with all its qualities."""
         group = []
         for c in files:
-            if c.ext in AUDIO_EXTS.split('|'):
+            if c.ext in AUDIO_EXTS.split('|') or leads_inside(c.url, page_url):
                 continue
             if not group:
                 group.append(c)
@@ -474,7 +549,7 @@ class VideoCatcherGenericIE(GenericIE, plugin_name='videocatcher'):
             if ie.ie_key() != 'Generic' and ie.suitable(frame):
                 return self.url_result(smuggle_url(frame, {'referer': page_url}), ie)
         try:
-            response = super()._request_webpage(frame, info_dict.get('id'), note='Reading an embedded player', headers={'Referer': page_url})
+            response = self._vc_open(frame, page_url, info_dict.get('id'), note='Reading an embedded player', headers={'Referer': page_url})
             head = response.read(512)
             kind, ext = list_kind(head), magic_ext(head)
             if ext:
