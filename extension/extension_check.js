@@ -584,6 +584,10 @@ function load(api) {
   const mc = JSON.parse(fs.readFileSync(path.join(__dirname, "dist", "chromium", "manifest.json"), "utf8"));
   const mf = JSON.parse(fs.readFileSync(path.join(__dirname, "dist", "firefox", "manifest.json"), "utf8"));
   check("chromium build: worker, key, no gecko", mc.background.service_worker === "background.js" && mc.key && !mc.browser_specific_settings && mc.version === "1.2.3");
+  // Mozilla counts what goes to the program on this PC as well: the links,
+  // the requests' headers and the logins that go along with a video.
+  check("firefox build: says what goes to Video-Catcher",
+    JSON.stringify(mf.browser_specific_settings.gecko.data_collection_permissions.required) === '["authenticationInfo","browsingActivity","websiteContent"]');
   check("firefox build: scripts, gecko, no key", JSON.stringify(mf.background.scripts) === '["common.js","recorder.js","background.js"]' && !mf.key &&
     mf.browser_specific_settings.gecko.id === "videocatcher@burnersen.de" && mf.version === "1.2.3");
 
