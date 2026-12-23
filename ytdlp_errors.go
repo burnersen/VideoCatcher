@@ -224,7 +224,8 @@ const (
 const (
 	expiredMsg  = "The site no longer accepts the link of this video"
 	expiredHint = "Such links are only good for a short time, and often only for the player in the browser. " +
-		"Open the page again, start the video and send it once more; tick \"Send the site's login (cookies) along\" if you are logged in there."
+		"Open the page again, start the video and send it once more; tick \"Send the site's login (cookies) along\" if you are logged in there. " +
+		"A VPN or proxy that only the browser uses gets in the way too: many links are made for one internet address."
 )
 
 // explainEnd explains the end of a job that tried more than one way. A

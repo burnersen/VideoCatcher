@@ -526,6 +526,24 @@ function load(api) {
     } });
     const m2 = await chrome.withLogin(chrome.buildMessage(tab, null), { ...tab, id: 7 }, null);
     check("Chrome: the store of the private window, the next question", chromeAsked.length === 1 && chromeAsked[0].storeId === "1" && !!chromeAsked[0].partitionKey && m2.cookies.includes("sid"), chromeAsked);
+    // The same site in several pages: the cookie of this tab counts, in
+    // whatever order the browser lists them.
+    const apart = (value, more) => ({ ...cookie("player.example", "sid"), value, ...more });
+    const kept = async (list, url) => {
+      const v = load({ cookies: { getAll: async (q) => (q.url.includes("player.example") ? list : []) } });
+      const m = await v.withLogin(v.buildMessage({ ...tab, url }, { url: "https://player.example/x.m3u8" }), { ...tab, url }, null);
+      return m.cookies.split("\n").filter((l) => l.includes("\tsid\t")).map((l) => l.split("\t").pop()).join(" ");
+    };
+    const plain = apart("plain"), here = apart("here", { partitionKey: { topLevelSite: "https://site.example" } }), other = apart("other", { partitionKey: { topLevelSite: "https://other.example" } });
+    for (const list of [[plain, other, here], [here, plain, other], [other, here, plain]]) {
+      check("cookies of an embedded player: the ones of this page count", (await kept(list, "https://www.site.example/watch")) === "here", await kept(list, "https://www.site.example/watch"));
+    }
+    check("... on a subdomain of the page too, not on a name that only ends alike", (await kept([plain, here], "https://a.b.site.example/")) === "here" && (await kept([here, plain], "https://mysite.example/")) === "plain");
+    check("... none for this page: the plain one", (await kept([other, plain], "https://www.site.example/watch")) === "plain");
+    check("... only one there: that one", (await kept([other], "https://www.site.example/watch")) === "other");
+    const isolated = (page) => apart(page, { firstPartyDomain: page });
+    check("... Firefox with first party isolation", (await kept([isolated("other.example"), apart("plain", { firstPartyDomain: "" }), isolated("site.example")], "https://www.site.example/watch")) === "site.example");
+
     const old = load({ cookies: { getAll: async (q) => { if (Object.keys(q).length > 1) throw new Error("no"); return [cookie("site.example", "sid")]; } } });
     const m3 = await old.withLogin(old.buildMessage(tab, null), tab, null);
     check("a browser that only knows the plain question", m3.cookies.includes("sid"));

@@ -147,7 +147,10 @@ The extension takes the cookies of the video's address, of the page and of
 the frame the player sits in, from the cookie store of the tab (a private
 window and a Firefox container have their own). It also asks for the cookies
 the browser keeps apart for an embedded player (partitioned cookies): that
-player is often the one that holds the login.
+player is often the one that holds the login. The same site can have a cookie
+of the same name on its own and one in every page it is embedded in, and the
+file knows only one: the one kept for the page of the tab goes first, then the
+plain one (`inOrder` in `common.js`, since 0.10.8).
 
 ### Links with a token
 
