@@ -36,7 +36,7 @@ for (const d of [out, profile]) fs.mkdirSync(d, { recursive: true });
 const windowed = !!process.env.E2E_EXE;
 let windowPage = null;
 const shot = async (name) => { if (windowPage) await windowPage.screenshot({ path: path.join(run, name + ".png") }).catch((e) => console.log("no picture:", e.message)); };
-const program = await (windowed ? startWindow({ exe: process.env.E2E_EXE, run, out, chromium, onWindow: (p) => { windowPage = p; } }) : startLogic({ root, run, out, profile }));
+const program = await (windowed ? startWindow({ exe: process.env.E2E_EXE, run, out, chromium, onWindow: (p) => { windowPage = p; } }).catch(async (e) => { await shot("window-start"); throw e; }) : startLogic({ root, run, out, profile }));
 const jobs = program.jobs;
 if (windowed) process.env.PATH = program.bin + path.delimiter + process.env.PATH; // its FFmpeg makes and checks the films
 const media = path.join(work, "media");

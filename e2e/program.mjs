@@ -90,7 +90,7 @@ export async function startWindow({ exe, run, out, chromium, onWindow }) {
   const bin = path.join(data, "bin");
   for (;;) {
     const have = ["yt-dlp.exe", "ffmpeg.exe", "ffprobe.exe", "deno.exe"].every((f) => fs.existsSync(path.join(bin, f)));
-    if (have && (await page.locator("#tools").innerText()).toLowerCase().includes("ready")) break;
+    if (have && await page.locator("#tools .tool.ready").count() === 3) break;
     if (Date.now() - began > 300000) throw new Error("the programs are not there after 5 minutes: " + JSON.stringify(await tools()));
     await sleep(1000);
   }
@@ -105,10 +105,16 @@ export async function startWindow({ exe, run, out, chromium, onWindow }) {
   // The test browser is not one of those VideoCatcher tells: it looks at a key of its own.
   execFileSync("reg", ["add", `HKCU\\Software\\Google\\Chrome for Testing\\NativeMessagingHosts\\${hostName}`, "/ve", "/t", "REG_SZ", "/d",
     path.join(data, "native", hostName + ".chromium.json"), "/f"], { stdio: "ignore" });
+  let adding = Promise.resolve();
   return {
     bin, page,
     jobs: () => jobsIn(data),
-    add: async (link) => { await page.fill("#link", link); await page.click("#add"); },
+    // One link after the other, as with one pair of hands.
+    add: (link) => (adding = adding.catch(() => {}).then(async () => {
+      await page.fill("#link", link);
+      await page.click("#add");
+      await page.waitForFunction(() => document.getElementById("link").value === "" && !document.getElementById("add").disabled, null, { timeout: 15000 });
+    })),
     cancel: async (id) => { await page.click(`#job-${id} button[data-action="cancel"]`); },
     stop: async () => {
       await browser.close().catch(() => {}); // only the connection; the window ends below
