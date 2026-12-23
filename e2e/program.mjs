@@ -13,7 +13,7 @@
 //	startLogic   everywhere else: the Go test program plays the window and
 //	             the helper (e2e_test.go), with the yt-dlp and FFmpeg that
 //	             are installed.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -56,20 +56,24 @@ export async function startLogic({ root, run, out, profile }) {
 }
 
 export async function startWindow({ exe, run, out, chromium, onWindow }) {
-  const home = path.join(run, "Video Catcher Übung"), data = path.join(home, "data"), port = 9333;
+  const home = path.join(run, "Video Catcher Übung"), data = path.join(home, "data"), port = 9333; // testbuild.mjs
   fs.mkdirSync(home, { recursive: true });
   const own = path.join(home, "VideoCatcher.exe");
   fs.copyFileSync(exe, own);
   fs.writeFileSync(path.join(home, "portable.txt"), "");
   fs.writeFileSync(path.join(home, "VideoCatcher.ini"), `downloadFolder = ${out}\r\nparallelDownloads = 4\r\nlanguage = en\r\n`);
-  const app = spawn(own, [], { cwd: home, detached: true, stdio: "ignore",
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` } });
+  const app = spawn(own, [], { cwd: home, detached: true, stdio: "ignore" });
   let gone = false;
   app.on("exit", (code) => { gone = true; console.log("VideoCatcher.exe ended:", code); });
   let browser;
   for (let i = 0; !browser; i++) {
     try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch (e) {
-      if (i > 60 || gone) throw new Error("the window does not answer: " + e.message);
+      if (i > 60 || gone) {
+        // What the web view was really started with tells most.
+        console.log(spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | ForEach-Object CommandLine; " +
+          "Get-NetTCPConnection -State Listen | Where-Object LocalPort -eq " + port + " | Format-List"], { encoding: "utf8" }).stdout);
+        throw new Error("the window does not answer: " + e.message);
+      }
       await sleep(1000);
     }
   }
