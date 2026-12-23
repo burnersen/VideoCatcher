@@ -49,18 +49,21 @@ KEYS = (
     r'|(?:video|stream|hls|dash|mp4|media|content|file|play|playback|source|manifest|playlist|master|embed|progressive|download)_?(?:url|src|file|link|path|uri|hls|source)'
     r'|hls_?\w{0,12}|m3u8\w{0,8}|\w{0,12}m3u8|\d{3,4}p?|auto|hd|sd')
 
+# Every length here has an end, and "//" does not follow a letter: on a page
+# with megabytes of pictures written into it a search would take minutes.
 RE_MEDIA = re.compile(
     rf'''(?ix)
-    (?P<url>(?:https?:)?//[^\s"'<>\\|^`{{}}()\[\]]+?\.(?:{FILE_EXTS}|{AUDIO_EXTS}|{LIST_EXTS})(?:/?\?[^\s"'<>\\|^`]*)?(?=$|[\s"'<>\\|^`,;)\]}}])
-      |(?<=["'(=])/?[\w%~@+-][^\s"'<>\\|^`{{}}()\[\]:]*?\.(?:{FILE_EXTS}|{LIST_EXTS})(?:\?[^\s"'<>\\|^`]*)?(?=["')]))''')
+    (?P<url>(?:https?:|(?<![\w+/:]))//[^\s"'<>\\|^`{{}}()\[\]]{{1,2000}}?\.(?:{FILE_EXTS}|{AUDIO_EXTS}|{LIST_EXTS})(?:/?\?[^\s"'<>\\|^`]*)?(?=$|[\s"'<>\\|^`,;)\]}}])
+      |(?<=["'(=])/?[\w%~@+-][^\s"'<>\\|^`{{}}()\[\]:]{{0,300}}?\.(?:{FILE_EXTS}|{LIST_EXTS})(?:\?[^\s"'<>\\|^`]*)?(?=["')]))''')
 RE_KEYED = re.compile(
     rf'''(?ix)["']?\b(?P<key>{KEYS})["']?\s*[:=]\s*(?P<q>["'])(?P<url>(?:https?:)?//[^\s"'<>\\]+|/[\w%~@+-][^\s"'<>\\]*)(?P=q)''')
 RE_FRAME = re.compile(
-    r'''(?ix)<(?:iframe|frame|embed)\b[^>]*?>''')
+    r'''(?ix)<(?:iframe|frame|embed)\b[^<>]{0,8000}>''')
 RE_FRAME_SRC = re.compile(
     r'''(?ix)(?:^|[\s"'])(?:data-)?(?:[a-z]+-)*(?:src|url|embed|iframe|frame|player|lazy|litespeed-src|link)\s*=\s*(?P<q>["']?)(?P<url>[^\s"'<>]+)(?P=q)''')
 RE_FRAME_KEY = re.compile(
     r'''(?ix)["']?\b(?:embed_?url|embed_?link|iframe(?:_?(?:url|src))?|player_?(?:url|link|src)|frame_?(?:url|src))["']?\s*[:=]\s*(?P<q>["'])(?P<url>(?:https?:)?//[^\s"'<>\\]+|/[^\s"'<>\\]+)(?P=q)''')
+RE_PICTURE = re.compile(r'(?i)data:(?:image|font|audio|application/(?:font|x-font))[\w/.+;=-]{0,80};base64,[A-Za-z0-9+/=]{100,}')
 RE_HEIGHT = re.compile(r'(?i)(?<![0-9])(2160|1440|1080|720|576|540|480|360|320|270|240|180|144)p?(?![0-9])')
 RE_DIMENSIONS = re.compile(r'(?<!\d)(\d{3,4})x(\d{3,4})(?!\d)')
 
@@ -149,7 +152,7 @@ def base64_texts(text):
 
 def layers(page):
     """The page, and what its scripts hold in other clothes."""
-    page = page[:MAX_TEXT]
+    page = RE_PICTURE.sub('', page)[:MAX_TEXT]
     text = unescape_js(page)
     if '&quot;' in text or '&#' in text or '&amp;' in text:
         text = unescape_js(htmllib.unescape(text))

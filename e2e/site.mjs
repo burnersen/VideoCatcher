@@ -132,6 +132,9 @@ export function cases(A, B) {
       html: () => `<p>Film</p><iframe data-lazy="1" data-src="${B}/embed/77" width="640" height="360"></iframe>` },
     { name: "page-script", what: "a pasted page: the link in a script of the page", send: "page", ...full,
       html: () => `<div id="p"></div><script>window.playerSetup = {"sources":[{"file":"\\/ref\\/fmp4\\/master.m3u8","type":"hls"}],"image":"\\/x.jpg"};</script>` },
+    { name: "page-heavy", what: "a pasted page with megabytes of pictures written into it, the link behind them", send: "page", ...full,
+      html: () => `<img src="data:image/png;base64,${Buffer.from(Array.from({ length: 1500000 }, (_, i) => (i * i * 31 + i * 7919) >> 5 & 255)).toString("base64")}">` +
+        `<script>var seen = "${"//a".repeat(200000)}"; window.playerSetup = {"file":"\\/ref\\/fmp4\\/master.m3u8"};</script>` },
     { name: "page-files", what: "a pasted page: one film in two sizes, in an attribute", send: "page", ...full,
       html: () => `<div class="player" data-config="{&quot;mp4&quot;:{&quot;180p&quot;:&quot;/m/small.mp4?res=180p&quot;,&quot;360p&quot;:&quot;/m/movie.mp4?res=360p&quot;}}"></div>` },
     { name: "record-scrambled", what: "parts only the player can read", send: "record", sound: true, min: 20, height: 360,
