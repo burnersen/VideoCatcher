@@ -67,15 +67,17 @@ folder takes the keys over at its start.
 
 | Where | What it sees |
 |---|---|
-| `background.js` (`webRequest`) | every request of a tab: streams and files by the end of the address, the type of the answer, a stream named behind the `?`, the file name of a download; with the Referer the request really had |
-| `page.js` (inside the page, world `MAIN`) | the start of what `fetch` and `XMLHttpRequest` bring: an answer that begins like an HLS list, a DASH or a Smooth Streaming manifest is a stream, whatever its address and type say. It also knows whether an HLS list holds all qualities or one, and how long that one is. A list the player builds in the page's memory has no address; `page.js` passes on the list itself (see "A list built in memory" below) |
-| `content.js` (next to the page) | the videos the page names (`<video>`, `<audio>`, `<source>`, also in open shadow trees), a video playing from memory (`blob:`), and a player inside a frame, whose address is listed as a page to send |
+| `background.js` (`webRequest`) | every request of a tab that was answered with a video: streams and files by the end of the address, the type of the answer, a stream named behind the `?`, the file name of a download, and what the browser itself loads into a `<video>`; with the Referer the request really had. Requests of a service worker belong to the tab of its site |
+| `page.js` (inside the page, world `MAIN`) | the start of what `fetch` and `XMLHttpRequest` bring, also in workers the page makes from memory: an answer that begins like an HLS list, a DASH or a Smooth Streaming manifest is a stream, and one that begins like a video file is a file (with picture, sound or both), whatever address and type say. It also knows whether an HLS list holds all qualities or one, how long that one is, and whether it is live. A list the player builds in the page's memory has no address; `page.js` passes on the list itself (see "A list built in memory" below). JSON answers, scripts and players in the page (JW Player, video.js) are looked through for links to streams and files ("named", listed after what was really loaded). It notes when a player asks for copy protection |
+| `content.js` (next to the page) | the videos the page names (`<video>`, `<audio>`, `<source>`, also in shadow trees), a video playing from memory (`blob:`), and a player inside a frame, whose address is listed as a page to send |
 
 `page.js` tells `content.js` only the link (an event on the document),
 `content.js` tells `background.js`, which checks every field again
 (`pageItems` in `common.js`): a page can make such events up, and all that
 may come of it is a link in a list the user reads. One link found in several
-ways is one entry; what read the answer counts more than the address.
+ways is one entry; what read the answer counts more than the address. When a
+site goes to its next video without loading a new page, what was found
+before keeps the title and address of its own page and moves down the list.
 
 ### Messages
 
@@ -84,9 +86,9 @@ Each message is 4 bytes of length (little endian) and then JSON, both ways.
 | From the extension | Reply |
 |---|---|
 | `{"type":"ping"}` | `{"ok":true,"version":"0.2.0"}` |
-| `{"type":"add","url":...,"pageUrl":...,"title":...,"referer":...,"fileName":...,"cookies":...,"headers":{...}}` | `{"ok":true}` or `{"ok":false,"code":"bad-link"\|"start"\|"bad-message"\|"inbox","error":"..."}` |
+| `{"type":"add","url":...,"pageUrl":...,"title":...,"referer":...,"fileName":...,"cookies":...,"headers":{...},"list":...,"lists":[...],"soundUrl":...}` | `{"ok":true}` or `{"ok":false,"code":"bad-link"\|"start"\|"bad-message"\|"inbox","error":"..."}` |
 
-`code` `start` means the window could not be started; the request stays in
+The messages of a recording are in "Recording" below. `code` `start` means the window could not be started; the request stays in
 the inbox and is taken at the next start.
 
 ### Request files
@@ -114,7 +116,10 @@ The file holds, in version 1:
   "source": "extension",
   "cookies": "# Netscape HTTP Cookie File\n...",
   "headers": { "User-Agent": "Mozilla/5.0 ...", "Origin": "https://example.org", "Authorization": "Bearer ..." },
-  "list": "#EXTM3U\n#EXT-X-STREAM-INF:...\ndata:application/vnd.apple.mpegurl;base64,...\n"
+  "list": "#EXTM3U\n#EXT-X-STREAM-INF:...\ndata:application/vnd.apple.mpegurl;base64,...\n",
+  "lists": [ { "url": "https://cdn.example.org/m.m3u8?once=1", "text": "#EXTM3U\n..." } ],
+  "soundUrl": "https://cdn.example.org/dl/8842",
+  "recording": "0123456789abcdef0123456789abcdef"
 }
 ```
 
@@ -128,6 +133,9 @@ The file holds, in version 1:
 | `cookies` | Optional. The cookies of the site in the Netscape cookie file format, for videos you only see when logged in. Without that option, only the proof of a bot check (see "Sites behind a bot check" below). |
 | `headers` | Optional. Request headers the browser sent for the video, name to value (see below). Added in 0.6.0; older versions ignore the field. |
 | `list` | Optional. An HLS list the player built in the page's memory, as text; `url` is then the page of the player (see "A list built in memory" below). Added in 0.8.0; older versions ignore the field and try the page. |
+| `lists` | Optional. The player's own copies of the HLS lists behind `url`, first the one `url` leads to (at most 60). Used only when the link itself is refused (see "A list that opens only once" below). Added in 0.10.0. |
+| `soundUrl` | Optional. The sound of a video whose picture (`url`) and sound are two files. Added in 0.10.0. |
+| `recording` | Optional. The name of a recording below `recordings\` in the data folder; only the helper writes it. Added in 0.10.0. |
 
 **Cookies** are logins. VideoCatcher writes them into a file of its own for
 exactly one download (`%LOCALAPPDATA%\VideoCatcher\cookies\`, a folder only
@@ -225,6 +233,64 @@ window says "The site keeps the key of this video in its player" and
 nothing is downloaded. If the site hands the key only to its own script,
 yt-dlp asks for it, is refused, and the download fails with the site's
 answer.
+
+### A list that opens only once
+
+Some sites hand out the list of a stream once, or for a few seconds: the
+player gets it, and yt-dlp, which comes second, is refused. `page.js` keeps
+the text of the HLS lists the player loaded, the extension stores them with
+the tab (in memory, at most 2 MB), and sends those that belong to the chosen
+stream as `lists`. Video-Catcher checks them by the same rules as a list
+built in memory and keeps them with the job. The link is tried first; when it
+is refused, the download runs once more with the copy ("link refused, trying
+the player's list"). Lists of a live stream are not used: they name only the
+last seconds.
+
+### Recording
+
+The last way, for players that load their video in a form only they can read:
+whatever they do, in the end they hand pieces of a normal video to the
+browser. After "Record this tab" the page loads anew, and `page.js` copies
+what goes through the browser's `MediaSource` (and files a page puts together
+itself and plays from a `blob:`), each piece with its place in time:
+
+`page.js` → `content.js` (a `MessageChannel` only the two have) → `recorder.js`
+in the background (a port) → the helper, which stays for the whole recording
+(`connectNative`).
+
+| From the extension | Reply |
+|---|---|
+| `{"type":"record","url":...,"pageUrl":...,"title":...,"fileName":...}` | `{"ok":true}`, or `code` `bad-link`, `disk` |
+| `{"type":"record-track","source":1,"track":1,"mime":"video/mp4; codecs=...","file":false}` | `{"ok":true}` |
+| `{"type":"record-data","source":1,"track":1,"offset":0,"cut":false,"data":"<base64>"}` | `{"ok":true}`, or `code` `disk` |
+| `{"type":"record-end"}` | `{"ok":true}`, or `code` `empty`: the recording becomes a request with `recording` |
+| `{"type":"record-cancel"}` | `{"ok":true}`: everything is thrown away |
+
+`source` is a player of the page (an advert and the film are two), `track`
+one of its streams. `cut` says the player threw a half piece away before this
+one, `offset` is how far it moves its times. The helper writes the pieces of
+each track into a file and one line per piece into `index.jsonl`
+(`record.go`). When the browser goes away in the middle, what is there
+counts.
+
+The job then reads the pieces (`mediaparts.go`: fragments of MP4, clusters of
+WebM), sorts them by their time, leaves out what was loaded twice (the later
+one, usually the better quality, stays), handles a change of quality, and
+FFmpeg puts picture and sound into one file without changing them. Holes are
+counted and shown.
+
+**Copy protection:** as soon as a player asks for it (`setMediaKeys`, a
+licence request), the recording ends and is thrown away, and the popup says
+why. The pieces of such a video would be locked anyway.
+
+### Pages of sites yt-dlp does not know
+
+yt-dlp has a general reader for them. Video-Catcher gives it a plugin
+(`plugin/`, handed over with `--plugin-dirs`; yt-dlp itself is not changed)
+that looks closer when that reader finds nothing: links to streams and files
+in scripts (also packed ones, escaped or in base64), in settings of players,
+and in the frames of the page, two frames deep. Each find is checked before
+it counts. The plugin runs only for pages without a reader of their own.
 
 ### When a video is not found
 

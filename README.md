@@ -47,6 +47,10 @@
 - **The settings that matter, in plain words:** quality (best, 4K to 360p, audio only), file format, audio format and quality, subtitles (in the video, as a file, or both), playlists (all or only some entries), file name patterns or a name of your own for one video, cover picture, chapters, YouTube sponsor segments, speed limit.
 - **A real download manager:** a list with progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, search the list, and the list survives a restart. The window title, and with it the taskbar, shows how far the downloads are.
 - **What you downloaded, one click away:** a finished download shows its size, how long it took and when it ended. **Play** opens it, **Show in folder** finds it, a playlist lists all its files, and a click on the site's name copies the link.
+- **Reads pages yt-dlp does not know:** for a site yt-dlp has no reader of its own for, Video-Catcher looks closer at the page: links in its scripts and settings (also packed ones), its embedded players, and what those load.
+- **More than one way to a video:** a link that is refused is not the end. Video-Catcher answers like a browser, uses the player's own copy of the stream list, looks for another quality, or goes to the page the video was found on, one after the other, and says what it is trying.
+- **Streams with a hole:** when a few parts of a stream are gone on the server, the video is saved without them and the window says so.
+- **Live streams:** **Stop and save** keeps what was recorded so far as a finished file, also when the stream breaks off.
 - **Tries again by itself:** when the connection drops, a download waits half a minute, then two minutes, and goes on with what it has, instead of failing at once. Trouble with the video itself (login, DRM, deleted) is not tried again.
 - **Playlists that are not perfect:** when single videos of a playlist cannot be loaded (private, deleted, blocked), the playlist is still done, says how many are missing and why.
 - **Stays awake:** while downloads run or wait, Windows does not go to sleep by itself. You can still send the PC to sleep.
@@ -58,7 +62,7 @@
 - **Drag and drop, or Ctrl+V:** drag a link from the browser onto the window, or press Ctrl+V anywhere in it. One link is looked up, several are added straight away; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
 - **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into Video-Catcher. When a newer Video-Catcher is out, the window says so at the bottom, with a link to the release; it installs nothing by itself.
 - **Errors in plain words:** "The site only shows this video to logged-in users" instead of a Python traceback, with what to do about it. What yt-dlp said is one click away, and **Copy details** puts everything a bug report needs into the clipboard.
-- **Straight from the browser:** the Video-Catcher extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, and sends them with one click ([below](MANUAL.md#-browser-extension)).
+- **Straight from the browser:** the Video-Catcher extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, and sends them with one click. When a player gives nothing away, it can record the video while it plays, in full quality ([below](MANUAL.md#-browser-extension)).
 - **Links from outside:** `VideoCatcher.exe --add <link>`, `videocatcher://` links and a bookmarklet ([how it works](docs/browser-bridge.md)).
 - **English and German,** light or dark like Windows.
 

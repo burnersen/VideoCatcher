@@ -15,6 +15,10 @@
 - **The settings that matter, in plain words:** quality (best, 4K to 360p, audio only), file format, audio format and quality, subtitles (in the video, as a file, or both), playlists (all or only some entries), file name patterns or a name of your own for one video, cover picture, chapters, YouTube sponsor segments, speed limit.
 - **A real download manager:** a list with progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, search the list, and the list survives a restart. The window title, and with it the taskbar, shows how far the downloads are.
 - **What you downloaded, one click away:** a finished download shows its size, how long it took and when it ended. **Play** opens it, **Show in folder** finds it, a playlist lists all its files, and a click on the site's name copies the link.
+- **Reads pages yt-dlp does not know:** for a site yt-dlp has no reader of its own for, Video-Catcher looks closer at the page: links in its scripts and settings (also packed ones), its embedded players, and what those load.
+- **More than one way to a video:** a link that is refused is not the end. Video-Catcher answers like a browser, uses the player's own copy of the stream list, looks for another quality, or goes to the page the video was found on, one after the other, and says what it is trying.
+- **Streams with a hole:** when a few parts of a stream are gone on the server, the video is saved without them and the window says so.
+- **Live streams:** **Stop and save** keeps what was recorded so far as a finished file, also when the stream breaks off.
 - **Tries again by itself:** when the connection drops, a download waits half a minute, then two minutes, and goes on with what it has, instead of failing at once. Trouble with the video itself (login, DRM, deleted) is not tried again.
 - **Playlists that are not perfect:** when single videos of a playlist cannot be loaded (private, deleted, blocked), the playlist is still done, says how many are missing and why.
 - **Stays awake:** while downloads run or wait, Windows does not go to sleep by itself. You can still send the PC to sleep.
@@ -26,7 +30,7 @@
 - **Drag and drop, or Ctrl+V:** drag a link from the browser onto the window, or press Ctrl+V anywhere in it. One link is looked up, several are added straight away; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
 - **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into Video-Catcher. When a newer Video-Catcher is out, the window says so at the bottom, with a link to the release; it installs nothing by itself.
 - **Errors in plain words:** "The site only shows this video to logged-in users" instead of a Python traceback, with what to do about it. What yt-dlp said is one click away, and **Copy details** puts everything a bug report needs into the clipboard.
-- **Straight from the browser:** the Video-Catcher extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, and sends them with one click ([below](#-browser-extension)).
+- **Straight from the browser:** the Video-Catcher extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, and sends them with one click. When a player gives nothing away, it can record the video while it plays, in full quality ([below](#-browser-extension)).
 - **Links from outside:** `VideoCatcher.exe --add <link>`, `videocatcher://` links and a bookmarklet ([how it works](docs/browser-bridge.md)).
 - **English and German,** light or dark like Windows.
 
@@ -42,7 +46,7 @@
 
 Some pages show a video without a link yt-dlp can use: the player is built by the page's scripts, often inside an embedded frame from another site, and often only after you click a play button. The extension watches what the page really loads and lists the videos it saw (HLS, DASH and Smooth Streaming streams, video files) in its toolbar button.
 
-It finds them in four ways, because sites hide their videos differently: by the address and type of what the page loads; by looking at the start of the answers the player gets, for streams behind an address that says nothing (`/get.php?id=5`); by the videos the page names itself, also before they are loaded; and by the embedded player's own address, which yt-dlp often knows where the page around it says nothing (listed as **PLAYER**). The best one is on top: a stream with all its qualities before a single quality (shown with its length, so the film is easy to tell from an advert), streams before files. When a video plays but the page keeps its stream out of sight, the button says so instead of "nothing found".
+It finds them in several ways, because sites hide their videos differently: by the address and type of what the page loads; by looking at the start of the answers the player gets, for streams and files behind an address that says nothing (`/get.php?id=5`); by the videos the page names itself, in its text, its scripts and its data, also before they are loaded; and by the embedded player's own address, which yt-dlp often knows where the page around it says nothing (listed as **PLAYER**). A player that loads its video in a background worker is seen too, and picture and sound that come as two files are put together. The best one is on top: a stream with all its qualities before a single quality (shown with its length, so the film is easy to tell from an advert), streams before files. When a video plays but the page keeps its stream out of sight, the button says so instead of "nothing found".
 
 **How to use it:** open the page, start the video (if the page offers several players or hosts, click one), then click the Video-Catcher button in the toolbar and **Download** next to the video. **Send this page** sends the address of the page itself, which is best for the sites yt-dlp knows (YouTube and many more). There is also a right-click menu for pages, links and videos. A video from the extension gets the page title as its file name, and it is downloaded with the settings of the window.
 
@@ -51,6 +55,16 @@ It finds them in four ways, because sites hide their videos differently: by the 
 **Sites behind a bot check (Cloudflare):** such a site lets browsers in and turns everything else away. Video-Catcher then tries once more, answering the way your browser does, and the extension passes along the proof that the site let your browser in (a cookie of the bot check, not a login). Open the page until the video plays, then send it ([how it works](docs/browser-bridge.md#sites-behind-a-bot-check)).
 
 **A stream without a link:** some players build the list of their stream in the page's memory and load only the parts. The extension lists such a stream as "built by the player" and sends the list itself; Video-Catcher checks it (it may only name web links) and hands it to yt-dlp ([how it works](docs/browser-bridge.md#a-list-built-in-memory)). Parts that are locked with a key the player keeps to itself stay locked.
+
+**A list that opens only once:** some sites hand out the list of a stream a single time, to the player. The extension sends the player's copy along, and Video-Catcher uses it when the link is refused.
+
+<a id="recording"></a>
+**Nothing works: record the video while it plays.** Every player has to hand the video to the browser in the end. Open **Nothing else works?** in the extension's window and click **Record this tab**: the page loads anew, you start the video, choose the best quality in the player and let it play to the end. What the player gets is written along as it is, in full quality, without picking up anything from the screen; Video-Catcher then puts it together in the right order. It ends by itself after the film, or with **Stop and save**.
+   - Leave the tab open and do not jump: parts that were never played are missing, and the window says so.
+   - **Play it 4 times as fast** saves time: the film plays without sound, the recording has the sound all the same. If the player stutters, turn it off.
+   - Adverts before the film are left out when they are much shorter than the film.
+   - It takes room on the disk while it runs (about the size of the film, twice for a moment at the end).
+   - Videos with copy protection (DRM: Netflix, Disney+, Prime Video and others) are not recorded; the extension says so.
 
 **A video is not found:** play it, click **Copy a report** in the extension's window and add the text to an [issue](https://github.com/burnersen/VideoCatcher/issues). It lists what the extension saw on the page, with the links shortened so that no key and no login is in it.
 
@@ -62,7 +76,7 @@ It finds them in four ways, because sites hide their videos differently: by the 
    - **Chrome and Edge:** unpack `VideoCatcher-extension-chromium.zip` into a folder that stays (for example `Documents\VideoCatcher-extension`). Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose that folder.
 3. Click the puzzle piece in the toolbar and pin Video-Catcher. The button should say "Connected to Video-Catcher".
 
-**What it may do, and why:** see the requests of the pages and look into the pages themselves (to find videos; it reads and changes nothing on them), keep a list per tab in the browser's memory until the tab or browser closes, add a right-click menu, read a site's cookies only when you tick "Send the site's login along" (without the tick, only the cookies of a bot check like Cloudflare's, which say "this browser was let in" and are no login), remember for a listed video the headers its request had (they leave the browser only with that video, when you click), and talk to Video-Catcher on this PC. It sends nothing to the internet and nothing anywhere before you click. If you moved `VideoCatcher.exe`, start it once from its new place; it updates what the browsers know. After installing or updating the extension, reload the pages that were already open.
+**What it may do, and why:** see the requests of the pages and look into the pages themselves (to find videos; it reads and changes nothing on them), keep a list per tab in the browser's memory until the tab or browser closes, add a right-click menu, read a site's cookies only when you tick "Send the site's login along" (without the tick, only the cookies of a bot check like Cloudflare's, which say "this browser was let in" and are no login), remember for a listed video the headers its request had (they leave the browser only with that video, when you click), hand what a player gets to Video-Catcher while you record a tab, and talk to Video-Catcher on this PC. It sends nothing to the internet and nothing anywhere before you click. If you moved `VideoCatcher.exe`, start it once from its new place; it updates what the browsers know. After installing or updating the extension, reload the pages that were already open.
 
 The extension cannot get around DRM, and it cannot download what a site keeps from you.
 
@@ -106,6 +120,8 @@ An invalid value is reported in the activity log, and its default is used instea
 | Settings | `%APPDATA%\VideoCatcher\VideoCatcher.ini` |
 | yt-dlp, FFmpeg, Deno | `%LOCALAPPDATA%\VideoCatcher\bin\` |
 | Download list | `%LOCALAPPDATA%\VideoCatcher\queue.json` |
+| Recordings from the browser | `%LOCALAPPDATA%\VideoCatcher\recordings\` (removed when the film is made; one that nobody took goes after a day) |
+| Video-Catcher's own part of yt-dlp | `%LOCALAPPDATA%\VideoCatcher\plugin\` (one Python file, written again at every start when it was changed) |
 | Unfinished parts | `%LOCALAPPDATA%\VideoCatcher\partial\` (kept while a download is paused, removed when it ends) |
 | Log | `%LOCALAPPDATA%\VideoCatcher\logs\videocatcher.log` (the helper of the extension: `native-host.log` next to it) |
 | What the browsers know about the extension's helper | `%LOCALAPPDATA%\VideoCatcher\native\` and `HKEY_CURRENT_USER\Software\...\NativeMessagingHosts\de.burnersen.videocatcher` (Chrome, Chromium, Edge, Mozilla) |

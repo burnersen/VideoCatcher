@@ -13,7 +13,7 @@ message, the link and the version, for a bug report.
 | The video is protected against copying (DRM) | yt-dlp cannot download protected videos. |
 | The video is not available in your country | The site decides this by the location of your internet connection. |
 | The video has not started yet | Try again when it is live or has been published. |
-| yt-dlp does not know this site and found no video on this page | A page or a player of a site yt-dlp has no reader for cannot be downloaded by its address. In the browser extension, send a stream from its list (HLS, DASH) instead of the page or the player. If the list shows none, the site keeps its stream out of sight: click "Copy a report" in the extension's window and add it to an issue. |
+| yt-dlp does not know this site and found no video on this page | A page or a player of a site yt-dlp has no reader for cannot be downloaded by its address. In the browser extension, send a stream or file from its list instead of the page or the player. If the list shows none, the site keeps its stream out of sight: record the video while it plays ("Nothing else works?" in the extension's window), and click "Copy a report" there for an issue. |
 | The chosen quality or format is not available for this video | Choose "best" or another quality and try again. |
 | FFmpeg is missing for this download | Click "Check for updates" so VideoCatcher can install it, then try again. |
 | The site is limiting downloads right now | Wait a few minutes and try again, or download fewer videos at the same time. |
@@ -22,12 +22,40 @@ message, the link and the version, for a bug report.
 | The site refused the download | Click "Check for updates"; a new yt-dlp often fixes this. Cookies from your browser can help too. |
 | The site no longer accepts the link of this video | Such links are only good for a short time, and often only for the player in the browser. Open the page again, start the video and send it once more; tick "Send the site's login (cookies) along" if you are logged in there. Video-Catcher has tried the page the video was found on before it says this; while it does, the download says "link refused, trying the page instead". |
 | The video is not available | It may have been deleted or made private. Check the link in your browser. |
+| The site sent a page instead of the video | Open the page in your browser, start the video and send it with the browser extension. What came was a page or a list in words, not a video, so the file was removed. |
+| Some parts of this video are missing on the site's server | The download is done, but the picture may jump where a part is missing: the server does not have those parts, for the browser neither. Video-Catcher asks three times for a part before it goes on without it. If the download failed with this message, try again later. |
+| Most of this stream is not on the server (any more) | Reload the page, start the video and send it again. If it stops playing there too, the site no longer has it. |
+| The recording has gaps | The video is saved, but parts of it were never played, so they are not in it. Record it again and let it play from start to end without jumping. |
+| There is no video in the recording | Record it again: start the video after the page has loaded, and let it play to the end. |
+| The recording needs FFmpeg | Install it in the settings ("Check for updates"), then click "Try again". The recording is kept until then. |
+| The recording could not be made into a video | Click "Try again". If it stays, record it once more, or open an issue with the log. |
 | The disk is full | Free some space or choose another download folder. |
 | VideoCatcher may not write into the download folder | Choose another folder, or check that no other program has the file open. |
 | The site could not be reached | Check the internet connection and try again. Video-Catcher has tried twice more by itself before it says this (after 30 seconds and after 2 minutes); while it does, the download says "site not reached, trying again soon". |
 | Done, with "1 not downloaded" (a playlist) | The other videos are there. The message below and "What yt-dlp said" name the ones that are missing and why (private, deleted, blocked). "Try again" loads the playlist again; what is already in the folder is skipped. |
 | The file is no longer there | **Play** could not find the file: it was moved, renamed or deleted after the download. |
 | yt-dlp could not download this | The message shows what yt-dlp said. Click "Check for updates" and try again; if it stays, open an issue with the log. |
+
+## What the list says while it tries
+
+| Words in the list | What it means |
+|---|---|
+| parts are missing on the server, going on without them | A few parts of the stream are gone there; the video is saved without them. |
+| site wants a browser, trying as one | The site turned yt-dlp away; it asks once more, answering like your browser. |
+| link refused, trying the player's list | The link is used up; the copy of the list your browser had still names all parts. |
+| this quality does not load, looking for one that does | The site refuses the best quality; the next one that loads is taken. |
+| link refused, trying the page instead | The link is no good any more; the page the video was found on is asked for a new one. |
+| recording the live stream | "Stop and save" ends it and keeps what is there. |
+| done, recorded until the stream broke off | The live stream ended without a goodbye; what was there is saved. |
+
+## The browser extension
+
+| Message | What to do |
+|---|---|
+| This video is copy protected (DRM ...) | Such videos are not downloaded and not recorded. |
+| This needs a newer Video-Catcher | The extension is newer than the program. Update Video-Catcher. |
+| Nothing was recorded | No player fed a video to the browser after the page loaded anew. Start the video, and try the normal list first: a plain video file does not need a recording. |
+| The recording could not be written | The disk of Video-Catcher's data folder is full, or it may not write there. What came before is saved. |
 
 ## Programs
 
