@@ -149,6 +149,8 @@ export function cases(A, B) {
       html: () => `<div id="p">Click to play</div><script>fetch("/api/config").then((r) => r.json()).then((c) => { window.cfg = c; });</script>` },
     { name: "page-pieces", what: "a pasted page: a script asks for the file in pieces", send: "page", ...full,
       html: () => player(`const piece = (a, b) => fetch("/m/movie.mp4?sig=1&bytestart=" + a + "&byteend=" + b);`) },
+    { name: "page-check", what: "a pasted page behind a check that knows yt-dlp's Chrome, but not its Firefox", send: "page", ...full,
+      html: () => player(`go(() => { video().src = "/m/movie.mp4?check=1"; });`) },
     { name: "record-scrambled", what: "parts only the player can read", send: "record", sound: true, min: 20, height: 360,
       html: () => player(`go(() => playHLS(video(), "/x/list", async (u) => atob(await (await fetch(u)).text()), async (u) => new Uint8Array(await bytes(u)).map((b) => b ^ 0x5a).buffer));`) },
     { name: "record-two", what: "picture and sound fed apart from a socket like source", send: "record", sound: true, min: 20, height: 360,
@@ -245,6 +247,7 @@ export async function startSite(media) {
     if ((m = /^\/case\/([a-z-]+)$/.exec(p))) {
       const c = list.find((x) => x.name === m[1]);
       if (!c) return text(res, "text/plain", "no such case", 404);
+      if (c.name === "page-check" && !/Firefox\//.test(req.headers["user-agent"])) return text(res, "text/html", "<title>Just a moment...</title>", 403, { "cf-mitigated": "challenge" });
       return text(res, "text/html; charset=utf-8", page(c.title || "Film " + c.name, c.html(Math.random().toString(36).slice(2))), 200,
         c.name === "file-signed" ? { "Set-Cookie": "CloudFront-Signature=abc123; Path=/; HttpOnly" } : {});
     }

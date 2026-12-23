@@ -454,3 +454,12 @@ func browserTarget(userAgent string) string {
 	}
 	return "chrome"
 }
+
+// otherTarget is the browser for one more try: some sites know the one
+// yt-dlp plays, but not the other.
+func otherTarget(userAgent string) string {
+	if browserTarget(userAgent) == "firefox" {
+		return "chrome"
+	}
+	return "firefox"
+}

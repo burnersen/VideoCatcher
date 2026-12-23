@@ -199,7 +199,9 @@ link. Three things help such a download through, in this order:
    the link came from): yt-dlp then answers the way that browser does. The
    list says "site wants a browser, trying as one". Same link, same cookies,
    same headers. This comes before "the page instead" above, and the page is
-   then tried the same way.
+   then tried the same way. When all of that is refused too, the last try
+   answers like the other browser (Firefox instead of Chrome, or the other
+   way round), without the first one's `User-Agent`.
 3. **A clear word at the end.** If the wall stays shut, the download fails
    with "The site checks for a real browser and did not let Video-Catcher
    in", and "What yt-dlp said" keeps the lines of every try. A yt-dlp build
