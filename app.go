@@ -62,6 +62,7 @@ type App struct {
 	update string               // a newer VideoCatcher ("1.2.3"), or ""
 	title  string               // the window title as it was last set
 	ready  chan struct{}        // closed when startup is done
+	second sync.Mutex           // held while a second start is handled
 }
 
 // maxProbes: looked-up links kept for the file name preview.
@@ -382,10 +383,19 @@ func (a *App) afterAllDone(action string) {
 // "--add <link>" or through a videocatcher:// link. The running window
 // takes the job and comes to the front.
 func (a *App) onSecondInstance(data options.SecondInstanceData) {
-	<-a.ready
-	a.intake.handleArgs(data.Args, a.accept)
-	wailsruntime.WindowUnminimise(a.ctx)
-	wailsruntime.WindowShow(a.ctx)
+	// It must return at once. Wails (v2.17) hands the starts over one by one
+	// from the thread of the window, through a channel with one place: while
+	// this waits for the window (title, show) and two more starts come, the
+	// window waits for this, and everything stands still for good. Every
+	// click in the browser's extension is such a start.
+	go func() {
+		<-a.ready
+		a.second.Lock() // one after the other: the same link twice is seen
+		defer a.second.Unlock()
+		a.intake.handleArgs(data.Args, a.accept)
+		wailsruntime.WindowUnminimise(a.ctx)
+		wailsruntime.WindowShow(a.ctx)
+	}()
 }
 
 func (a *App) emit(name string, data any) {
