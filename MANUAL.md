@@ -62,7 +62,7 @@ It finds them in several ways, because sites hide their videos differently: by t
 **Nothing works: record the video while it plays.** Every player has to hand the video to the browser in the end. Open **Nothing else works?** in the extension's window and click **Record this tab**: the page loads anew, you start the video, choose the best quality in the player and let it play to the end. What the player gets is written along as it is, in full quality, without picking up anything from the screen; Video-Catcher then puts it together in the right order. It ends by itself after the film, or with **Stop and save**.
    - Leave the tab open and do not jump: parts that were never played are missing, and the window says so.
    - **Play it 4 times as fast** saves time: the film plays without sound, the recording has the sound all the same. If the player stutters, turn it off.
-   - Adverts before the film are left out when they are much shorter than the film.
+   - Adverts do not matter: the recording goes on through them, before the film and in the middle, and they are left out when they are much shorter than the film.
    - It takes room on the disk while it runs (about the size of the film, twice for a moment at the end).
    - Videos with copy protection (DRM: Netflix, Disney+, Prime Video and others) are not recorded; the extension says so.
 

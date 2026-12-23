@@ -212,7 +212,7 @@ function fakePage(answers, more) {
 
   // --- page.js: recording ---
   {
-    class SourceBuffer { appendBuffer(d) { if (d === "bad") throw new Error("no"); this.got = (this.got || 0) + (d.byteLength || 0); } abort() {} }
+    class SourceBuffer { constructor() { this.to = 0; } get buffered() { return { length: this.to > 0 ? 1 : 0, end: () => this.to }; } appendBuffer(d) { if (d === "bad") throw new Error("no"); this.got = (this.got || 0) + (d.byteLength || 0); } abort() {} }
     class MediaSource { constructor() { this.sourceBuffers = []; this.duration = 120; } addSourceBuffer() { const b = new SourceBuffer(); this.sourceBuffers.push(b); return b; } endOfStream() { this.over = true; } }
     const make = () => {
       const p = fakePage({}, { MediaSource: class extends MediaSource {}, SourceBuffer });
@@ -235,8 +235,20 @@ function fakePage(answers, more) {
     let threw = false;
     try { sb.appendBuffer("bad"); } catch (e) { threw = true; }
     check("a cut and an offset are noted, a refused piece is not recorded", a.out.length === 3 && a.out[2].cut === true && a.out[2].offset === 30 && threw, a.out);
+    check("a piece says how long the whole video is", a.out[2].length === 120, a.out[2]);
+    // A player says "end" too when it lets go of a video, to show an advert.
+    sb.to = 30;
     ms.endOfStream();
-    check("the end, with the length", a.out[3].what === "end" && a.out[3].seconds === 120 && ms.over === true, a.out[3]);
+    check("not the end: only the first seconds are there", a.out.length === 3 && ms.over === true, a.out);
+    const gone = new a.p.win.MediaSource();
+    gone.endOfStream();
+    check("not the end: the player has let go of its buffers", a.out.length === 3, a.out);
+    sb.to = 118;
+    ms.endOfStream();
+    check("the end, with the length", a.out.length === 4 && a.out[3].what === "end" && a.out[3].seconds === 120, a.out[3]);
+    ms.duration = Infinity;
+    ms.endOfStream();
+    check("a video whose length nobody knows ends as the player says", a.out.length === 5 && a.out[4].what === "end", a.out[4]);
     check("the browser still gets everything", sb.got === 7, sb.got);
 
     const b = make();
@@ -296,14 +308,23 @@ function fakePage(answers, more) {
     const b = await run();
     await b.rec.start(b.tab, {});
     const f = b.connect(0);
-    f.say({ what: "data", source: 1, track: 1, data: "AAAA" });
+    f.say({ what: "end", source: 1, seconds: 3000 });
+    await settle(120);
+    check("an end before anything came ends nothing", b.rec.has(7));
+    f.say({ what: "data", source: 1, track: 1, data: "AAAA", length: 20 });
     f.say({ what: "end", source: 1, seconds: 20 });
     await settle(100);
+    check("the length of the video goes along", b.sent.at(-1).type === "record-data" && b.sent.at(-1).length === 20, b.sent.at(-1));
+    const film = b.connect(1), preview = b.connect(2);
+    film.say({ what: "time", at: 5, of: 3000 });
+    preview.say({ what: "time", at: 9, of: 30 });
+    f.say({ what: "data", source: 1, track: 1, data: "AAAA" });
     check("after a short one (an ad) it goes on", b.rec.has(7));
     f.say({ what: "data", source: 2, track: 1, data: "AAAA" });
     f.say({ what: "end", source: 2, seconds: 3000 });
     await settle(120);
     check("after the film it ends by itself", !b.rec.has(7) && b.states["rec:7"].state === "done", b.states);
+    check("shown was the film, not a preview in another frame", b.states["rec:7"].at === 5 && b.states["rec:7"].of === 3000, b.states["rec:7"]);
 
     const c = await run();
     await c.rec.start(c.tab, {});

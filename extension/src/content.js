@@ -219,6 +219,15 @@
     return btoa(s);
   }
 
+  // bytesOf gives the bytes of a piece, or null. In Firefox a piece still
+  // belongs to the page's world: it is no ArrayBuffer of this script and
+  // must not be read, only a copy of it may.
+  function bytesOf(data) {
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    if (Object.prototype.toString.call(data) !== "[object ArrayBuffer]") return null;
+    return new Uint8Array(structuredClone(data));
+  }
+
   const step = 1536 * 1024; // what one message to Video-Catcher may hold
   function record(channel, fast) {
     const out = api.runtime.connect({ name: "vc-record" });
@@ -231,13 +240,13 @@
     channel.onmessage = (e) => {
       const m = e.data;
       if (!open || !m || typeof m !== "object") return;
-      if (!(m.data instanceof ArrayBuffer)) {
+      const bytes = bytesOf(m.data);
+      if (!bytes) {
         out.postMessage({ what: m.what, source: m.source, track: m.track, mime: m.mime, seconds: m.seconds, file: m.file === true });
         return;
       }
-      const bytes = new Uint8Array(m.data);
       for (let i = 0; i < bytes.length; i += step) {
-        out.postMessage({ what: "data", source: m.source, track: m.track, cut: m.cut === true && i === 0, offset: m.offset,
+        out.postMessage({ what: "data", source: m.source, track: m.track, cut: m.cut === true && i === 0, offset: m.offset, length: m.length,
           wait: m.wait === true && i + step >= bytes.length, data: toText(bytes.subarray(i, i + step)) });
       }
     };

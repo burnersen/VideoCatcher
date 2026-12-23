@@ -167,7 +167,8 @@ download through:
    passed to yt-dlp as arguments: some sites make a link for exactly these
    two and refuse it to any other. A link that is sent before the player
    asked for it had no request of its own; it goes with the two the browser
-   last used for a page (`withBrowser`, since 0.10.6). All others are logins like cookies: they are written into a
+   last used for a page (`withBrowser`, since 0.10.7). All others are
+   logins like cookies: they are written into a
    file next to the cookie file, in yt-dlp's configuration format, which
    yt-dlp reads with `--config-locations`; the file is deleted with the
    cookie file. yt-dlp sends these headers with every request of the
@@ -267,13 +268,14 @@ in the background (a port) → the helper, which stays for the whole recording
 |---|---|
 | `{"type":"record","url":...,"pageUrl":...,"title":...,"fileName":...}` | `{"ok":true}`, or `code` `bad-link`, `disk` |
 | `{"type":"record-track","source":1,"track":1,"mime":"video/mp4; codecs=...","file":false}` | `{"ok":true}` |
-| `{"type":"record-data","source":1,"track":1,"offset":0,"cut":false,"data":"<base64>"}` | `{"ok":true}`, or `code` `disk` |
+| `{"type":"record-data","source":1,"track":1,"offset":0,"length":3430.74,"cut":false,"data":"<base64>"}` | `{"ok":true}`, or `code` `disk` |
 | `{"type":"record-end"}` | `{"ok":true}`, or `code` `empty`: the recording becomes a request with `recording` |
 | `{"type":"record-cancel"}` | `{"ok":true}`: everything is thrown away |
 
 `source` is a player of the page (an advert and the film are two), `track`
 one of its streams. `cut` says the player threw a half piece away before this
-one, `offset` is how far it moves its times. The helper writes the pieces of
+one, `offset` is how far it moves its times, `length` how long the player
+says the whole video is (seconds, 0: not known; since 0.10.6). The helper writes the pieces of
 each track into a file and one line per piece into `index.jsonl`
 (`record.go`). When the browser goes away in the middle, what is there
 counts.
@@ -283,6 +285,15 @@ WebM), sorts them by their time, leaves out what was loaded twice (the later
 one, usually the better quality, stays), handles a change of quality, and
 FFmpeg puts picture and sound into one file without changing them. Holes are
 counted and shown.
+
+**Adverts:** many players let go of the film to show one, and feed it anew
+afterwards, as a new `source`. So the end a player announces (`endOfStream`)
+counts only when the video is there up to its length, and sources whose video
+has the same `length` become one film, unless their pieces for the same time
+differ (`sameVideo` in `record.go`).
+
+**Firefox** gives `content.js` the pieces as objects of the page, which it may
+not read; it works with a copy (`bytesOf`).
 
 **Copy protection:** as soon as a player asks for it (`setMediaKeys`, a
 licence request), the recording ends and is thrown away, and the popup says
