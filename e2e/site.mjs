@@ -68,7 +68,7 @@ function pack(js) {
 // The cases. "send" says what the test sends: "best" (the first entry of the
 // extension's list), "page" (the page itself, as pasted into the window),
 // "record" (nothing was found, the player is recorded). "min" is how long
-// the result has to be, "height" how high.
+// the result has to be, "height" how high; "max" where it is longer than 40 seconds.
 export function cases(A, B) {
   const full = { min: 22, height: 360 };
   return [
@@ -178,6 +178,27 @@ export function cases(A, B) {
           const one = async (sb, n) => { const b = new Uint8Array(await bytes("/x/webm/" + n)).map((x) => x ^ 0x5a); for (let i = 0; i < b.length; i += 70001) await append(sb, b.slice(i, i + 70001)); };
           await Promise.all([one(sv, "v"), one(sa, "a")]);
           ms.endOfStream();
+        });`) },
+    // As players do it that show an advert in the place of the film: they let
+    // go of the film, which has only begun, and feed it anew after the
+    // advert, once from its start and once from where it was.
+    { name: "record-advert", what: "a film that makes room for adverts and is fed anew", send: "record", sound: true, min: 94, max: 98, height: 360,
+      html: () => player(`go(async () => {
+          const v = video(), full = 96;
+          const load = async (n) => new Uint8Array(await bytes("/x/q/high/" + n)).map((b) => b ^ 0x5a).buffer;
+          const begin = async (from, to) => {
+            const ms = await openMedia(v); const sb = ms.addSourceBuffer(fullType); ms.duration = full;
+            await append(sb, await load(99));
+            for (let i = from; i < to; i++) { sb.timestampOffset = Math.floor(i / 6) * 24; await append(sb, await load(i % 6)); }
+            return ms;
+          };
+          const advert = async () => { v.removeAttribute("src"); v.load(); await wait(8000); };
+          let ms = await begin(0, 8);
+          ms.removeSourceBuffer(ms.sourceBuffers[0]); ms.endOfStream(); // the way of hls.js
+          await advert();
+          (await begin(0, 15)).endOfStream(); // and of others
+          await advert();
+          (await begin(14, 24)).endOfStream();
         });`) },
     { name: "embed", what: "a player of another site in a frame, its stream wants that site as referer", send: "best", ...full,
       html: () => `<iframe src="${B}/embed/player" width="660" height="400" allow="autoplay"></iframe>` },

@@ -19,6 +19,7 @@ import path from "node:path";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hostName = "de.burnersen.videocatcher";
+const firefoxID = "videocatcher@burnersen.de";
 const chromeOrigin = "chrome-extension://lmloindgceipinokjbodjgcbfmihmlhd/";
 
 function jobsIn(data) {
@@ -39,12 +40,17 @@ export async function startLogic({ root, run, out, profile }) {
   fs.writeFileSync(helper, `#!/bin/sh\nVIDEOCATCHER_E2E=host VIDEOCATCHER_HOME='${home}' exec '${exe}' "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(profile, "NativeMessagingHosts", hostName + ".json"), JSON.stringify({
     name: hostName, description: "test", path: helper, type: "stdio", allowed_origins: [chromeOrigin] }));
+  // Firefox looks for its helpers in the home folder, so it gets one of its own.
+  const browserHome = path.join(run, "firefox-home"), hosts = path.join(browserHome, ".mozilla", "native-messaging-hosts");
+  fs.mkdirSync(hosts, { recursive: true });
+  fs.writeFileSync(path.join(hosts, hostName + ".json"), JSON.stringify({
+    name: hostName, description: "test", path: helper, type: "stdio", allowed_extensions: [firefoxID] }));
   const appLog = fs.createWriteStream(path.join(run, "app.log"));
   const app = spawn(exe, [], { env: { ...env, VIDEOCATCHER_E2E: "app" }, stdio: ["pipe", "pipe", "pipe"] });
   app.stdout.pipe(appLog, { end: false });
   app.stderr.pipe(appLog, { end: false });
   return {
-    bin,
+    bin, browserHome,
     jobs: () => jobsIn(data),
     add: async (link) => { app.stdin.write(`add ${link}\n`); },
     cancel: async (id) => { app.stdin.write(`cancel ${id}\n`); },

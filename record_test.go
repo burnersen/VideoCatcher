@@ -8,9 +8,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -127,6 +129,110 @@ func TestAssemble(t *testing.T) {
 	a = &assembler{r: r, ffmpeg: "ffmpeg", work: work, logger: slog.New(slog.DiscardHandler)}
 	if _, _, err := a.assemble(context.Background(), empty, out, "Film"); !errors.Is(err, errEmptyRecording) {
 		t.Errorf("empty recording: %v", err)
+	}
+}
+
+// Players show an advert in the place of the film and feed the film anew
+// after it, from its start or from where it was: that is one film. Two films
+// of the same length are not.
+func TestAssembleVideoFedAnew(t *testing.T) {
+	video, sound := testStart(1000, "avc1"), testStart(1000, "mp4a")
+	const long = 3430.74
+	at := func(source, track int, length float64) recordLine {
+		return recordLine{What: "data", Source: source, Track: track, Length: length}
+	}
+	kinds := func(source int) []recordLine {
+		return []recordLine{{What: "track", Source: source, Track: 1, Mime: "audio/mp4"}, {What: "track", Source: source, Track: 2, Mime: "video/mp4"}}
+	}
+	part := func(n uint64, name string) []byte { return testPiece(n*30_000, 30, 1000, filler+name) }
+	for _, tc := range []struct {
+		name  string
+		again [][]byte // the pictures of the third source
+		snd   []byte
+		long  float64
+		want  [][]string // the marks in each file, in order
+	}{
+		{"from its start", [][]byte{part(0, "<one>"), part(1, "<two>"), part(2, "<three>")}, testPiece(0, 90, 1000, "<sound>"), long + 0.01,
+			[][]string{{"<one>", "<two>", "<three>", "<sound>"}}},
+		{"from where it was", [][]byte{part(2, "<three>"), part(3, "<four>")}, testPiece(60_000, 60, 1000, "<sound>"), long,
+			[][]string{{"<one>", "<two>", "<three>", "<four>", "<begin>", "<sound>"}}},
+		{"another film as long", [][]byte{part(0, "<other>"), part(1, "<other2>")}, testPiece(0, 60, 1000, "<sound>"), long,
+			[][]string{{"<one>", "<two>", "<begin>"}, {"<other>", "<other2>", "<sound>"}}},
+		{"another length", [][]byte{part(0, "<one>"), part(1, "<two>")}, testPiece(0, 60, 1000, "<sound>"), long + 1,
+			[][]string{{"<one>", "<two>", "<begin>"}, {"<one>", "<two>", "<sound>"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lines, bodies := kinds(1), [][]byte{nil, nil}
+			add := func(l recordLine, b []byte) { lines, bodies = append(lines, l), append(bodies, b) }
+			add(at(1, 1, 0), sound) // the player has not said yet how long it is
+			add(at(1, 2, 0), video)
+			add(at(1, 2, long), part(0, "<one>"))
+			add(at(1, 2, long), part(1, "<two>"))
+			add(at(1, 1, long), testPiece(0, 60, 1000, "<begin>"))
+			add(recordLine{What: "track", Source: 2, Track: 1, Mime: "video/mp4"}, nil) // the advert
+			add(at(2, 1, 5), video)
+			add(at(2, 1, 5), testPiece(0, 5, 1000, "<advert>"))
+			for _, l := range kinds(3) {
+				add(l, nil)
+			}
+			add(at(3, 1, tc.long), sound)
+			add(at(3, 2, tc.long), video)
+			for _, b := range tc.again {
+				add(at(3, 2, tc.long), b)
+			}
+			add(at(3, 1, tc.long), tc.snd)
+			rec := writeRecording(t, t.TempDir(), testRecID, lines, bodies)
+			a := &assembler{r: &fakeFFmpeg{}, ffmpeg: "ffmpeg", work: t.TempDir(), logger: slog.New(slog.DiscardHandler)}
+			files, gaps, err := a.assemble(context.Background(), rec, t.TempDir(), "Film")
+			if err != nil || len(files) != len(tc.want) || gaps != 0 {
+				t.Fatalf("files %v, %d gaps, %v; want %d files", files, gaps, err, len(tc.want))
+			}
+			for i, f := range files {
+				got, err := os.ReadFile(f)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if marks := regexp.MustCompile(`<\w+>`).FindAllString(string(got), -1); !slices.Equal(marks, tc.want[i]) {
+					t.Errorf("file %d holds %v, want %v", i, marks, tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// The bytes of several files read as if they were one, also over an edge.
+func TestRecordedBytes(t *testing.T) {
+	dir := t.TempDir()
+	var track *recTrack
+	for i, b := range []string{"abc", "defgh", "ij"} {
+		p := filepath.Join(dir, string(rune('0'+i)))
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		one := &recTrack{path: p, size: int64(len(b)), pieces: []recPiece{{Size: 1}}}
+		if track == nil {
+			track = one
+		} else {
+			track.add(one)
+		}
+	}
+	if track.size != 10 || track.pieces[0].Size != 3 || track.pieces[1].Size != 5 || !track.pieces[1].Cut {
+		t.Errorf("track %+v", track)
+	}
+	r, err := track.open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for off := int64(0); off < 10; off++ {
+		b := make([]byte, 6)
+		n, err := r.ReadAt(b, off)
+		if want := "abcdefghij"[off:min(10, off+6)]; string(b[:n]) != want || (n < 6) != errors.Is(err, io.EOF) {
+			t.Errorf("at %d: %q, %v; want %q", off, b[:n], err, want)
+		}
+	}
+	if n, err := r.ReadAt(make([]byte, 1), 10); n != 0 || !errors.Is(err, io.EOF) {
+		t.Errorf("behind the end: %d, %v", n, err)
 	}
 }
 

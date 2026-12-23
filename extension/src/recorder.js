@@ -41,7 +41,7 @@
     if (recordings.has(tab.id)) return { ok: false, code: "running" };
     if (!/^https?:/i.test(tab.url || "")) return { ok: false, code: "bad-link" };
     const rec = { tabId: tab.id, title: tab.title || "", replies: [], sources: new Map(), bytes: 0, at: 0, of: 0,
-      frames: 0, request: "", timer: null, gone: null, ending: null, fast: !!(options && options.fast) };
+      frames: 0, timeFrame: 0, request: "", timer: null, gone: null, ending: null, fast: !!(options && options.fast) };
     try {
       rec.port = api.runtime.connectNative(nativeHost);
     } catch (e) {
@@ -104,6 +104,9 @@
   function onPiece(rec, frame, port, m) {
     if (!m || typeof m !== "object" || rec.ending) return;
     if (m.what === "time") {
+      // Adverts and previews in other frames play too: the longest counts.
+      if (frame !== rec.timeFrame && number(m.of, 1e7) < rec.of) return;
+      rec.timeFrame = frame;
       rec.at = number(m.at, 1e7);
       rec.of = number(m.of, 1e7);
       if (rec.bytes > 0 && Date.now() - rec.shown > 1000) show(rec, "running");
@@ -123,12 +126,12 @@
     } else if (m.what === "data" && typeof m.data === "string") {
       clearTimeout(rec.timer);
       rec.bytes += Math.floor(m.data.length * 3 / 4);
-      ask(rec, { type: "record-data", source, track, cut: m.cut === true, offset: number(m.offset, 1e9), data: m.data }).then((reply) => {
+      ask(rec, { type: "record-data", source, track, cut: m.cut === true, offset: number(m.offset, 1e9), length: Math.max(0, number(m.length, 1e7)), data: m.data }).then((reply) => {
         if (!reply.ok) end(rec, "stop"); // the disk is full: keep what is there
         else if (m.wait) port.postMessage({ taken: true });
       });
       if (Date.now() - (rec.shown || 0) > 1000) show(rec, "running");
-    } else if (m.what === "end") {
+    } else if (m.what === "end" && rec.bytes > 0) {
       // The player has everything. A long video is the film; after a short
       // one (an ad) the film may still come.
       const seconds = number(m.seconds, 1e7);

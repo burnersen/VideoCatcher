@@ -10,7 +10,8 @@
 //
 // Needs: playwright with its Chromium, yt-dlp (YTDLP=path), FFmpeg, Go; on
 // Windows VideoCatcher.exe instead of the last three (E2E_EXE=path, built with testbuild.mjs), see
-// program.mjs. Works in a folder of its own (E2E_DIR, or a new one in the
+// program.mjs. E2E_FIREFOX=path does it with that Firefox instead (Linux; no
+// Playwright needed), without the cases the extension has no part in. Works in a folder of its own (E2E_DIR, or a new one in the
 // temp folder). E2E_NODE_MODULES: a folder with playwright installed.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -19,11 +20,13 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeMedia } from "./media.mjs";
+import { startChromium, startFirefox } from "./browser.mjs";
 import { startLogic, startWindow } from "./program.mjs";
 import { startSite } from "./site.mjs";
 
 const require = createRequire(path.join(process.env.E2E_NODE_MODULES || path.dirname(fileURLToPath(import.meta.url)), "x.js"));
-const { chromium } = require("playwright");
+const firefox = process.env.E2E_FIREFOX;
+const chromium = firefox ? null : require("playwright").chromium;
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const work = process.env.E2E_DIR ? path.resolve(process.env.E2E_DIR) : fs.mkdtempSync(path.join(os.tmpdir(), "vc-e2e-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,10 +47,8 @@ makeMedia(media);
 
 const site = await startSite(media);
 execFileSync("node", [path.join(root, "extension", "build.js"), "0.0.1", path.join(run, "extension")], { stdio: "ignore" });
-const ext = path.join(run, "extension", "chromium");
-const context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true,
-  args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--autoplay-policy=no-user-gesture-required"] });
-const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+const ext = (kind) => path.join(run, "extension", kind);
+const browser = await (firefox ? startFirefox({ exe: firefox, ext: ext("firefox"), profile, home: program.browserHome }) : startChromium({ chromium, ext: ext("chromium"), profile }));
 
 function look(file) {
   const j = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file], { encoding: "utf8" }));
@@ -59,7 +60,7 @@ function look(file) {
 }
 
 const only = process.argv.slice(2);
-const list = site.cases.filter((c) => only.length === 0 || only.includes(c.name));
+const list = site.cases.filter((c) => (only.length === 0 && !(firefox && c.send === "page")) || only.includes(c.name));
 const results = [];
 // The whole run ends after E2E_MAX seconds; what is not done by then has failed.
 const lastCall = Date.now() + (Number(process.env.E2E_MAX) || 600) * 1000;
@@ -73,14 +74,11 @@ async function one(c) {
   if (c.send === "page") {
     await program.add(c.url);
   } else {
-    tab = await context.newPage();
-    await tab.goto(c.url);
-    const id = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((t) => (t.url || "").startsWith(url)).id, c.url);
-    const read = () => worker.evaluate(async (k) => (await chrome.storage.session.get(k))[k] || { items: [] }, "tab:" + id);
+    tab = await browser.open(c.url);
     const until = Date.now() + 9000;
-    do { await sleep(500); state = await read(); items = state.items.filter((x) => x.kind !== "embed"); } while (items.length === 0 && Date.now() < until);
+    do { await sleep(500); state = await tab.state(); items = state.items.filter((x) => x.kind !== "embed"); } while (items.length === 0 && Date.now() < until);
     await sleep(2500);
-    state = await read();
+    state = await tab.state();
     items = state.items;
     if (c.send === "none") {
       const real = items.filter((x) => x.kind !== "embed");
@@ -90,17 +88,12 @@ async function one(c) {
     if (c.send === "record") {
       const real = items.filter((x) => x.kind !== "embed");
       if (real.length > 0) return fail("found something, nothing to record: " + JSON.stringify(real.map((x) => x.url)));
-      if (!(await worker.evaluate(() => typeof globalThis.vcRecord === "function"))) return fail("no recording in this extension");
-      const got = await worker.evaluate((t) => globalThis.vcRecord(t), id);
+      const got = await tab.record();
       if (!got || !got.ok) return fail("recording refused: " + JSON.stringify(got));
     } else {
       if (items.length === 0) return fail("the extension found nothing");
       if (items[0].kind === "embed") return fail("only a player, no video: " + items[0].url);
-      const reply = await worker.evaluate(async (id) => {
-        const tab = await chrome.tabs.get(id);
-        const t = (await chrome.storage.session.get("tab:" + id))["tab:" + id];
-        return globalThis.vc.sendToApp(await globalThis.vc.messageFor(tab, t.items[0], false));
-      }, id);
+      const reply = await tab.send();
       if (!reply.ok) return fail("the helper said no: " + JSON.stringify(reply));
     }
   }
@@ -117,7 +110,7 @@ async function one(c) {
   if (j.status !== "done" || !j.files || j.files.length === 0) return fail(`${j.status}: ${(j.error || j.stage).split("\n")[0]} | ${(j.details || []).slice(-3).join(" | ").slice(0, 300)}`);
   const f = look(j.files[0]);
   const wrong = [];
-  if (f.seconds < c.min || f.seconds > (c.live ? 80 : 40)) wrong.push(`${f.seconds} s`);
+  if (f.seconds < c.min || f.seconds > (c.max || (c.live ? 80 : 40))) wrong.push(`${f.seconds} s`);
   if (f.height !== c.height) wrong.push(`${f.height} lines`);
   if (c.sound && !f.sound) wrong.push("no sound");
   // A live stream is cut off in the middle of a picture.
@@ -158,13 +151,13 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
-  if (only.length === 0 || only.includes("crowd")) {
+  if ((only.length === 0 && !firefox) || only.includes("crowd")) {
     const t = Date.now(), r = await crowd().catch((e) => ({ name: "crowd", ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);
     console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);
   }
 } finally {
-  await context.close();
+  await browser.stop();
   await shot("window");
   await program.stop();
   site.close();
