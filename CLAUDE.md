@@ -63,7 +63,7 @@ See the head comment in `main.go` (list of all files). `queue.go` is the downloa
 
 ## End to end
 
-`e2e/site.mjs` has one case per way a site hides its video; each says what is sent and what the film must be (length, lines, sound), and the film is decoded to its last picture. Linux: `YTDLP=<yt-dlp with curl_cffi> E2E_DIR=<folder> node e2e/run.mjs [case ...]`, `E2E_MAX` ends it after so many seconds; four cases run at a time, several runs side by side need folders of their own. Windows (`E2E_EXE=VideoCatcher.exe`, the workflow "End to end") uses the real window over WebView2's debugging port (only the test build has one: `e2e/testbuild.mjs`), its own downloads of the programs, and the settings dialog. **A new way a site hides its video gets a case here first, then the fix.**
+`e2e/site.mjs` has one case per way a site hides its video; each says what is sent and what the film must be (length, lines, sound), and the film is decoded to its last picture. Linux: `YTDLP=<yt-dlp with curl_cffi> E2E_DIR=<folder> node e2e/run.mjs [case ...]`, `E2E_MAX` ends it after so many seconds; four cases run at a time, several runs side by side need folders of their own. Windows (`E2E_EXE=VideoCatcher.exe`, the workflow "End to end") uses the real window over WebView2's debugging port (only the test build has one: `e2e/testbuild.mjs`), its own downloads of the programs, and the settings dialog. The workflow runs once per pull request, and only when the program or the extension changed (the user's wish of 23.12.2026: no tests twice, none for texts). **A new way a site hides its video gets a case here first, then the fix.**
 
 ## Deliberate exceptions from the kit
 
