@@ -8,17 +8,23 @@
 # picture. Windows does it with VideoCatcher.exe built like a release, its
 # window, its own downloads of the programs and its helper; Linux does the
 # same without the window, much faster.
+#
+# Runs once per pull request, and only when the program or the extension
+# changed. A download that hangs ends its step after a few minutes (Linux
+# normally needs 3 minutes for everything, Windows 5): start it again then.
 name: End to end
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     paths:
       - '*.go'
+      - '!*_test.go'
       - 'go.mod'
       - 'runtime.json'
       - 'plugin/**'
       - 'extension/**'
+      - '!extension/*_check.js'
       - 'frontend/dist/**'
       - 'e2e/**'
       - '.github/workflows/e2e.yml'
@@ -32,7 +38,7 @@ env:
 jobs:
   linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -42,6 +48,7 @@ jobs:
         with:
           node-version: '22'
       - name: browser, yt-dlp, FFmpeg
+        timeout-minutes: 5
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
           pip install --quiet --user "yt-dlp[default,curl-cffi]"
@@ -65,7 +72,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -84,6 +91,7 @@ jobs:
           wails build -platform windows/amd64 -skipbindings -trimpath -ldflags "-s -w -X main.version=0.0.1" -o VideoCatcher.exe
           ls -la build/bin
       - name: browser
+        timeout-minutes: 5
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"

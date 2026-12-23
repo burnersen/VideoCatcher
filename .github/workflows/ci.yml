@@ -2,7 +2,10 @@
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Checks every push and pull request. Nothing is published here.
+# Checks every pull request and main after a merge; a branch without a pull
+# request is not checked, or everything would run twice. A change of texts
+# only (no test reads them) needs no run: the release checks for itself.
+# Nothing is published here.
 #
 # Linux runs the Go tests (the logic in app.go is platform neutral) and the
 # checks of the page script, which need no browser. Windows then builds the
@@ -11,7 +14,20 @@ name: CI
 
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'MANUAL.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '.github/release-notes/**'
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'MANUAL.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '.github/release-notes/**'
 
 permissions:
   contents: read
@@ -19,6 +35,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -74,6 +91,7 @@ jobs:
   windows:
     runs-on: windows-latest
     needs: test
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
