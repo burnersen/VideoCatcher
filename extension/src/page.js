@@ -104,7 +104,9 @@
     // --- links in JSON and scripts ---
 
     const fileExts = "mp4|m4v|webm|mkv|mov|flv";
-    const fullLink = new RegExp("(?:https?:)?//[^\\s\"'<>\\\\|^`{}]+?\\.(m3u8|mpd|" + fileExts + ")(?:/?\\?[^\\s\"'<>\\\\|^`]*)?(?=$|[\\s\"'<>\\\\|^`,;)\\]}])", "gi");
+    // A link without "https:" must not follow a letter, and every link has an
+    // end to its length: a picture written into JSON is full of "//".
+    const fullLink = new RegExp("(?:https?:|(?<![\\w+/:]))//[^\\s\"'<>\\\\|^`{}]{1,2000}?\\.(m3u8|mpd|" + fileExts + ")(?:/?\\?[^\\s\"'<>\\\\|^`]*)?(?=$|[\\s\"'<>\\\\|^`,;)\\]}])", "gi");
     const shortLink = new RegExp("[\"']((?!(?:https?:)?//)[\\w%~@+/.-][^\\s\"'<>\\\\|^`{}()\\[\\]:]*?\\.(m3u8|mpd|" + fileExts + ")(?:\\?[^\\s\"'<>\\\\|^`]*)?)[\"']", "gi");
     // What players show on the time line, on hover or before the film.
     const notTheFilm = /(?:^|[/_.=-])(?:previews?|thumb(?:s|nails?)?|sprites?|storyboard|teaser|trailer|hover|poster|vast|vpaid|preroll|adverts?|ads?|banner|promo|placeholder|blank|loading|intro|silence|sample)(?:[/_.=0-9-]|$)/i;
@@ -158,7 +160,9 @@
       if (budget <= 0 || !text) return;
       budget -= text.length;
       if (text.includes("#EXTM3U")) {
-        text = text.replace(/"(?:[^"\\]|\\.)*#EXTM3U(?:[^"\\]|\\.)*"/g, (quoted) => {
+        // Only a string that begins with the list: looking for one inside
+        // every string would take seconds on a big answer.
+        text = text.replace(/"(?:\s|\\[nrt]|\uFEFF|\\ufeff){0,20}#EXTM3U(?:[^"\\]|\\.)*"/gi, (quoted) => {
           try {
             const list = JSON.parse(quoted);
             const found = inspect(list);

@@ -145,6 +145,23 @@ function fakePage(answers, more) {
     check("a video file is known by its first bytes", p.found().some((d) => d.url === "https://cdn.net/part/v" && d.kind === "file" && d.tracks === "v"), p.found());
   }
 
+  // --- page.js: an answer full of traps costs no time a user would feel ---
+  {
+    const answers = {
+      "https://x.net/1": ["application/json", JSON.stringify({ f: "/a.mp4", img: "data:image/png;base64," + Buffer.from(Array.from({ length: 600000 }, (_, i) => (i * 7919) % 251)).toString("base64") })],
+      "https://x.net/2": ["application/json", '{"f":"/b.mp4","a":"' + "//a".repeat(300000) + '"}'],
+      "https://x.net/3": ["application/json", '"#EXTM3' + '"a\\'.repeat(200000) + '#EXTM3U /c.mp4"'],
+      "https://x.net/4": ["application/json", '"x.mp4' + '"a'.repeat(400000)],
+    };
+    for (const u of Object.keys(answers)) {
+      const p = fakePage(answers);
+      const began = Date.now();
+      await p.win.fetch(u);
+      await settle(60);
+      check("page.js: no long wait for " + u, Date.now() - began < 1500, Date.now() - began);
+    }
+  }
+
   // --- page.js: copy protection is told, and never recorded ---
   {
     class Media { setMediaKeys(k) { this.keys = k; return "set"; } }
