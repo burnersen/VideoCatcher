@@ -292,6 +292,7 @@ type jobPaths struct {
 	// CheckFormats asks for a quality that really loads (ways.go).
 	SkipGaps     bool
 	CheckFormats bool
+	Language     string // Accept-Language of the browser the link comes from
 }
 
 // buildArgs turns the options into yt-dlp's argument list. The link comes
@@ -425,6 +426,9 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 		// The browser the link comes from: a login or a token is often
 		// only good for the browser it was made in.
 		a = append(a, "--add-headers", "User-Agent:"+userAgent)
+	}
+	if jp.Language != "" {
+		a = append(a, "--add-headers", "Accept-Language:"+jp.Language)
 	}
 	if jp.Headers != "" {
 		// Logins in headers stay off the command line. --ignore-config

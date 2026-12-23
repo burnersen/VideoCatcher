@@ -115,7 +115,7 @@ The file holds, in version 1:
   "fileName": "Title of the page",
   "source": "extension",
   "cookies": "# Netscape HTTP Cookie File\n...",
-  "headers": { "User-Agent": "Mozilla/5.0 ...", "Origin": "https://example.org", "Authorization": "Bearer ..." },
+  "headers": { "User-Agent": "Mozilla/5.0 ...", "Accept-Language": "de-DE,de;q=0.9", "Origin": "https://example.org", "Authorization": "Bearer ..." },
   "list": "#EXTM3U\n#EXT-X-STREAM-INF:...\ndata:application/vnd.apple.mpegurl;base64,...\n",
   "lists": [ { "url": "https://cdn.example.org/m.m3u8?once=1", "text": "#EXTM3U\n..." } ],
   "soundUrl": "https://cdn.example.org/dl/8842",
@@ -158,13 +158,16 @@ download through:
 
 1. **Request headers.** For every video it lists, the extension remembers
    the headers its request had in the browser, and sends them along:
-   `User-Agent`, `Origin`, `Authorization` and the headers a player adds of
+   `User-Agent`, `Accept-Language`, `Origin`, `Authorization` and the headers a player adds of
    its own (`X-...`). Headers yt-dlp sets itself for each request (`Host`,
    `Range`, `Accept` ...), `Cookie`, `Referer` and the browser's `Sec-...`
    headers are left out; the list is `skipHeaders` in `headers.go`, and the
    window checks every header again (name, printable ASCII, length, at most
-   12). The `User-Agent` is kept with the job and passed to yt-dlp as an
-   argument. All others are logins like cookies: they are written into a
+   12). The `User-Agent` and the `Accept-Language` are kept with the job and
+   passed to yt-dlp as arguments: some sites make a link for exactly these
+   two and refuse it to any other. A link that is sent before the player
+   asked for it had no request of its own; it goes with the two the browser
+   last used for a page (`withBrowser`, since 0.10.6). All others are logins like cookies: they are written into a
    file next to the cookie file, in yt-dlp's configuration format, which
    yt-dlp reads with `--config-locations`; the file is deleted with the
    cookie file. yt-dlp sends these headers with every request of the

@@ -45,9 +45,13 @@ makeMedia(media);
 const site = await startSite(media);
 execFileSync("node", [path.join(root, "extension", "build.js"), "0.0.1", path.join(run, "extension")], { stdio: "ignore" });
 const ext = path.join(run, "extension", "chromium");
-const context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true,
+// German: in English the browser would send the very language yt-dlp makes up when it plays one.
+const context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true, locale: "de-DE",
   args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--autoplay-policy=no-user-gesture-required"] });
 const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+// The worker is there before its script has run: a page opened in between
+// would be loaded without the extension seeing the requests.
+for (let i = 0; i < 50 && !(await worker.evaluate(() => typeof chrome !== "undefined" && !!chrome.webRequest && chrome.webRequest.onHeadersReceived.hasListeners()).catch(() => false)); i++) await sleep(100);
 
 function look(file) {
   const j = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file], { encoding: "utf8" }));

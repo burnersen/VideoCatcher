@@ -61,6 +61,7 @@ type intakeRequest struct {
 	Headers    map[string]string `json:"headers,omitempty"`
 	HeaderFile string            `json:"-"`
 	UserAgent  string            `json:"-"`
+	Language   string            `json:"-"`
 	// List is an HLS list a player built in the page's memory (memlist.go),
 	// only from the extension; URL is then the page of the player. On
 	// reading it is checked and written into files for yt-dlp.
@@ -224,8 +225,8 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 		}
 		req.Cookies = ""
 	}
-	ua, headers := splitHeaders(req.Headers)
-	req.Headers, req.UserAgent = nil, ua
+	ua, lang, headers := splitHeaders(req.Headers)
+	req.Headers, req.UserAgent, req.Language = nil, ua, lang
 	if len(headers) > 0 {
 		if req.HeaderFile, err = in.writeSecret("h-*.conf", headerConfig(headers)); err != nil {
 			in.logger.Warn("request headers not used", "err", err) // the link still goes, only without them

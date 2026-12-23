@@ -17,7 +17,8 @@ import (
 // headers, the Origin. What yt-dlp sets itself, what has its own way and
 // what is no header at all stays out.
 func TestSplitHeaders(t *testing.T) {
-	ua, rest := splitHeaders(map[string]string{
+	ua, lang, rest := splitHeaders(map[string]string{
+		"Accept-Language": "de-DE,de;q=0.9,en;q=0.8",
 		"User-Agent":      "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0",
 		"Authorization":   "Bearer abc.def-ghi",
 		"Origin":          "https://player.example",
@@ -38,6 +39,9 @@ func TestSplitHeaders(t *testing.T) {
 	if !strings.HasPrefix(ua, "Mozilla/5.0") {
 		t.Errorf("user agent %q", ua)
 	}
+	if lang != "de-DE,de;q=0.9,en;q=0.8" {
+		t.Errorf("language %q", lang)
+	}
 	var names []string
 	for _, h := range rest {
 		names = append(names, h.Name)
@@ -45,14 +49,14 @@ func TestSplitHeaders(t *testing.T) {
 	if !slices.Equal(names, []string{"Authorization", "Origin", "X-Token"}) {
 		t.Errorf("headers %v", names)
 	}
-	if ua, rest := splitHeaders(map[string]string{"user-agent": "a\r\nX: y"}); ua != "" || len(rest) != 0 {
-		t.Errorf("a broken user agent is used: %q %v", ua, rest)
+	if ua, lang, rest := splitHeaders(map[string]string{"user-agent": "a\r\nX: y", "accept-language": "de\nX: y"}); ua != "" || lang != "" || len(rest) != 0 {
+		t.Errorf("a broken user agent or language is used: %q %q %v", ua, lang, rest)
 	}
 	many := map[string]string{}
 	for i := 0; i < 40; i++ {
 		many["X-H"+string(rune('a'+i%26))+string(rune('a'+i/26))] = "v"
 	}
-	if _, rest := splitHeaders(many); len(rest) != maxHeaders {
+	if _, _, rest := splitHeaders(many); len(rest) != maxHeaders {
 		t.Errorf("%d headers, at most %d", len(rest), maxHeaders)
 	}
 }
@@ -94,8 +98,8 @@ func TestRequestFileWithHeaders(t *testing.T) {
 	}
 	// Only a browser name: no file is needed.
 	writeRequest(t, in, "abcdef12-8888.json", map[string]any{"v": 1, "url": "https://paid.example/watch/1",
-		"source": "extension", "headers": map[string]string{"User-Agent": "Mozilla/5.0 Test"}})
-	if got := collect(in, "--request", "abcdef12-8888.json"); len(got) != 1 || got[0].HeaderFile != "" || got[0].UserAgent == "" {
+		"source": "extension", "headers": map[string]string{"User-Agent": "Mozilla/5.0 Test", "Accept-Language": "de"}})
+	if got := collect(in, "--request", "abcdef12-8888.json"); len(got) != 1 || got[0].HeaderFile != "" || got[0].UserAgent == "" || got[0].Language != "de" {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -104,8 +108,9 @@ func TestRequestFileWithHeaders(t *testing.T) {
 // the browser's name is an argument.
 func TestHeadersInTheArguments(t *testing.T) {
 	a := buildArgs(testOptions(t), "https://x.org", newToolSet(t.TempDir()), allTools,
-		jobPaths{Temp: "T", Headers: "H.conf"}, "https://page.org/a", "Mozilla/5.0 Test")
+		jobPaths{Temp: "T", Headers: "H.conf", Language: "de-DE,de;q=0.9"}, "https://page.org/a", "Mozilla/5.0 Test")
 	if !pair(a, "--config-locations", "H.conf") || !pair(a, "--add-headers", "User-Agent:Mozilla/5.0 Test") ||
+		!pair(a, "--add-headers", "Accept-Language:de-DE,de;q=0.9") ||
 		!pair(a, "--add-headers", "Referer:https://page.org/a") || !slices.Contains(a, "--ignore-config") {
 		t.Errorf("%v", a)
 	}

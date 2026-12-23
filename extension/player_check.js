@@ -124,6 +124,20 @@ function fakePage(answers, more) {
     check("tickets yes, logins no", names.slice(0, 5).every((n) => m.cookies.includes("\t" + n + "\t")) && !/session\t|CloudFront-user/.test(m.cookies), m.cookies);
   }
 
+  // --- a link sent before the player asked for it: as this browser ---
+  {
+    const browser = vc.browserHeaders([{ name: "User-Agent", value: "UA" }, { name: "Accept-Language", value: "de" }, { name: "Authorization", value: "secret" }]);
+    check("only the browser's name and languages are kept", JSON.stringify(browser) === '{"User-Agent":"UA","Accept-Language":"de"}', browser);
+    const v = common({ cookies: { getAll: async () => [] }, storage: { session: { get: async () => ({ "tab:1": { items: [] }, browser }) } } });
+    const tab = { id: 1, url: "https://site.example/", title: "T" };
+    const early = await v.messageFor(tab, { url: "https://cdn.net/a.m3u8", kind: "hls", via: "named" }, false);
+    check("a link of the page goes as this browser", early.headers["User-Agent"] === "UA" && early.headers["Accept-Language"] === "de", early.headers);
+    const seen = await v.messageFor(tab, { url: "https://cdn.net/a.m3u8", kind: "hls", via: "net", headers: { "user-agent": "own", "Accept-Language": "fr" } }, false);
+    check("what the request really had stays", JSON.stringify(seen.headers) === '{"user-agent":"own","Accept-Language":"fr"}', seen.headers);
+    const page = await v.messageFor(tab, null, false);
+    check("a page is asked for anew", Object.keys(page.headers).length === 0, page.headers);
+  }
+
   // --- page.js: what the data of a page names ---
   {
     const config = { title: "Film", previews: "https://cdn.net/previews/x.mp4", player: { sources: [{ label: "360p", file: "/v/low.mp4?t=1" }, { label: "1080p", file: "https:\/\/cdn.net/v/high.mp4?t=1" }] }, hls: "//cdn.net/live/master.m3u8" };

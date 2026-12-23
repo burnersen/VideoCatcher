@@ -13,8 +13,10 @@ package main
 // Such headers are logins like cookies. They are written into a file of
 // their own for one job, in yt-dlp's configuration format, and yt-dlp reads
 // that file (--config-locations); they never go into the download list, the
-// log or a command line (08 S3). The User-Agent is no secret: it is kept
-// with the job and passed as an argument.
+// log or a command line (08 S3). The User-Agent and the languages
+// (Accept-Language) are no secrets: they are kept with the job and passed
+// as arguments. Some sites make a link for exactly these two: any other
+// language than that of the browser, and the link is refused.
 //
 // yt-dlp sends these headers with every request of the download, also to
 // another host (the parts of a stream on a CDN). That is what the option can
@@ -31,6 +33,7 @@ const (
 	maxHeaders        = 12   // a player sends two or three of its own
 	maxHeaderValueLen = 4096 // a signed token (JWT) with some claims
 	maxUserAgentLen   = 400  // browsers stay below 200
+	maxLanguageLen    = 200  // a browser with ten languages stays below 100
 )
 
 // The same pattern yt-dlp accepts for a header name ([\w-]+), in ASCII.
@@ -38,9 +41,9 @@ var headerNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 // Headers that are not taken from the browser: yt-dlp sets them itself for
 // each request (Host, Range, Accept ...), they have their own way (Cookie,
-// Referer, User-Agent), or they describe the browser and not the login.
+// Referer, User-Agent, Accept-Language), or they describe the browser and not the login.
 var skipHeaders = map[string]bool{
-	"accept": true, "accept-encoding": true, "accept-language": true, "cache-control": true, "connection": true,
+	"accept": true, "accept-encoding": true, "cache-control": true, "connection": true,
 	"content-length": true, "content-type": true, "cookie": true, "dnt": true, "expect": true, "host": true,
 	"keep-alive": true, "pragma": true, "priority": true, "range": true, "referer": true, "te": true,
 	"trailer": true, "transfer-encoding": true, "upgrade": true, "upgrade-insecure-requests": true,
@@ -65,15 +68,21 @@ func headerText(v string, limit int) bool {
 	return true
 }
 
-// splitHeaders checks what the extension sent: the User-Agent goes out by
-// itself, the headers worth sending are sorted by name. What is not valid
+// splitHeaders checks what the extension sent: the User-Agent and the
+// languages go out by themselves, the headers worth sending are sorted by name. What is not valid
 // is left out; the download then goes without it.
-func splitHeaders(in map[string]string) (userAgent string, rest []header) {
+func splitHeaders(in map[string]string) (userAgent, language string, rest []header) {
 	for name, value := range in {
 		low := strings.ToLower(name)
 		if low == "user-agent" {
 			if headerText(value, maxUserAgentLen) {
 				userAgent = value
+			}
+			continue
+		}
+		if low == "accept-language" {
+			if headerText(value, maxLanguageLen) {
+				language = value
 			}
 			continue
 		}
@@ -92,7 +101,7 @@ func splitHeaders(in map[string]string) (userAgent string, rest []header) {
 	if len(rest) > maxHeaders {
 		rest = rest[:maxHeaders]
 	}
-	return userAgent, rest
+	return userAgent, language, rest
 }
 
 // headerConfig writes the headers as a yt-dlp configuration file: one

@@ -89,7 +89,7 @@
   // them itself for each request, they have their own way (Cookie, Referer),
   // or they describe the browser and not the login. The same list as in
   // headers.go, which checks again.
-  const skipHeaders = new Set(["accept", "accept-encoding", "accept-language", "cache-control", "connection",
+  const skipHeaders = new Set(["accept", "accept-encoding", "cache-control", "connection",
     "content-length", "content-type", "cookie", "dnt", "expect", "host", "keep-alive", "pragma", "priority", "range",
     "referer", "te", "trailer", "transfer-encoding", "upgrade", "upgrade-insecure-requests", "via", "x-client-data"]);
   const skipHeaderPrefix = /^(sec-|proxy-|if-)/;
@@ -98,7 +98,8 @@
 
   // sentHeaders picks, from the headers of a request, what a site may want
   // to see again when Video-Catcher asks for the same video: the browser's
-  // name (User-Agent), where the request came from (Origin), a login in a
+  // name and languages (User-Agent, Accept-Language: some links are made for
+  // exactly these), where the request came from (Origin), a login in a
   // header (Authorization) and the headers a player adds of its own
   // ("X-Token"). Sites that work with tokens check these.
   function sentHeaders(headers) {
@@ -110,10 +111,26 @@
       const value = String(h.value || "").trim();
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(name) || skipHeaders.has(low) || skipHeaderPrefix.test(low)) continue;
       if (!value || value.length > maxHeaderValue || !/^[\x20-\x7e]+$/.test(value)) continue;
-      if (low !== "user-agent" && ++n > maxHeaders) continue;
+      if (low !== "user-agent" && low !== "accept-language" && ++n > maxHeaders) continue;
       out[name] = value;
     }
     return out;
+  }
+
+  // browserHeaders picks the two that say which browser asks and in which
+  // languages, from a request the browser made by itself.
+  function browserHeaders(headers) {
+    const all = sentHeaders(headers);
+    return Object.fromEntries(Object.entries(all).filter(([n]) => /^(user-agent|accept-language)$/i.test(n)));
+  }
+
+  // withBrowser adds them to a message that does not have them: a link found
+  // in the page before the player loaded it had no request of its own yet,
+  // but a site can have made it for this browser and language only.
+  function withBrowser(message, browser) {
+    const has = new Set(Object.keys(message.headers || {}).map((n) => n.toLowerCase()));
+    for (const [n, v] of Object.entries(browser || {})) if (!has.has(n.toLowerCase())) message.headers = { ...message.headers, [n]: v };
+    return message;
   }
 
   function kindOfPath(path) {
@@ -661,19 +678,22 @@
   const textKey = (id) => "texts:" + id;
   const recKey = (id) => "rec:" + id; // how a recording of the tab goes (recorder.js), for the popup
 
+  const browserKey = "browser"; // its name and languages (background.js)
+
   // messageFor makes the whole message for a found video (or the page): with
   // what the tab knows about it, and the login or the pass.
   async function messageFor(tab, item, withCookies) {
-    const got = tab && tab.id !== undefined ? await api.storage.session.get([tabKey(tab.id), textKey(tab.id)]) : {};
+    const got = tab && tab.id !== undefined ? await api.storage.session.get([tabKey(tab.id), textKey(tab.id), browserKey]) : {};
     const state = got[tabKey(tab.id)] || {};
     const m = buildMessage(tab, item, { items: state.items || [], texts: got[textKey(tab.id)] || [] });
+    if (item && item.kind !== "embed") withBrowser(m, got[browserKey]);
     return withCookies ? withLogin(m, tab, item) : withPass(m, tab, item);
   }
 
   globalThis.vc = {
     api, nativeHost, maxItemsPerTab, classify, totalSize, header, netscapeCookies, hostOf, shortPath,
     formatSize, formatDuration, addItem, rank, kindOfUrl, pageItems, sendToApp, cookiesFor, withLogin, buildMessage,
-    sentHeaders, withPass, brief, traceLine, pageNotes, reportText, maxTrace, maxNotes,
-    tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, recKey, minFileBytes,
+    sentHeaders, browserHeaders, withPass, brief, traceLine, pageNotes, reportText, maxTrace, maxNotes,
+    tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, recKey, browserKey, minFileBytes,
   };
 })();
