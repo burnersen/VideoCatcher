@@ -92,7 +92,7 @@ func TestTidyFileTakesOnlyCompanions(t *testing.T) {
 func TestTidyFilesAtTheSameTime(t *testing.T) {
 	dir := t.TempDir()
 	var names []string
-	for _, c := range "!?+=~&;,'^" {
+	for _, c := range "!$+=~&;,'^" { // all allowed on Windows
 		p := filepath.Join(dir, "Film "+string(c)+".mp4")
 		if err := os.WriteFile(p, []byte{byte(c)}, 0o600); err != nil {
 			t.Fatal(err)
