@@ -67,6 +67,7 @@ const lastCall = Date.now() + (Number(process.env.E2E_MAX) || 600) * 1000;
 
 async function one(c) {
   if (Date.now() > lastCall) return { name: c.name, ok: false, why: "no time left" };
+  const began = Date.now();
   const before = new Set(jobs().map((j) => j.id));
   const newJob = () => jobs().find((j) => !before.has(j.id) && [j.pageUrl, j.url, j.referer].some((u) => (u || "") === c.url || (u || "").startsWith(c.url + "?")));
   const fail = (why) => ({ name: c.name, ok: false, why });
@@ -88,7 +89,7 @@ async function one(c) {
     if (c.send === "record") {
       const real = items.filter((x) => x.kind !== "embed");
       if (real.length > 0) return fail("found something, nothing to record: " + JSON.stringify(real.map((x) => x.url)));
-      const got = await tab.record();
+      const got = await tab.record(c.fast !== false);
       if (!got || !got.ok) return fail("recording refused: " + JSON.stringify(got));
     } else {
       if (items.length === 0) return fail("the extension found nothing");
@@ -116,6 +117,8 @@ async function one(c) {
   // A live stream is cut off in the middle of a picture.
   if (f.broken && !c.live) wrong.push("broken: " + f.broken.slice(0, 200));
   if (c.file && !c.file.test(path.basename(j.files[0]))) wrong.push("wrong name");
+  const took = Math.round((Date.now() - began) / 1000);
+  if (c.within && took > c.within) wrong.push(`took ${took} s`);
   if (j.files.length > 1) wrong.push(j.files.length + " files");
   if (wrong.length) return fail(wrong.join(", ") + " " + path.basename(j.files[0]));
   return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}` };

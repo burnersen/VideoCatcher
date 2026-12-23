@@ -42,7 +42,7 @@ export async function startChromium({ chromium, ext, profile }) {
           const t = (await chrome.storage.session.get("tab:" + id))["tab:" + id];
           return globalThis.vc.sendToApp(await globalThis.vc.messageFor(tab, t.items[0], false));
         }, id),
-        record: () => worker.evaluate((id) => globalThis.vcRecord(id), id),
+        record: (fast) => worker.evaluate(([id, fast]) => globalThis.vcRecord(id, { fast }), [id, fast]),
         close: () => tab.close(),
       };
     },
@@ -155,7 +155,7 @@ async function driveFirefox({ port, ext, app, gone }) {
         state: () => alone(() => run(`const k = "tab:" + args[0]; return (await api.storage.session.get(k))[k] || { items: [] };`, [id])),
         send: () => alone(() => run(`${background} const k = "tab:" + args[0]; const t = (await api.storage.session.get(k))[k];
           return bg.vc.sendToApp(await bg.vc.messageFor(tab, t.items[0], false));`, [id])),
-        record: () => alone(() => run(`${background} return bg.vcRecord(tab.id);`, [id])),
+        record: (fast) => alone(() => run(`${background} return bg.vcRecord(tab.id, { fast: args[1] });`, [id, fast])),
         close: () => alone(async () => {
           await ask("WebDriver:SwitchToWindow", { handle, focus: false });
           await ask("WebDriver:CloseWindow");

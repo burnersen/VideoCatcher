@@ -258,6 +258,100 @@ function fakePage(answers, more) {
     check("no recording: nothing is copied", b.out.length === 0, b.out);
   }
 
+  // --- page.js: the start of a film is loaded once more, in a better quality ---
+  {
+    class SourceBuffer {
+      constructor() { this.on = {}; this.updating = false; this.log = []; }
+      addEventListener(name, fn) { (this.on[name] = this.on[name] || []).push(fn); }
+      fire(type) { let go = true; for (const fn of this.on[type] || []) if (go) fn({ type, target: this, stopImmediatePropagation: () => { go = false; } }); }
+      get buffered() { return { length: 0 }; }
+      appendBuffer(d) { if (this.updating) throw new Error("busy"); this.log.push("append " + d.byteLength); }
+      remove(from, to) { this.updating = true; this.log.push(`remove ${from}-${to}`); }
+      done() { this.updating = false; for (const n of ["update", "updateend"]) this.fire(n); }
+      abort() {}
+    }
+    class MediaSource { constructor() { this.sourceBuffers = []; this.duration = 3000; this.readyState = "open"; } addSourceBuffer() { const b = new SourceBuffer(); this.sourceBuffers.push(b); return b; } endOfStream() {} }
+    const p = fakePage({}, { MediaSource, SourceBuffer });
+    const port = { postMessage: () => {} };
+    for (const fn of [...p.listeners.message]) fn({ source: p.win, data: { vc: "port" }, ports: [port], stopImmediatePropagation: () => {} });
+    port.onmessage({ data: { record: true } });
+    const film = new p.win.MediaSource(), advert = new p.win.MediaSource();
+    advert.duration = 20;
+    const sb = film.addSourceBuffer("video/mp4"), other = advert.addSourceBuffer("video/mp4");
+    const heard = [];
+    sb.addEventListener("updateend", () => heard.push("end"));
+    port.onmessage({ data: { drop: 4, length: 3000 } });
+    check("the store of the film is emptied, that of an advert is not", sb.log.join() === "remove 0-4" && other.log.length === 0, sb.log);
+    sb.appendBuffer(new Uint8Array(3));
+    check("what the player feeds meanwhile waits", sb.log.length === 1);
+    sb.done();
+    check("it comes after that, and the player heard nothing of it", sb.log.join() === "remove 0-4,append 3" && heard.length === 0, [sb.log, heard]);
+    sb.done();
+    check("its own updates it hears", heard.length === 1, heard);
+    port.onmessage({ data: { drop: 5, length: 3000 } });
+    sb.remove(0, 2);
+    const busy = sb.log.slice(2).join();
+    sb.done();
+    check("what the player removes meanwhile waits too", busy === "remove 0-5" && sb.log.slice(2).join() === "remove 0-5,remove 0-2", sb.log);
+    sb.done();
+    sb.log.length = 2;
+    sb.updating = true;
+    port.onmessage({ data: { drop: 9, length: 3000 } });
+    check("a store that is busy is left alone", sb.log.length === 2, sb.log);
+  }
+
+  // --- ahead.js: how a recording gets through a film ---
+  {
+    const ctx = vm.createContext({});
+    vm.runInContext(read("ahead.js"), ctx, { filename: "ahead.js" });
+    // A player that loads 30 seconds ahead of the picture, 4 at a time.
+    const play = (o) => {
+      const opts = { length: 600, at: 0, height: () => 1080, seek: (v, to) => to, broken: () => false, ...o };
+      const ahead = ctx.vcAhead.make();
+      const have = new Set(), v = { at: opts.at, length: opts.length, height: 0, paused: false, seeking: false, raw: opts.raw === true };
+      const ranges = () => { const out = []; for (const n of [...have].sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && l[1] === n * 4) l[1] += 4; else out.push([n * 4, n * 4 + 4]); } return out; };
+      const jumps = [], dropped = [];
+      let now = 0, fast = 0;
+      for (; now < 200000 && !(ahead.whole(v.length) && ahead.loaded(v.length) >= v.length - 1 && now > 1000); now += 250) {
+        let n = Math.floor(v.at / 4);
+        while (have.has(n)) n++;
+        if (n * 4 < v.length && n * 4 - v.at < 30 && !opts.broken(n, have)) have.add(n);
+        const end = ranges().find((r) => r[0] <= v.at && r[1] > v.at);
+        if (end) v.at = Math.min(end[1], v.at + (fast ? 1 : 0.25));
+        v.height = opts.height(v.at, dropped.length);
+        const act = ahead.next(now, { ...v, ranges: ranges() }, opts.late ? opts.late(now) : 0);
+        if (act && "to" in act) {
+          const inside = ranges().some((r) => r[0] <= act.to && r[1] >= act.to);
+          jumps.push({ now, to: act.to, inside });
+          v.at = opts.seek(v, act.to);
+        }
+        if (act && act.play) fast++;
+        if (act && act.drop) { dropped.push(act.drop); for (const k of [...have]) if (k * 4 < act.drop) have.delete(k); }
+      }
+      return { seconds: now / 1000, jumps, dropped, all: have.size === Math.ceil(v.length / 4), fast, whole: ahead.whole(v.length) };
+    };
+    const film = play();
+    check("a film of 10 minutes is there in a fraction of the time, whole", film.all && film.whole && film.seconds < 60 && film.jumps.length > 5, film);
+    check("the picture never goes behind what is loaded", film.jumps.every((j) => j.inside), film.jumps);
+    check("the first seconds play as they are: time to choose the quality", film.jumps[0].now >= 8000, film.jumps[0]);
+    const middle = play({ at: 300 });
+    check("a player that goes on in the middle is sent back to the start", middle.all && middle.jumps[0].to === 0, middle.jumps[0]);
+    const better = play({ height: (at, n) => (n || at >= 4 ? 1080 : 360) });
+    check("what came in a small picture is loaded again in the better one", better.all && better.dropped.length === 1 && better.dropped[0] >= 3.5 && better.dropped[0] <= 4 && better.jumps[0].to === 0, better.dropped);
+    const worse = play({ height: (at) => (at < 100 ? 1080 : 720) });
+    check("a worse picture later on changes nothing", worse.all && worse.dropped.length === 0, worse.dropped);
+    const stubborn = play({ length: 120, seek: (v) => v.at });
+    check("a page that takes the picture back: the film plays faster instead", stubborn.fast > 0 && stubborn.jumps.length <= 4 && stubborn.all, stubborn);
+    const lacking = play({ broken: (n, have) => n === 0 && have.size > 0, at: 40 });
+    check("a part that never comes is given up after a while, the rest is loaded", lacking.whole && lacking.seconds > 20 && lacking.seconds < 120, lacking.seconds);
+    const slow = play({ late: (now) => (now < 60000 ? 1e9 : 0) });
+    check("nothing goes ahead while the disk is behind", slow.jumps.length > 0 && slow.jumps[0].now >= 60000 && slow.all, slow.jumps[0]);
+    const raw = play({ at: 40, raw: true, height: (at) => (at < 60 ? 360 : 1080) });
+    check("pieces without times are never loaded twice or in another order", raw.dropped.length === 0 && raw.jumps.every((j) => j.to > 40), raw);
+    const say = (v) => ctx.vcAhead.make().next(0, { at: 1, height: 1080, paused: false, seeking: false, ranges: [[0, 10]], ...v }, 0);
+    check("a live stream is left alone, an advert plays faster", say({ length: Infinity }) === null && say({ length: NaN }) === null && say({ length: 30 }).play === true);
+  }
+
   // --- recorder.js: from the page to the helper ---
   {
     const run = async (answers) => {
@@ -301,6 +395,7 @@ function fakePage(answers, more) {
     const data = a.sent.filter((m) => m.type === "record-data");
     check("only what the helper knows is passed on, checked", data[0].cut === false && data[0].offset === 0 && data.length === 2 && data[1].source === 3, data);
     check("a page that waits is told", f1.port.out.some((m) => m.taken === true));
+    check("the page hears how much is written", f1.port.out.length === 2 && f1.port.out.every((m) => m.wrote === 3), f1.port.out);
     a.rec.newPage(7, "r3");
     await settle();
     check("another page ends it and keeps what is there", a.sent.some((m) => m.type === "record-end") && !a.rec.has(7) && a.states["rec:7"].state === "done" && a.native.closed, a.states);

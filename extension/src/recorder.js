@@ -98,6 +98,14 @@
     if (recorder.onChange) recorder.onChange(tabId);
   }
 
+  function told(port, message) {
+    try {
+      port.postMessage(message);
+    } catch (e) {
+      // The page is gone; its pieces are written all the same.
+    }
+  }
+
   // onPiece takes one message of content.js. It comes out of a web page:
   // only what the helper knows is passed on, checked and with numbers of
   // its own for the players of the different frames.
@@ -128,7 +136,7 @@
       rec.bytes += Math.floor(m.data.length * 3 / 4);
       ask(rec, { type: "record-data", source, track, cut: m.cut === true, offset: number(m.offset, 1e9), length: Math.max(0, number(m.length, 1e7)), data: m.data }).then((reply) => {
         if (!reply.ok) end(rec, "stop"); // the disk is full: keep what is there
-        else if (m.wait) port.postMessage({ taken: true });
+        else told(port, { wrote: Math.floor(m.data.length / 4) * 3, taken: m.wait === true });
       });
       if (Date.now() - (rec.shown || 0) > 1000) show(rec, "running");
     } else if (m.what === "end" && rec.bytes > 0) {

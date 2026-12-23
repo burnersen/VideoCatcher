@@ -27,7 +27,7 @@ button:disabled { opacity: 0.6; cursor: default; }
 .notice { margin: 10px 14px 0; padding: 9px 11px; border-radius: 6px; background: rgba(242, 183, 5, 0.18); }
 .notice button { margin-top: 8px; }
 .notice.inside { margin: 6px 0 0; }
-.page { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.page { padding: 10px 14px; border-top: 1px solid var(--line); }
 .page button { width: 100%; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 5px; }
 .result { margin-top: 6px; font-size: 12px; }
@@ -42,9 +42,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 .item .where { grid-column: 1; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item button { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
 .item .result { grid-column: 1 / -1; }
-.record { padding: 10px 14px; border-top: 1px solid var(--line); }
-.record summary { font-weight: 700; cursor: pointer; }
-.record .check { margin: 6px 0; font-size: 12px; }
+.record { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.record .check { margin-top: 6px; font-size: 12px; }
 .record button { width: 100%; }
 button.recording { background: #b3261e; border-color: #b3261e; color: #fff; }
 .foot { padding: 8px 14px 12px; border-top: 1px solid var(--line); }

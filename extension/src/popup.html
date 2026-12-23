@@ -22,10 +22,11 @@
     <button id="allow-sites" type="button" class="primary" data-i18n="allowSites"></button>
   </section>
 
-  <section class="page">
-    <button id="send-page" type="button" class="primary" data-i18n="sendPage"></button>
-    <p class="hint" data-i18n="sendPageHint"></p>
-    <p id="page-result" class="result" hidden></p>
+  <section class="record">
+    <button id="record" type="button" class="primary" data-i18n="record"></button>
+    <p id="record-state" class="result" hidden></p>
+    <p id="record-hint" class="hint" data-i18n="recordHint"></p>
+    <label class="check small"><input id="record-fast" type="checkbox"> <span data-i18n="recordFast"></span></label>
   </section>
 
   <section class="found">
@@ -41,14 +42,11 @@
     <p id="report-result" class="result" hidden></p>
   </section>
 
-  <!-- Closed until it is of use: a popup has little room (popup.js). -->
-  <details id="record-box" class="record">
-    <summary data-i18n="recordHead"></summary>
-    <p id="record-hint" class="hint" data-i18n="recordHint"></p>
-    <label class="check small"><input id="record-fast" type="checkbox"> <span data-i18n="recordFast"></span></label>
-    <button id="record" type="button" data-i18n="record"></button>
-    <p id="record-state" class="result" hidden></p>
-  </details>
+  <section class="page">
+    <button id="send-page" type="button" data-i18n="sendPage"></button>
+    <p class="hint" data-i18n="sendPageHint"></p>
+    <p id="page-result" class="result" hidden></p>
+  </section>
 
   <footer class="foot">
     <label class="check"><input id="with-cookies" type="checkbox"> <span data-i18n="withCookies"></span></label>

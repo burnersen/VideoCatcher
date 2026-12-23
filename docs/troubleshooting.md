@@ -13,7 +13,7 @@ message, the link and the version, for a bug report.
 | The video is protected against copying (DRM) | yt-dlp cannot download protected videos. |
 | The video is not available in your country | The site decides this by the location of your internet connection. |
 | The video has not started yet | Try again when it is live or has been published. |
-| yt-dlp does not know this site and found no video on this page | A page or a player of a site yt-dlp has no reader for cannot be downloaded by its address. In the browser extension, send a stream or file from its list instead of the page or the player. If the list shows none, the site keeps its stream out of sight: record the video while it plays ("Nothing else works?" in the extension's window), and click "Copy a report" there for an issue. |
+| yt-dlp does not know this site and found no video on this page | A page or a player of a site yt-dlp has no reader for cannot be downloaded by its address. In the browser extension, send a stream or file from its list instead of the page or the player. If the list shows none, the site keeps its stream out of sight: click "Record the video" at the top of the extension's window, and "Copy a report" there for an issue. |
 | The chosen quality or format is not available for this video | Choose "best" or another quality and try again. |
 | FFmpeg is missing for this download | Click "Check for updates" so VideoCatcher can install it, then try again. |
 | The site is limiting downloads right now | Wait a few minutes and try again, or download fewer videos at the same time. |
@@ -25,7 +25,7 @@ message, the link and the version, for a bug report.
 | The site sent a page instead of the video | Open the page in your browser, start the video and send it with the browser extension. What came was a page or a list in words, not a video, so the file was removed. |
 | Some parts of this video are missing on the site's server | The download is done, but the picture may jump where a part is missing: the server does not have those parts, for the browser neither. Video-Catcher asks three times for a part before it goes on without it. If the download failed with this message, try again later. |
 | Most of this stream is not on the server (any more) | Reload the page, start the video and send it again. If it stops playing there too, the site no longer has it. |
-| The recording has gaps | The video is saved, but parts of it were never played, so they are not in it. Record it again and let it play from start to end without jumping. |
+| The recording has gaps | The video is saved, but the player never loaded parts of it, so they are not in it. Record it again without jumping yourself. If it happens again, turn off "As fast as it loads" in the extension's window: then the film plays from start to end in real time. |
 | There is no video in the recording | Record it again: start the video after the page has loaded, and let it play to the end. |
 | The recording needs FFmpeg | Install it in the settings ("Check for updates"), then click "Try again". The recording is kept until then. |
 | The recording could not be made into a video | Click "Try again". If it stays, record it once more, or open an issue with the log. |
