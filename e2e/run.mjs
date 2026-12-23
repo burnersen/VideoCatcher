@@ -76,7 +76,7 @@ async function one(c) {
   } else {
     tab = await browser.open(c.url);
     const until = Date.now() + 9000;
-    do { await sleep(500); state = await tab.state(); items = state.items.filter((x) => x.kind !== "embed"); } while (items.length === 0 && Date.now() < until);
+    do { await sleep(500); state = await tab.state(); items = state.items.filter((x) => x.kind !== "embed"); } while (!(items.length > 0 && (!c.first || c.first.test(items[0].url))) && Date.now() < until);
     await sleep(2500);
     state = await tab.state();
     items = state.items;

@@ -69,7 +69,8 @@ function pack(js) {
 // The cases. "send" says what the test sends: "best" (the first entry of the
 // extension's list), "page" (the page itself, as pasted into the window),
 // "record" (nothing was found, the player is recorded). "min" is how long
-// the result has to be, "height" how high; "max" where it is longer than 40 seconds.
+// the result has to be, "height" how high; "max" where it is longer than 40 seconds; "first" the link that must come to
+// the top of the list before it is sent (Firefox slows down the timers of tabs in the background).
 export function cases(A, B) {
   const full = { min: 22, height: 360 };
   return [
@@ -224,7 +225,7 @@ export function cases(A, B) {
           const parts = []; for (let i = 0; i < size; i += 400000) parts.push([i, Math.min(size, i + 400000) - 1]);
           await feed(v, sb, parts, ([a, b]) => bytes("/pieces/v.mp4?sig=1&bytestart=" + a + "&byteend=" + b)); ms.endOfStream();
         });`) },
-    { name: "next-film", what: "a site that goes to the next film without loading a page", send: "best", file: /Film.two/, ...full,
+    { name: "next-film", what: "a site that goes to the next film without loading a page", send: "best", first: /fmp4/, file: /Film.two/, ...full,
       html: () => player(`(async () => { fetch("/m/split/video/index.m3u8").then((r) => r.text()); await wait(1500);
           history.pushState({}, "", "/case/next-film?film=2"); document.title = "Film two"; await wait(500); await playHLS(video(), "/m/fmp4/master.m3u8"); })();`) },
     { name: "locked", what: "a copy protected film (EME): hands off", send: "none", locked: true,
