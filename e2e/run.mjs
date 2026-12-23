@@ -9,7 +9,7 @@
 //   node e2e/run.mjs [name ...]        only these cases
 //
 // Needs: playwright with its Chromium, yt-dlp (YTDLP=path), FFmpeg, Go; on
-// Windows VideoCatcher.exe instead of the last three (E2E_EXE=path), see
+// Windows VideoCatcher.exe instead of the last three (E2E_EXE=path, built with testbuild.mjs), see
 // program.mjs. Works in a folder of its own (E2E_DIR, or a new one in the
 // temp folder). E2E_NODE_MODULES: a folder with playwright installed.
 import { execFileSync, spawnSync } from "node:child_process";

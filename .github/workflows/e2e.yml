@@ -72,11 +72,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
-      - name: build the window as a release does
+      # Like a release, but its web view may be asked from outside (testbuild.mjs).
+      - name: build the window
         shell: bash
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+          export GOFLAGS="-modfile=$(node e2e/testbuild.mjs "$RUNNER_TEMP/testbuild")"
           wails build -platform windows/amd64 -skipbindings -trimpath -ldflags "-s -w -X main.version=0.0.1" -o VideoCatcher.exe
+          ls -la build/bin
       - name: browser
         shell: bash
         run: |

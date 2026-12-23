@@ -5,8 +5,8 @@
 // The program for the end to end test, in one of two forms with the same
 // handles (add, cancel, jobs, stop, bin, env for the browser):
 //
-//	startWindow  VideoCatcher.exe itself on Windows (E2E_EXE), as the
-//	             release builds it. It fetches yt-dlp, FFmpeg and Deno on
+//	startWindow  VideoCatcher.exe itself on Windows (E2E_EXE), built like a
+//	             release (testbuild.mjs). It fetches yt-dlp, FFmpeg and Deno on
 //	             its own, the extension is allowed in its settings, and links
 //	             and clicks go through its window (WebView2 answers to
 //	             Playwright when it is told to at the start).
