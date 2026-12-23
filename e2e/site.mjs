@@ -53,9 +53,13 @@ async function playHLS(video, url, getText, load) {
 // follow plays a long film like hls.js: it loads the part the picture needs
 // next, waits when enough is there, says "end" after the last one, and
 // loads what is missing when the picture goes back.
-async function follow(video, { count, ahead, from, quality }) {
+async function follow(video, { count, ahead, from, quality, slow }) {
   const load = async (n) => new Uint8Array(await bytes("/x/q/" + n)).map((b) => b ^ 0x5a).buffer;
-  const ms = await openMedia(video); const sb = ms.addSourceBuffer(fullType); ms.duration = count * 4;
+  const ms = await openMedia(video);
+  // A slow site: the player knows the length long before it has a part.
+  const late = () => (slow ? bytes("/late/" + slow) : null);
+  if (slow) { ms.duration = count * 4; await bytes("/late/2500"); }
+  const sb = ms.addSourceBuffer(fullType); ms.duration = count * 4;
   const have = new Set(); let now = "", over = false;
   if (from) video.currentTime = from;
   for (;;) {
@@ -71,6 +75,7 @@ async function follow(video, { count, ahead, from, quality }) {
       await new Promise((ok) => { setTimeout(ok, 50); for (const n of ["seeking", "timeupdate"]) video.addEventListener(n, ok, { once: true }); });
       continue;
     }
+    await late();
     const part = await load(now + "/" + (i % 6));
     if (now !== quality()) continue;
     sb.timestampOffset = Math.floor(i / 6) * 24;
@@ -244,6 +249,9 @@ export function cases(A, B) {
     { name: "record-back", what: "a page that takes every jump back: it plays 4 times as fast", send: "record", sound: true, min: 95, max: 97, height: 360,
       html: () => player(`let last = 0; const v = video(); v.addEventListener("timeupdate", () => { if (!v.seeking) last = v.currentTime; });
         v.addEventListener("seeking", () => { if (Math.abs(v.currentTime - last) > 1) v.currentTime = last; }); go(() => follow(v, { count: 24, ahead: 30, quality: () => "high" }));`) },
+    { name: "record-slow", what: "a slow site: the player gives up when the picture stops for want of parts", send: "record", sound: true, min: 95, max: 97, height: 360,
+      html: () => player(`let stopped = false; const v = video(); v.addEventListener("waiting", () => { stopped = stopped || (!v.seeking && v.currentTime > 9); });
+        go(() => follow(v, { count: 24, ahead: 30, quality: () => { if (stopped) throw new Error("no parts"); return "high"; }, slow: 1000 }));`) },
     { name: "embed", what: "a player of another site in a frame, its stream wants that site as referer", send: "best", ...full,
       html: () => `<iframe src="${B}/embed/player" width="660" height="400" allow="autoplay"></iframe>` },
     { name: "frame-blob", what: "a player in a frame the page wrote itself", send: "best", ...full,
@@ -313,6 +321,7 @@ export async function startSite(media) {
     const p = decodeURIComponent(u.pathname);
     log.push(`${req.method} ${req.url}`);
     let m;
+    if ((m = /^\/late\/(\d+)$/.exec(p))) return void setTimeout(() => text(res, "text/plain", "now"), Math.min(5000, Number(m[1])));
     if (p === "/player.js") return text(res, "text/javascript", playerJS);
     if ((m = /^\/case\/([a-z-]+)$/.exec(p))) {
       const c = list.find((x) => x.name === m[1]);

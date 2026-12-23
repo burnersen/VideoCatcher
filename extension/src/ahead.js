@@ -14,7 +14,7 @@
 (() => {
   "use strict";
 
-  const near = 2;       // seconds the picture stays before the end of what is loaded
+  const near = [2, 10]; // seconds the picture stays before the end of what is loaded, at least and at most
   const minFilm = 90;   // shorter videos are adverts and previews: they play as they are
   const settle = 8000;  // ms a film plays first: time to choose the quality
   const hole = 1;       // seconds that are no hole yet, as in mediaparts.go
@@ -39,7 +39,7 @@
 
     function filmOf(length) {
       let film = films.find((f) => Math.abs(f.length - length) < 6);
-      if (!film) films.push(film = { length, loaded: [], height: 0, since: 0, to: 0, at: 0, seen: 0, tries: 0, wait: 0, off: false });
+      if (!film) films.push(film = { length, loaded: [], reach: 0, height: 0, since: 0, to: 0, at: 0, seen: 0, tries: 0, wait: 0, off: false });
       return film;
     }
 
@@ -72,6 +72,12 @@
         if (!first && drop > 0) return { drop };
       }
       film.seen = v.at;
+      // How far this player loads ahead. A third of that is kept, so the
+      // picture does not stop at every part a slow site is late with (some
+      // players then take a worse quality), and the player still loads on.
+      const here = v.ranges.find((r) => r[0] <= v.at + 0.1 && r[1] >= v.at);
+      if (here) film.reach = Math.max(film.reach, here[1] - v.at);
+      const keep = Math.min(near[1], Math.max(near[0], film.reach / 3));
       if (now < film.wait) return null;
       film.loaded = join(film.loaded, v.ranges);
       if (v.paused) return null;
@@ -80,8 +86,8 @@
       if (Math.abs(to - film.to) > 0.25) Object.assign(film, { to, at: now, tries: 0 });
       if (film.off) return { play: true };
       if (now - film.since < settle || v.seeking || late > maxLate || to >= film.length - hole) return null;
-      const want = Math.max(0, to - near);
-      if (v.at >= want - near && v.at <= to + hole) {
+      const want = Math.max(0, to - keep);
+      if (v.at >= want - near[0] && v.at <= to + hole) {
         // In place: the player's turn. A part that does not come although
         // later ones are there is given up; the program says that it lacks.
         if (now - film.at > patience && gap(film)) skip(film);

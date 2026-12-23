@@ -238,6 +238,7 @@
     let raw = false; // pieces the program cannot put in order (mediaparts.go)
     let held = null; // the player says it is done, but a part was left out
     let heldAt = 0;
+    let hurried = null; // the video that plays faster because of us
     const ahead = globalThis.vcAhead.make();
     out.onDisconnect.addListener(() => {
       open = false;
@@ -284,12 +285,19 @@
         const ranges = [];
         for (let i = 0; i < v.buffered.length; i++) ranges.push([v.buffered.start(i), v.buffered.end(i)]);
         act = ahead.next(now, { at: v.currentTime, length: v.duration, height: v.videoHeight, paused: v.paused, seeking: v.seeking, ranges, raw }, late);
-      } else if (Number.isFinite(v.duration)) {
+      } else if (/^https?:/i.test(v.currentSrc) && Number.isFinite(v.duration)) {
         act = { play: true }; // a file: an advert, mostly
-      }
+      } // else a player that knows the length before it has a part of the film
       if (act && act.drop) return void channel.postMessage({ drop: act.drop, length: v.duration });
       if (act && !v.paused) v.muted = true;
-      if (act && act.play && !v.paused && v.playbackRate < 4) v.playbackRate = 4;
+      if (act && act.play && !v.paused && v.playbackRate < 4) {
+        v.playbackRate = 4;
+        hurried = v;
+      } else if (!(act && act.play) && hurried === v) {
+        // Faster would only use up what the player has loaded.
+        if (v.playbackRate === 4) v.playbackRate = 1;
+        hurried = null;
+      }
       if (act && "to" in act) v.currentTime = act.to;
       if (held && (ahead.whole(v.duration) || now - heldAt > 60000)) {
         out.postMessage({ what: "end", source: held.source, seconds: held.seconds, file: false });
