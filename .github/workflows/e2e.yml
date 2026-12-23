@@ -77,7 +77,8 @@ jobs:
         shell: bash
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
-          export GOFLAGS="-modfile=$(node e2e/testbuild.mjs "$RUNNER_TEMP/testbuild")"
+          mod="$(node e2e/testbuild.mjs "$RUNNER_TEMP/testbuild")"
+          cp "$mod" go.mod
           wails build -platform windows/amd64 -skipbindings -trimpath -ldflags "-s -w -X main.version=0.0.1" -o VideoCatcher.exe
           ls -la build/bin
       - name: browser

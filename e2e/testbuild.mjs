@@ -6,11 +6,13 @@
 // with one line less in the library around WebView2: that line empties the
 // variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, so that nobody can open a
 // debugging port into a released window. The test needs that port. The line
-// goes only from a copy this build uses (its own go.mod, -modfile), the
-// repository and the module cache stay as they are, and no code of
-// VideoCatcher knows about it.
+// goes only from a copy that is made here, the module cache stays as it is,
+// and no code of VideoCatcher knows about it. The answer is a go.mod that
+// names the copy; the workflow puts it in place in its throwaway checkout
+// (wails passes GOFLAGS=-modfile on to calls outside the module, which
+// fail on it). Never commit that go.mod.
 //
-//   GOFLAGS="-modfile=$(node e2e/testbuild.mjs <new folder>)" wails build ...
+//   cp "$(node e2e/testbuild.mjs <new folder>)" go.mod && wails build ...
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
