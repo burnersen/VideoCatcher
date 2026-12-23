@@ -224,10 +224,10 @@ function backend(over) {
   check("log level class does not clash with .info", p.el("log").innerHTML.includes('class="lvl-warn"'));
 
   // Every stage Go reports has a text in both languages.
-  const goSrc = ["queue.go", "progress.go"].map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
+  const goSrc = ["queue.go", "progress.go", "ways.go"].map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
   const stages = new Set();
   for (const line of goSrc.split("\n")) {
-    const m = /(?:Stage\b[^=\n]*=[^"\n]*|Stage:\s*)"([^"]+)"/.exec(line);
+    const m = /(?:Stage\b[^=\n]*=[^"\n]*|Stage:\s*|setStage\(id, |way\{)"([^"]+)"/.exec(line);
     if (m) stages.add(m[1]);
   }
   const labels = /func postStepLabel[\s\S]*?\n}/.exec(goSrc)[0];
@@ -539,6 +539,20 @@ function backend(over) {
     v.el("settings").open = false;
     await v.el("paste").click();
     check("the Paste button looks the link up too", b5.calls.some((c) => c[0] === "Probe" && c[1] === "https://example.org/v"));
+  }
+
+  // A live stream has no end: no percent, no pause, and stopping keeps it.
+  // Parts that are missing get a word, although the download is done.
+  {
+    const w = loadPage(backend());
+    await w.docListeners.DOMContentLoaded();
+    const live = w.ui.jobRow(job({ status: "running", live: true, stage: "recording the live stream", done: 5 * 1024 * 1024, total: 0, percent: 0 }));
+    check("live: how much is recorded, no percent", live.includes(">live<") && live.includes("5.0 MB"), live);
+    check("live: stop saves, no pause", live.includes("Stop and save") && !live.includes('data-action="pause"'), live);
+    const gaps = w.ui.jobRow(job({ status: "done", stage: "done, with gaps", missing: 2, percent: 100, files: ["C:\\\\a.mp4"], error: "Some parts are missing\nThe rest is there." }));
+    check("gaps: said, and the file is there", gaps.includes("Some parts are missing") && gaps.includes('data-action="open"'), gaps);
+    w.ui.setLanguage("de");
+    check("live in German", w.ui.jobRow(job({ status: "running", live: true, stage: "recording the live stream" })).includes("Beenden und speichern"));
   }
 
   // Outside the program (no Go side): a clear message, not a silent dead window.

@@ -34,10 +34,14 @@ Object.assign(ui, {
   shown: new Set(), // ids of the jobs that have a row (the search hides the others)
 
   jobParts(j) {
-    const pct = j.status === "failed" ? "!" : j.status === "cancelled" ? "x" : Math.floor(j.percent || 0) + "%";
+    // A live stream has no end to count to.
+    const live = j.live === true && j.status === "running";
+    const pct = live ? "live" : j.status === "failed" ? "!" : j.status === "cancelled" ? "x" : Math.floor(j.percent || 0) + "%";
     const files = j.files || [];
     // A playlist that is done, but some of its videos could not be loaded.
     const skipped = j.status === "done" ? Number(j.skipped) || 0 : 0;
+    // A stream or a recording with parts missing is done too, with a word about it.
+    const gaps = j.status === "done" && j.missing > 0;
     // A paused job keeps its numbers: they say how far it got.
     const meta = [];
     const item = (text, cls) => { if (text) meta.push(`<span${cls ? ` class="${cls}"` : ""}>${esc(text)}</span>`); };
@@ -48,6 +52,7 @@ Object.assign(ui, {
       item(stage(j.stage));
       if (j.items > 0) item(t("job.item", { i: j.item, n: j.items }));
       if (j.total > 0) item(t("job.of", { a: formatSize(j.done), b: (j.estimated ? "~" : "") + formatSize(j.total) }), "num");
+      else if (live && j.done > 0) item(formatSize(j.done), "num");
       if (j.speed > 0) item(formatSize(j.speed) + "/s", "num");
       if (j.eta > 0) item(t("job.eta", { t: formatDuration(j.eta) }), "num");
     } else {
@@ -57,7 +62,7 @@ Object.assign(ui, {
       item(why ? stage(j.stage) : t("job." + j.status));
       if (j.status === "done") {
         if (skipped > 0) item(t("job.skipped", { n: skipped }), "warn");
-        else if (j.stage && j.stage !== "done") item(stage(j.stage));
+        else if (j.stage && j.stage !== "done") item(stage(j.stage), gaps ? "warn" : "");
         if (files.length > 1) item(t("job.files", { n: files.length }));
         item(formatSize(j.size), "num");
         if (j.elapsed >= 1) item(t("job.took", { t: formatDuration(j.elapsed) }), "num");
@@ -69,7 +74,8 @@ Object.assign(ui, {
     const btn = (action, label, extra) => `<button type="button" class="ghost small" data-action="${action}" data-id="${id}"${extra || ""}>${esc(t(label))}</button>`;
     const actions = [];
     if (j.status === "waiting" && !j.next) actions.push(btn("next", "job.next"));
-    if (j.status === "running" || j.status === "waiting") actions.push(btn("pause", "job.pause"), btn("cancel", "job.stop"));
+    if (live) actions.push(btn("cancel", "job.stopLive"));
+    else if (j.status === "running" || j.status === "waiting") actions.push(btn("pause", "job.pause"), btn("cancel", "job.stop"));
     if (j.status === "paused") actions.push(btn("resume", "job.resume"), btn("cancel", "job.stop"));
     if (j.status === "confirm") actions.push(btn("confirm", "job.yes"), btn("cancel", "job.stop"));
     if (j.status === "failed" || j.status === "cancelled") actions.push(btn("retry", "job.retry"));
@@ -79,7 +85,7 @@ Object.assign(ui, {
 
     let below = "";
     if (j.status === "confirm") below += `<p class="confirm-text">${esc(t("job.confirm"))} ${esc(clipLong(j.url))}</p>`;
-    if ((j.status === "failed" || skipped > 0) && j.error) {
+    if ((j.status === "failed" || skipped > 0 || gaps) && j.error) {
       const [msg, ...hint] = String(j.error).split("\n");
       below += `<p class="error-text"><b>${esc(clipLong(msg))}</b>${esc(clipLong(hint.join(" ")))}</p>`;
     }
