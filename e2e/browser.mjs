@@ -91,11 +91,22 @@ export async function startFirefox({ exe, ext, profile, home, port = 2829 }) {
     "browser.aboutwelcome.enabled": false, "termsofuse.bypassNotification": true, "network.proxy.type": 0 };
   fs.writeFileSync(path.join(profile, "user.js"), Object.entries(prefs).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});\n`).join(""));
   let gone = false;
+  // Opening a page of the extension needs "system access": older versions
+  // want it as an argument, newer ones in the environment.
   const app = spawn(exe, ["-marionette", "-remote-allow-system-access", "-headless", "-no-remote", "-profile", profile, "about:blank"], {
-    env: { ...process.env, HOME: home }, stdio: ["ignore", "ignore", fs.openSync(path.join(profile, "..", "firefox.log"), "w")] });
+    env: { ...process.env, HOME: home, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: "1" }, stdio: ["ignore", "ignore", fs.openSync(path.join(profile, "..", "firefox.log"), "w")] });
   app.on("exit", () => { gone = true; });
   app.on("error", () => { gone = true; });
-  const ask = await marionette(port, () => gone);
+  try {
+    return await driveFirefox({ port, ext, app, gone: () => gone });
+  } catch (e) {
+    app.kill(); // or it would go on running after a failed start
+    throw e;
+  }
+}
+
+async function driveFirefox({ port, ext, app, gone }) {
+  const ask = await marionette(port, gone);
   await ask("WebDriver:NewSession", { pageLoadStrategy: "eager" });
   await ask("WebDriver:SetTimeouts", { script: 30000, pageLoad: 30000 });
   await ask("Addon:Install", { path: ext, temporary: true });
@@ -148,7 +159,7 @@ export async function startFirefox({ exe, ext, profile, home, port = 2829 }) {
     }),
     stop: async () => {
       await Promise.race([ask("Marionette:Quit", { flags: ["eForceQuit"] }).catch(() => {}), sleep(5000)]); // it may be gone already
-      if (!gone) app.kill();
+      if (!gone()) app.kill();
     },
   };
 }
