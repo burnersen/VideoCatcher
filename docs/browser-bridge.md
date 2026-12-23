@@ -291,9 +291,12 @@ counted and shown.
 
 **As fast as it loads** (`ahead.js`, since 0.10.9): a player loads a piece of
 the film ahead of the picture (hls.js for example 30 seconds) and waits then.
-So `content.js` moves the picture to 2 seconds before the end of what is there
+So `content.js` moves the picture to just before the end of what is there
 without a hole, and the player goes on loading. It never moves past that end,
-so nothing is left out. `ahead.js` only decides, from what `content.js` reads
+so nothing is left out. How far before: a third of what this player loads
+ahead, 2 to 10 seconds (since 0.10.10). With less the picture would stop at
+every part a slow site is late with, and some players then take a worse
+quality or give up. `ahead.js` only decides, from what `content.js` reads
 off the `<video>`:
 
 - The first 8 seconds play as they are: time to choose the quality.
@@ -302,7 +305,7 @@ off the `<video>`:
   empties the player's store up to there, as browsers do it themselves when it
   gets full, and the player loads the start once more. The player does not
   notice, what it wants to do in that moment waits.
-- Pieces that do not say their own time (MPEG-TS, raw AAC) cannot be
+- Pieces the program does not sort by their time (MPEG-TS, raw AAC) cannot be
   put in order later, so with them nothing is loaded twice.
 - When more than 32 MB are not written yet, it waits. The background script
   replies to every piece with `wrote`.

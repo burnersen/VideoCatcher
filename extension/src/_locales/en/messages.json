@@ -7,6 +7,7 @@
   "sendPage": { "message": "Send this page" },
   "sendPageHint": { "message": "Best for sites yt-dlp knows (YouTube, Vimeo, ARD, many more)." },
   "found": { "message": "Videos found on this page" },
+  "foundHint": { "message": "Download is quicker than recording. If it does not work, record the video." },
   "nothingFound": { "message": "Nothing found yet. Start the video on the page; if the page offers several players or hosts, click one. Then it shows up here. If the page was open before the extension was installed or updated, reload it first." },
   "send": { "message": "Download" },
   "sent": { "message": "Sent to Video-Catcher" },

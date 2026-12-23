@@ -306,18 +306,20 @@ function fakePage(answers, more) {
     vm.runInContext(read("ahead.js"), ctx, { filename: "ahead.js" });
     // A player that loads 30 seconds ahead of the picture, 4 at a time.
     const play = (o) => {
-      const opts = { length: 600, at: 0, height: () => 1080, seek: (v, to) => to, broken: () => false, ...o };
+      const opts = { length: 600, at: 0, height: () => 1080, seek: (v, to) => to, broken: () => false, goal: 30, load: 0, ...o };
       const ahead = ctx.vcAhead.make();
       const have = new Set(), v = { at: opts.at, length: opts.length, height: 0, paused: false, seeking: false, raw: opts.raw === true };
       const ranges = () => { const out = []; for (const n of [...have].sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && l[1] === n * 4) l[1] += 4; else out.push([n * 4, n * 4 + 4]); } return out; };
       const jumps = [], dropped = [];
-      let now = 0, fast = 0;
+      let now = 0, fast = 0, free = 0, idle = 0, stops = 0;
       for (; now < 200000 && !(ahead.whole(v.length) && ahead.loaded(v.length) >= v.length - 1 && now > 1000); now += 250) {
         let n = Math.floor(v.at / 4);
         while (have.has(n)) n++;
-        if (n * 4 < v.length && n * 4 - v.at < 30 && !opts.broken(n, have)) have.add(n);
+        if (n * 4 < v.length && n * 4 - v.at < opts.goal && !opts.broken(n, have) && now >= free) { have.add(n); free = now + opts.load; } else if (now >= free) idle++;
         const end = ranges().find((r) => r[0] <= v.at && r[1] > v.at);
         if (end) v.at = Math.min(end[1], v.at + (fast ? 1 : 0.25));
+        if (jumps.length === 0) idle = 0;
+        else if (end && end[1] - v.at < 0.1 && end[1] < v.length) stops++;
         v.height = opts.height(v.at, dropped.length);
         const act = ahead.next(now, { ...v, ranges: ranges() }, opts.late ? opts.late(now) : 0);
         if (act && "to" in act) {
@@ -328,12 +330,16 @@ function fakePage(answers, more) {
         if (act && act.play) fast++;
         if (act && act.drop) { dropped.push(act.drop); for (const k of [...have]) if (k * 4 < act.drop) have.delete(k); }
       }
-      return { seconds: now / 1000, jumps, dropped, all: have.size === Math.ceil(v.length / 4), fast, whole: ahead.whole(v.length) };
+      return { seconds: now / 1000, jumps, dropped, all: have.size === Math.ceil(v.length / 4), fast, idle, stops, whole: ahead.whole(v.length) };
     };
     const film = play();
     check("a film of 10 minutes is there in a fraction of the time, whole", film.all && film.whole && film.seconds < 60 && film.jumps.length > 5, film);
     check("the picture never goes behind what is loaded", film.jumps.every((j) => j.inside), film.jumps);
     check("the first seconds play as they are: time to choose the quality", film.jumps[0].now >= 8000, film.jumps[0]);
+    const slow = play({ load: 2500, length: 240 });
+    check("a slow site: the picture does not stop, and the player never waits", slow.all && slow.jumps.length > 5 && slow.stops === 0 && slow.idle === 0, [slow.seconds, slow.stops, slow.idle, slow.all]);
+    const near = play({ load: 1000, goal: 10 });
+    check("the same with a player that loads only 10 seconds ahead", near.all && near.stops === 0 && near.idle === 0, [near.seconds, near.stops, near.idle, near.all]);
     const middle = play({ at: 300 });
     check("a player that goes on in the middle is sent back to the start", middle.all && middle.jumps[0].to === 0, middle.jumps[0]);
     const better = play({ height: (at, n) => (n || at >= 4 ? 1080 : 360) });
@@ -344,8 +350,8 @@ function fakePage(answers, more) {
     check("a page that takes the picture back: the film plays faster instead", stubborn.fast > 0 && stubborn.jumps.length <= 4 && stubborn.all, stubborn);
     const lacking = play({ broken: (n, have) => n === 0 && have.size > 0, at: 40 });
     check("a part that never comes is given up after a while, the rest is loaded", lacking.whole && lacking.seconds > 20 && lacking.seconds < 120, lacking.seconds);
-    const slow = play({ late: (now) => (now < 60000 ? 1e9 : 0) });
-    check("nothing goes ahead while the disk is behind", slow.jumps.length > 0 && slow.jumps[0].now >= 60000 && slow.all, slow.jumps[0]);
+    const behind = play({ late: (now) => (now < 60000 ? 1e9 : 0) });
+    check("nothing goes ahead while the disk is behind", behind.jumps.length > 0 && behind.jumps[0].now >= 60000 && behind.all, behind.jumps[0]);
     const raw = play({ at: 40, raw: true, height: (at) => (at < 60 ? 360 : 1080) });
     check("pieces without times are never loaded twice or in another order", raw.dropped.length === 0 && raw.jumps.every((j) => j.to > 40), raw);
     const say = (v) => ctx.vcAhead.make().next(0, { at: 1, height: 1080, paused: false, seeking: false, ranges: [[0, 10]], ...v }, 0);

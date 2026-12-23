@@ -135,6 +135,7 @@ const popup = {
     // "nothing found", the page itself or a listed player may still work.
     const hidden = tab.blob === true && !items.some((x) => x.kind !== "embed");
     $("hidden-video").hidden = !hidden;
+    $("found-hint").hidden = !items.some((x) => x.kind !== "embed");
     $("nothing").hidden = items.length > 0 || hidden || tab.locked === true;
     $("locked-video").hidden = tab.locked !== true;
     if (tab.locked) $("hidden-video").hidden = true;

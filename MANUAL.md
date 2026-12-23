@@ -64,7 +64,8 @@ It finds them in several ways, because sites hide their videos differently: by t
    - Choose a **fixed quality** in the player if it has a choice. With "Auto" the player decides, and it may change in the middle of the film. What it loaded in a smaller picture at the start is loaded again in the better one.
    - A player that goes on where you stopped last time is sent back to the start.
    - Leave the tab open and do not jump yourself. If a part is missing in the end, the window says so.
-   - When the list below shows a video, **Download** next to it is the quicker way.
+   - When the list below shows a video, **Download** next to it is the quicker way: it loads several parts at once. Some sites slow a single player down after a while, then recording takes longer too.
+   - You can use other tabs meanwhile. Browsers slow down a tab that cannot be seen, so a window of its own for the recording is best. The picture jumps in steps, that is how it should look.
    - Adverts do not matter: the recording goes on through them, before the film and in the middle, and they are left out when they are much shorter than the film.
    - It takes room on the disk while it runs (about the size of the film, twice for a moment at the end).
    - Videos with copy protection (DRM: Netflix, Disney+, Prime Video and others) are not recorded; the extension says so.

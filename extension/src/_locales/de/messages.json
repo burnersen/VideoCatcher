@@ -7,6 +7,7 @@
   "sendPage": { "message": "Diese Seite schicken" },
   "sendPageHint": { "message": "Am besten für Seiten, die yt-dlp kennt (YouTube, Vimeo, ARD und viele mehr)." },
   "found": { "message": "Gefundene Videos auf dieser Seite" },
+  "foundHint": { "message": "Laden geht schneller als Aufnehmen. Klappt es nicht, nimm das Video auf." },
   "nothingFound": { "message": "Noch nichts gefunden. Starte das Video auf der Seite. Bietet die Seite mehrere Player oder Hoster an, klick einen an. Dann taucht es hier auf. War die Seite schon offen, bevor die Erweiterung installiert oder erneuert wurde, lade sie erst neu." },
   "send": { "message": "Laden" },
   "sent": { "message": "An Video-Catcher geschickt" },
