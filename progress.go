@@ -152,7 +152,11 @@ func postStepLabel(step string) string {
 		return "changing the file format"
 	case "SubtitlesConvertor", "FFmpegSubtitlesConvertor":
 		return "converting subtitles"
-	case "SponsorBlock", "ModifyChapters":
+	case "SponsorBlock":
+		// Runs before the download, for every site, and its words stay until
+		// the first part is there: a slow site must not look like this step.
+		return "getting ready"
+	case "ModifyChapters":
 		return "handling sponsor segments"
 	case "MoveFiles", "MoveFilesAfterDownload":
 		return "moving the file into place"

@@ -6,6 +6,7 @@
 // Two servers, so a page and an embedded player are on different sites:
 // http://127.0.0.1:PORT and http://localhost:PORT2.
 import http from "node:http";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -208,6 +209,10 @@ export function cases(A, B) {
         document.body.append(f);</script>` },
     { name: "token", what: "HLS that wants a header of the player with every request", send: "best", ...full,
       html: () => player(`const ask = (u) => fetch(u, { headers: { "X-Play-Token": "k7" } }); go(() => playHLS(video(), "/token/fmp4/master.m3u8", async (u) => (await ask(u)).text(), async (u) => (await ask(u)).arrayBuffer()));`) },
+    { name: "bound", what: "HLS whose link is good only for the browser name and language the page was opened with, on a page that opens once", send: "best", ...full,
+      html: (_, who) => player(`go(() => playHLS(video(), "/bound/${who}/fmp4/master.m3u8"));`) },
+    { name: "bound-early", what: "the same, sent before the player loaded anything: the link is only in a script of the page", send: "best", ...full,
+      html: (_, who) => `<button>Play</button><script>var setup = { sources: [{ file: "/bound/${who}/fmp4/master.m3u8?early" }] };</script>` },
     { name: "aes", what: "HLS locked with a key the list names", send: "best", sound: true, ...full,
       html: () => player(`fetch("/m/aes/index.m3u8").then((r) => r.text()); video().src = "/m/small.mp4";`) },
     { name: "pieces", what: "a file the player asks for in pieces named in the address", send: "best", ...full,
@@ -257,6 +262,7 @@ export async function startSite(media) {
     res.end(req.method === "HEAD" ? undefined : data);
   }
   const text = (res, type, body, code = 200, more = {}) => res.writeHead(code, { "Content-Type": type, "Access-Control-Allow-Origin": "*", ...more }).end(body);
+  const who = (req) => crypto.createHash("sha256").update(`${req.headers["user-agent"]}|${req.headers["accept-language"]}`).digest("hex").slice(0, 16);
   const read = (p) => fs.readFileSync(path.join(media, p), "utf8");
 
   function handle(req, res) {
@@ -269,7 +275,9 @@ export async function startSite(media) {
       const c = list.find((x) => x.name === m[1]);
       if (!c) return text(res, "text/plain", "no such case", 404);
       if (c.name === "page-check" && !/Firefox\//.test(req.headers["user-agent"])) return text(res, "text/html", "<title>Just a moment...</title>", 403, { "cf-mitigated": "challenge" });
-      return text(res, "text/html; charset=utf-8", page(c.title || "Film " + c.name, c.html(Math.random().toString(36).slice(2))), 200,
+      if (c.name.startsWith("bound") && used.has(p)) return text(res, "text/html", "<p>Come back tomorrow.</p>", 403);
+      used.add(p);
+      return text(res, "text/html; charset=utf-8", page(c.title || "Film " + c.name, c.html(Math.random().toString(36).slice(2), who(req))), 200,
         c.name === "file-signed" ? { "Set-Cookie": "CloudFront-Signature=abc123; Path=/; HttpOnly" } : {});
     }
     if ((m = /^\/m\/(.+)$/.exec(p))) return sendFile(req, res, path.join(media, m[1]));
@@ -311,6 +319,7 @@ export async function startSite(media) {
     if (p === "/embed/player") return text(res, "text/html", page("Player", player(`go(() => playHLS(video(), "/refb/fmp4/master.m3u8"));`)));
     if ((m = /^\/refb\/(.+)$/.exec(p))) return (req.headers.referer || "").startsWith(B) ? sendFile(req, res, path.join(media, m[1])) : text(res, "text/plain", "wrong referer", 403);
     if ((m = /^\/token\/(.+)$/.exec(p))) return req.headers["x-play-token"] === "k7" ? sendFile(req, res, path.join(media, m[1])) : text(res, "text/plain", "no token", 401);
+    if ((m = /^\/bound\/(\w+)\/(.+)$/.exec(p))) return m[1] === who(req) ? sendFile(req, res, path.join(media, m[2])) : text(res, "text/plain", "made for someone else", 403);
     if (p === "/pieces/size") return text(res, "text/plain", String(fs.statSync(path.join(media, "only-video.mp4")).size));
     if (p === "/pieces/v.mp4") {
       const a = u.searchParams.get("bytestart"), b = u.searchParams.get("byteend");

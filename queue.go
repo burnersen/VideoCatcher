@@ -91,7 +91,10 @@ type Job struct {
 	// the page instead, once (ViaPage).
 	PageURL   string `json:"pageUrl,omitempty"`
 	UserAgent string `json:"userAgent,omitempty"`
-	ViaPage   bool   `json:"viaPage,omitempty"`
+	// Language is what that browser asked with (Accept-Language): a link
+	// can be made for this browser and its language only.
+	Language string `json:"language,omitempty"`
+	ViaPage  bool   `json:"viaPage,omitempty"`
 	// AsBrowser: the site turned yt-dlp away where it lets a browser in (a
 	// bot wall like Cloudflare's, or a plain 403). The job then runs once
 	// more with yt-dlp answering like a browser (--impersonate). NoBrowser:
@@ -139,6 +142,7 @@ type Job struct {
 type jobExtras struct {
 	PageURL    string // the page the link was found on
 	UserAgent  string // the browser's own name for itself
+	Language   string // the languages it asks for (Accept-Language)
 	HeaderFile string // request headers for yt-dlp, written by intake.go
 	ListFiles  []string
 	ListLater  bool // the list is the player's copy of what is behind the link
@@ -312,7 +316,7 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 	j := &Job{ID: fmt.Sprintf("%x-%d", time.Now().UnixNano(), q.counter), URL: u, Title: title,
 		Source: source, Referer: referer, Options: o, Status: jobWaiting, Stage: "waiting",
 		Added: time.Now(), Files: []string{}, Details: []string{}, ETA: -1, cookieFile: cookieFile,
-		headerFile: x.HeaderFile, UserAgent: x.UserAgent}
+		headerFile: x.HeaderFile, UserAgent: x.UserAgent, Language: x.Language}
 	if recordingID.MatchString(x.Recording) {
 		j.Recording = x.Recording
 	} else if sound, serr := checkURL(x.SoundURL); serr == nil {
@@ -565,6 +569,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	} else if j.SoundURL != "" {
 		link = pairLink(j.URL, j.SoundURL)
 	}
+	jp.Language = j.Language
 	userAgent := j.UserAgent
 	if j.AsBrowser && !j.NoBrowser {
 		jp.Impersonate = browserTarget(userAgent)

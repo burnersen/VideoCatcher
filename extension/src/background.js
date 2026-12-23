@@ -20,8 +20,8 @@
 if (typeof globalThis.vc === "undefined" && typeof importScripts === "function") {
   importScripts("common.js", "recorder.js");
 }
-const { api, classify, addItem, pageItems, sendToApp, withLogin, withPass, messageFor, totalSize, header, sentHeaders,
-  traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, recKey } = globalThis.vc;
+const { api, classify, addItem, pageItems, sendToApp, withLogin, withPass, messageFor, totalSize, header, sentHeaders, browserHeaders,
+  traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, recKey, browserKey } = globalThis.vc;
 const recorder = globalThis.vcRecorder;
 
 // What a request was sent with, by request id, until its answer comes: the
@@ -30,6 +30,12 @@ const recorder = globalThis.vcRecorder;
 // the headers of a request that was running at that moment (the frame's
 // address is the referer then).
 const sent = new Map();
+
+// As which browser and in which languages this browser asks, for links that
+// are sent before the player asked for them (withBrowser in common.js). The
+// same for all tabs. Only from requests whose headers a page cannot choose.
+const plainTypes = new Set(["main_frame", "sub_frame", "script", "stylesheet", "image"]);
+let lastBrowser = "";
 
 // For "Copy a report" in the popup: the last requests of each tab,
 // shortened (traceLine), and what page.js noted about the player. Only in
@@ -117,6 +123,13 @@ async function tabOfWorker(details) {
 function onSendHeaders(details) {
   if (sent.size > 2000) sent.clear(); // answers that never came
   sent.set(details.requestId, { referer: header(details.requestHeaders, "referer"), headers: sentHeaders(details.requestHeaders) });
+  if (details.tabId >= 0 && plainTypes.has(details.type)) {
+    const browser = browserHeaders(details.requestHeaders);
+    const now = JSON.stringify(browser);
+    if (now === lastBrowser || !browser["User-Agent"]) return;
+    lastBrowser = now;
+    api.storage.session.set({ [browserKey]: browser }).catch(() => { lastBrowser = ""; }); // the next request tries again
+  }
 }
 
 function onHeadersReceived(details) {

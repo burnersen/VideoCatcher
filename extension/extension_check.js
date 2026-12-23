@@ -115,10 +115,11 @@ function load(api) {
   {
     const picked = vc.sentHeaders(h({
       "User-Agent": "Mozilla/5.0 Test", Authorization: "Bearer abc.def", Origin: "https://player.net", "X-Token": "t1",
+      "Accept-Language": "de-DE,de;q=0.9", Accept: "*/*",
       Cookie: "sid=1", Referer: "https://player.net/e/1", Range: "bytes=0-", Host: "x.net", "Sec-Fetch-Mode": "cors",
       "If-Range": "1", "Accept-Encoding": "gzip", "X-Client-Data": "abc", "X-Bad": "a\nb", "X-Umlaut": "\u00e4", "X-Empty": "",
     }));
-    check("request headers worth sending", JSON.stringify(Object.keys(picked).sort()) === JSON.stringify(["Authorization", "Origin", "User-Agent", "X-Token"]), picked);
+    check("request headers worth sending", JSON.stringify(Object.keys(picked).sort()) === JSON.stringify(["Accept-Language", "Authorization", "Origin", "User-Agent", "X-Token"]), picked);
     const many = vc.sentHeaders(h(Object.fromEntries([...Array(30)].map((_, i) => ["X-H" + i, "v"]).concat([["User-Agent", "UA"]]))));
     check("at most 12 headers and the browser's name", Object.keys(many).length === 13 && many["User-Agent"] === "UA", Object.keys(many).length);
     check("no headers, no trouble", JSON.stringify(vc.sentHeaders(undefined)) === "{}");

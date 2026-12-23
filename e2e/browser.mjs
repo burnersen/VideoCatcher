@@ -22,9 +22,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const firefoxID = "videocatcher@burnersen.de";
 
 export async function startChromium({ chromium, ext, profile }) {
-  const context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true,
+  // German: in English the browser would send the very language yt-dlp makes up when it plays one.
+  const context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true, locale: "de-DE",
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--autoplay-policy=no-user-gesture-required"] });
   const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+  // The worker is there before its script has run: a page opened in between
+  // would be loaded without the extension seeing the requests.
+  const ready = () => worker.evaluate(() => typeof chrome !== "undefined" && !!chrome.webRequest && chrome.webRequest.onHeadersReceived.hasListeners()).catch(() => false);
+  for (let i = 0; i < 50 && !(await ready()); i++) await new Promise((r) => setTimeout(r, 100));
   return {
     open: async (url) => {
       const tab = await context.newPage();
@@ -88,7 +93,8 @@ export async function startFirefox({ exe, ext, profile, home, port = 2829 }) {
   const prefs = { "marionette.port": port,
     "media.autoplay.default": 0, "media.autoplay.blocking_policy": 0, "media.block-autoplay-until-in-foreground": false,
     "browser.shell.checkDefaultBrowser": false, "datareporting.policy.dataSubmissionEnabled": false, "app.update.auto": false,
-    "browser.aboutwelcome.enabled": false, "termsofuse.bypassNotification": true, "network.proxy.type": 0 };
+    "browser.aboutwelcome.enabled": false, "termsofuse.bypassNotification": true, "network.proxy.type": 0,
+    "intl.accept_languages": "de-DE, de" }; // as in Chromium: English would hide a language that is not passed on
   fs.writeFileSync(path.join(profile, "user.js"), Object.entries(prefs).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});\n`).join(""));
   let gone = false;
   // Opening a page of the extension needs "system access": older versions
