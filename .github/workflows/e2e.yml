@@ -1,0 +1,101 @@
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The whole way, for real (dev-starterkit 06 T14): pages that hide their
+# videos in all the ways sites do (e2e/site.mjs), a browser with the
+# extension, yt-dlp and FFmpeg, and the film at the end, checked to its last
+# picture. Windows does it with VideoCatcher.exe built like a release, its
+# window, its own downloads of the programs and its helper; Linux does the
+# same without the window, much faster.
+name: End to end
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.go'
+      - 'go.mod'
+      - 'runtime.json'
+      - 'plugin/**'
+      - 'extension/**'
+      - 'frontend/dist/**'
+      - 'e2e/**'
+      - '.github/workflows/e2e.yml'
+
+permissions:
+  contents: read
+
+env:
+  PLAYWRIGHT: '1.63.0'
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: browser, yt-dlp, FFmpeg
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --quiet --user "yt-dlp[default,curl-cffi]"
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"
+          npx playwright install --with-deps chromium
+      - name: end to end
+        env:
+          E2E_DIR: ${{ runner.temp }}/e2e
+          E2E_NODE_MODULES: ${{ runner.temp }}/pw
+        run: YTDLP="$HOME/.local/bin/yt-dlp" node e2e/run.mjs
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-linux
+          path: |
+            ${{ runner.temp }}/e2e/run/app.log
+            ${{ runner.temp }}/e2e/run/home/data/queue.json
+          retention-days: 14
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: build the window as a release does
+        shell: bash
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.1
+          wails build -platform windows/amd64 -skipbindings -trimpath -ldflags "-s -w -X main.version=0.0.1" -o VideoCatcher.exe
+      - name: browser
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"
+          npx playwright install chromium
+      - name: end to end
+        shell: bash
+        env:
+          E2E_EXE: build/bin/VideoCatcher.exe
+          E2E_DIR: ${{ runner.temp }}/e2e
+          E2E_NODE_MODULES: ${{ runner.temp }}/pw
+        run: node e2e/run.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-windows
+          path: |
+            ${{ runner.temp }}/e2e/run/app.log
+            ${{ runner.temp }}/e2e/run/*.png
+            ${{ runner.temp }}/e2e/run/Video*/logs/
+            ${{ runner.temp }}/e2e/run/Video*/data/queue.json
+          retention-days: 14
