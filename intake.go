@@ -116,7 +116,7 @@ func (in *intake) handleArgs(args []string, accept func(intakeRequest)) {
 			i++
 			req, err := in.readRequest(args[i])
 			if err != nil {
-				in.logger.Warn("request refused", "name", args[i], "err", err)
+				in.refused(args[i], err)
 				continue
 			}
 			accept(req)
@@ -149,6 +149,16 @@ func parseProtocolLink(raw string) (intakeRequest, error) {
 		Referer: q.Get("referer"), Source: "protocol"}, nil
 }
 
+var errRequestTaken = errors.New("the request was taken already")
+
+func (in *intake) refused(name string, err error) {
+	if errors.Is(err, errRequestTaken) {
+		in.logger.Debug("request taken already", "name", name)
+		return
+	}
+	in.logger.Warn("request refused", "name", name, "err", err)
+}
+
 // readRequest reads and removes one request file from the inbox. Only plain
 // names inside the inbox are accepted, never a path.
 func (in *intake) readRequest(name string) (intakeRequest, error) {
@@ -157,7 +167,12 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 	}
 	p := filepath.Join(in.inbox, name)
 	data, err := readLimited(p, maxRequestBytes)
-	os.Remove(p) // ignore: a request is used once; if this fails, watch tries again and fails the same
+	// A request is used once. watch and a second start can both see it: it
+	// belongs to the one that takes it away. If it cannot be deleted for
+	// another reason, watch tries again and fails the same.
+	if rerr := os.Remove(p); errors.Is(rerr, fs.ErrNotExist) {
+		return intakeRequest{}, errRequestTaken
+	}
 	if err != nil {
 		return intakeRequest{}, err
 	}
@@ -284,7 +299,7 @@ func (in *intake) watch(ctx context.Context, accept func(intakeRequest)) {
 			}
 			req, err := in.readRequest(e.Name())
 			if err != nil {
-				in.logger.Warn("request refused", "name", e.Name(), "err", err)
+				in.refused(e.Name(), err)
 				continue
 			}
 			accept(req)

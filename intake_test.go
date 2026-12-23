@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -62,6 +63,35 @@ func TestRequestFileWithCookies(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(in.inbox, "abcdef12-3456.json")); err == nil {
 		t.Fatal("the request file stays after use")
+	}
+}
+
+// The inbox and a second start can see the same request: only one gets it.
+func TestRequestIsTakenOnce(t *testing.T) {
+	in := newIntake(t.TempDir(), slog.New(slog.DiscardHandler))
+	if err := os.MkdirAll(in.inbox, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const name = "0123456789abcdef.json"
+	for round := range 50 {
+		if err := os.WriteFile(filepath.Join(in.inbox, name), []byte(`{"v":1,"url":"https://example.org/v","source":"extension"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		errs := make(chan error, 4)
+		for range 4 {
+			go func() { _, err := in.readRequest(name); errs <- err }()
+		}
+		got := 0
+		for range 4 {
+			if err := <-errs; err == nil {
+				got++
+			} else if !errors.Is(err, errRequestTaken) {
+				t.Fatal(err)
+			}
+		}
+		if got != 1 {
+			t.Fatalf("round %d: taken %d times", round, got)
+		}
 	}
 }
 

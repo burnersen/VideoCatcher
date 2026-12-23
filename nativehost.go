@@ -140,6 +140,9 @@ func (h *nativeHost) serve(r io.Reader, w io.Writer) error {
 			return err
 		}
 	}
+	if h.recReq.Type != "" {
+		return nil // a recording has many messages; it has ended
+	}
 	return fmt.Errorf("more than %d messages in one start", maxNativeMessages)
 }
 

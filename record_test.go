@@ -221,6 +221,20 @@ func TestRecordingFromHelperToFile(t *testing.T) {
 	}
 }
 
+// A recording has far more messages than a click; its end is no error.
+func TestLongRecordingEndsQuietly(t *testing.T) {
+	h, started := testHost(t)
+	h.data = t.TempDir()
+	in := message(t, nativeMessage{Type: "record", URL: "https://example.org/watch"})
+	for range 2 * maxNativeMessages {
+		in = append(in, message(t, nativeMessage{Type: "record-data", Source: 1, Track: 1, Data: []byte("x")})...)
+	}
+	in = append(in, message(t, nativeMessage{Type: "record-end"})...)
+	if err := h.serve(bytes.NewReader(in), &bytes.Buffer{}); err != nil || len(*started) != 1 {
+		t.Errorf("%v, started %v", err, *started)
+	}
+}
+
 func TestRecordingCancelAndEmpty(t *testing.T) {
 	h, started := testHost(t)
 	h.data = t.TempDir()
