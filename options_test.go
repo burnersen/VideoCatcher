@@ -43,6 +43,11 @@ func TestBuildArgsBasics(t *testing.T) {
 	if a[len(a)-2] != "--" || a[len(a)-1] != "https://example.org/v" {
 		t.Fatalf("the link must come last, after --: %v", a[len(a)-3:])
 	}
+	for _, args := range [][]string{a, probeArgs("https://example.org/v", probeSettings{}, ts, noTools, "", false), previewArgs("i.json", o)} {
+		if !pair(args, "--encoding", "utf-8") {
+			t.Errorf("names with other letters get lost on Windows: %v", args)
+		}
+	}
 	for _, want := range [][2]string{{"-P", o.OutputDir}, {"-P", "temp:T"}, {"-o", o.Template}, {"-f", "bv*+ba/b"},
 		{"--ffmpeg-location", ts.Dir}, {"--js-runtimes", "deno:" + ts.Deno}} {
 		if !pair(a, want[0], want[1]) {

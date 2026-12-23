@@ -1,0 +1,197 @@
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+// Makes a finished file out of parts that yt-dlp or the browser left behind:
+// a live stream the user stopped, one that broke off, or a recording
+// (record.go). FFmpeg copies picture and sound into a new container without
+// changing them, in the job's own folder; only the finished file goes into
+// the download folder, under a name that is free there.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	minKeepBytes = 32 << 10 // less is not a second of video
+	maxKeepParts = 4        // picture, sound, and what a site adds
+	keepTime     = 30 * time.Minute
+)
+
+// formatSuffix is what yt-dlp puts before the extension when picture and
+// sound come apart: "Film [id].f137.mp4.part".
+var formatSuffix = regexp.MustCompile(`\.f[\w-]+$`)
+
+// keepParts joins what lies in dir (a job's folder for unfinished parts) and
+// moves it to outDir. No usable part gives no file and no error.
+func keepParts(ctx context.Context, r runner, ffmpeg, dir, outDir string) ([]string, error) {
+	type part struct {
+		path string
+		size int64
+	}
+	groups := map[string][]part{} // by the name the finished file gets
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		name := strings.TrimSuffix(d.Name(), ".part")
+		if strings.Contains(name, ".part-Frag") || strings.HasSuffix(name, ".ytdl") || !isMediaName(name) {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || info.Size() < minKeepBytes {
+			return nil // ignore: gone in between, or nothing in it
+		}
+		rel, err := filepath.Rel(dir, filepath.Dir(p))
+		if err != nil {
+			return err
+		}
+		base := strings.TrimSuffix(name, filepath.Ext(name))
+		key := filepath.Join(rel, formatSuffix.ReplaceAllString(base, ""))
+		groups[key] = append(groups[key], part{p, info.Size()})
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("look for recorded parts: %w", err)
+	}
+	var out []string
+	for key, parts := range groups {
+		sort.Slice(parts, func(i, k int) bool { return parts[i].size > parts[k].size }) // the picture first
+		var in []string
+		for _, p := range parts[:min(len(parts), maxKeepParts)] {
+			in = append(in, p.path)
+		}
+		f, err := joinParts(ctx, r, ffmpeg, in, dir, filepath.Join(outDir, filepath.Dir(key)), filepath.Base(key))
+		if err != nil {
+			return out, err
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
+// joinParts copies the streams of all parts into one file. MP4 first; what
+// MP4 cannot hold goes into MKV.
+func joinParts(ctx context.Context, r runner, ffmpeg string, parts []string, workDir, outDir, name string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, keepTime)
+	defer cancel()
+	var said []string
+	for _, ext := range []string{".mp4", ".mkv"} {
+		work := filepath.Join(workDir, "joined"+ext)
+		// The times stay, shifted together: picture and sound that did not
+		// start at the same moment must not move apart.
+		args := []string{"-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-copyts"}
+		for _, p := range parts {
+			args = append(args, "-i", p)
+		}
+		for i := range parts {
+			args = append(args, "-map", fmt.Sprintf("%d:v?", i), "-map", fmt.Sprintf("%d:a?", i))
+		}
+		args = append(args, "-c", "copy", "-avoid_negative_ts", "make_zero")
+		if ext == ".mp4" {
+			args = append(args, "-movflags", "+faststart")
+		}
+		said = said[:0]
+		err := r.Run(ctx, ffmpeg, append(args, work), func(_ bool, line string) { said = append(said, line) })
+		info, serr := os.Stat(work)
+		if serr != nil || info.Size() < minKeepBytes {
+			os.Remove(work) // ignore: an empty file goes with the folder of the job
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			if err == nil {
+				err = errors.New("no picture and no sound in it")
+			}
+			said = append(said, err.Error())
+			continue
+		}
+		// An error at the end is what a part looks like that was cut off in
+		// the middle; what came before is in the file.
+		if err := os.MkdirAll(outDir, 0o755); err != nil {
+			return "", fileError(err, "create the download folder", outDir)
+		}
+		to := filepath.Join(outDir, freeName(outDir, name, nil)+ext)
+		if err := moveFile(work, to); err != nil {
+			return "", fileError(err, "write the finished file", to)
+		}
+		return to, nil
+	}
+	return "", fmt.Errorf("join the recorded parts: %s", strings.Join(said, "; "))
+}
+
+// moveFile moves a file, also to another drive. On another drive it is
+// copied under a name of its own first, so a half file never has the name
+// of the finished one.
+func moveFile(from, to string) error {
+	if err := os.Rename(from, to); err == nil {
+		return nil
+	}
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close() // read only: a close error changes nothing
+	half := to + ".moving"
+	out, err := os.OpenFile(half, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(half, to)
+	}
+	if err != nil {
+		os.Remove(half) // ignore: cleanup after the error that is returned
+		return err
+	}
+	os.Remove(from) // ignore: it goes with the folder of the job
+	return nil
+}
+
+// mediaExts are the files that hold picture or sound.
+var mediaExts = map[string]bool{".mp4": true, ".m4v": true, ".mkv": true, ".webm": true, ".mov": true, ".flv": true, ".avi": true,
+	".ts": true, ".3gp": true, ".ogv": true, ".mpg": true, ".m4a": true, ".mp3": true, ".opus": true, ".ogg": true, ".aac": true,
+	".flac": true, ".wav": true, ".weba": true}
+
+func isMediaName(name string) bool { return mediaExts[strings.ToLower(filepath.Ext(name))] }
+
+// notMedia says whether a file that should be a video is a page or a list
+// in words: some sites answer with one instead of the video, and yt-dlp
+// takes what it gets.
+func notMedia(p string) bool {
+	if !isMediaName(p) && !strings.HasSuffix(p, ".unknown_video") {
+		return false // subtitles, pictures
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		return false
+	}
+	defer f.Close() // read only: a close error changes nothing
+	b := make([]byte, 512)
+	n, err := io.ReadFull(f, b)
+	if n == 0 {
+		return errors.Is(err, io.EOF) // an empty file is no video either
+	}
+	head := strings.ToLower(strings.TrimLeft(string(b[:n]), "\ufeff \t\r\n"))
+	for _, s := range []string{"#extm3u", "<!doctype", "<html", "<head", "<?xml", "<mpd", "<script", `{"`, "[{"} {
+		if strings.HasPrefix(head, s) {
+			return true
+		}
+	}
+	return false
+}

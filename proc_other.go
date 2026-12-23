@@ -6,11 +6,17 @@
 
 package main
 
-import "os/exec"
+import (
+	"os/exec"
+	"syscall"
+)
 
-func prepareCmd(*exec.Cmd) {}
+// prepareCmd puts yt-dlp into a process group of its own, so that ending it
+// ends the FFmpeg it started too (the job object does that on Windows).
+func prepareCmd(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+}
 
-// afterStart returns how to stop the process and what to do when it ended.
 func afterStart(cmd *exec.Cmd) (kill func() error, cleanup func()) {
-	return cmd.Process.Kill, func() {}
+	return func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }, func() {}
 }

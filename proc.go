@@ -37,7 +37,8 @@ type execRunner struct{}
 func (execRunner) Run(ctx context.Context, exe string, args []string, onLine func(stderr bool, line string)) error {
 	cmd := exec.CommandContext(ctx, exe, args...)
 	// yt-dlp is a Python program: make it print UTF-8, whatever the code
-	// page of the Windows console would be.
+	// page of the Windows console would be. The finished yt-dlp.exe does not
+	// look at these two; it gets --encoding as well (options.go, probe.go).
 	cmd.Env = append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
 	cmd.WaitDelay = 5 * time.Second // pipes kept open by a grandchild must not hang Wait
 	prepareCmd(cmd)

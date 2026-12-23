@@ -110,8 +110,16 @@ type rawEntry struct {
 }
 
 // probeArgs is the argument list for "what is behind this link".
-func probeArgs(link string, ps probeSettings, ts toolSet, have func(string) bool, cookieFile string) []string {
-	a := []string{"--ignore-config", "--color", "never", "-J", "--flat-playlist"}
+// asBrowser lets yt-dlp answer like a browser, for sites that turn
+// everything else away.
+func probeArgs(link string, ps probeSettings, ts toolSet, have func(string) bool, cookieFile string, asBrowser bool) []string {
+	a := []string{"--ignore-config", "--encoding", "utf-8", "--color", "never", "-J", "--flat-playlist"}
+	if ts.Plugins != "" {
+		a = append(a, "--plugin-dirs", ts.Plugins)
+	}
+	if asBrowser {
+		a = append(a, "--impersonate", browserTarget(""))
+	}
 	if ps.Playlist == "all" {
 		a = append(a, "--yes-playlist")
 	} else {
@@ -268,7 +276,7 @@ var commonLanguage = map[string]bool{
 
 // previewArgs asks yt-dlp for the file name a download would get.
 func previewArgs(infoFile string, o DownloadOptions) []string {
-	return []string{"--ignore-config", "--color", "never", "--load-info-json", infoFile,
+	return []string{"--ignore-config", "--encoding", "utf-8", "--color", "never", "--load-info-json", infoFile,
 		"-P", o.OutputDir, "-o", o.outputTemplate(), "--print", "filename"}
 }
 

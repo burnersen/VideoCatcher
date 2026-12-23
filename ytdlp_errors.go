@@ -72,6 +72,15 @@ var errorRules = []errorRule{
 	{any: []string{"video unavailable", "is unavailable", "is not available", "has been removed", "http error 404", "does not exist", "no longer available", "account associated with this video has been terminated"},
 		msg:  "The video is not available",
 		hint: "It may have been deleted or made private. Check the link in your browser."},
+	{any: []string{notVideoLine},
+		msg:  "The site sent a page instead of the video",
+		hint: "Open the page in your browser, start the video and send it with the browser extension."},
+	{any: []string{"parts of the stream are missing"},
+		msg:  "Most of this stream is not on the server (any more)",
+		hint: "Reload the page, start the video and send it again. If it stops playing there too, the site no longer has it."},
+	{any: []string{"not found, unable to continue"},
+		msg:  gapsMsg,
+		hint: "Try again later. If the video plays in your browser, send it once more with the browser extension."},
 	{any: []string{"no space left", "errno 28", "disk full"},
 		msg:  "The disk is full",
 		hint: "Free some space or choose another download folder."},
@@ -180,6 +189,35 @@ func linkRefused(errorLines []string) bool {
 	}
 	return false
 }
+
+// linkDead says whether another way to the same video is worth a try: the
+// site turned the link down, or what is behind it is not a video. Not so
+// for a login, a country, copy protection or this PC: they stay the same.
+func linkDead(errorLines []string) bool {
+	if hasAny(errorLines, []string{"drm", "sign in", "login required", "private video", "geo restrict", "in your country", "no space left", "permission denied", "ffmpeg not found"}) {
+		return false
+	}
+	return linkRefused(errorLines) || hasAny(errorLines, []string{"http error 404", "http error 400", "http error 406", "http error 416",
+		"unsupported url", "no video formats", "invalid data found", "unable to extract", "no m3u header", notVideoLine,
+		"parts of the stream are missing", "not found, unable to continue", "did not get any data blocks", "file is empty"})
+}
+
+// dataRefused says whether yt-dlp found the video, but the chosen quality
+// did not load: others may.
+func dataRefused(errorLines []string) bool {
+	return hasAny(errorLines, []string{"unable to download video data", "parts of the stream are missing", "did not get any data blocks", "file is empty"})
+}
+
+// notVideoLine is our own error line for a file that is a page or a list.
+const notVideoLine = "the downloaded file is not a video"
+
+const (
+	recGapsMsg  = "The recording has gaps"
+	recGapsHint = "The video was jumped over or stopped to load in places while it was recorded. For a whole one, record it again and let it play without jumping."
+
+	gapsMsg  = "Some parts of this video are missing on the site's server"
+	gapsHint = "The rest was downloaded. The picture may jump where a part is missing."
+)
 
 // expiredMsg and expiredHint are for a link from the browser that the site
 // refused, after the page it was found on did not work either.

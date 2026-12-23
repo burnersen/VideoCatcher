@@ -95,7 +95,7 @@ func TestProbeExplainsErrors(t *testing.T) {
 
 func TestProbeArgs(t *testing.T) {
 	ts := newToolSet(t.TempDir())
-	a := probeArgs("https://x.org", probeSettings{Playlist: "all", Cookies: "firefox"}, ts, allTools, "")
+	a := probeArgs("https://x.org", probeSettings{Playlist: "all", Cookies: "firefox"}, ts, allTools, "", false)
 	if !pair(a, "--cookies-from-browser", "firefox") || a[len(a)-1] != "https://x.org" || a[len(a)-2] != "--" {
 		t.Errorf("%v", a)
 	}

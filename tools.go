@@ -124,6 +124,7 @@ type toolSet struct {
 	FFprobe string
 	Deno    string
 	State   string // tools.json
+	Plugins string // folder with our yt-dlp plugin (plugin.go); empty: without it
 }
 
 func newToolSet(dataDir string) toolSet {

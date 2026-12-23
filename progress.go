@@ -10,7 +10,7 @@ package main
 //
 //	VCPROG downloading|1048576|10485760|NA|524288.5|18|NA|NA|137
 //	VCPOST started|Merger
-//	VCITEM 2|10|dQw4w9WgXcQ|Some title
+//	VCITEM 2|10|dQw4w9WgXcQ|not_live|Some title
 //	VCFILE C:\Users\<benutzer>\Downloads\Some title [id].mp4
 //
 // A field yt-dlp does not know is printed as "NA". Lines without a marker
@@ -25,7 +25,8 @@ import (
 const (
 	progressTemplate = "VCPROG %(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(info.format_id)s"
 	postTemplate     = "VCPOST %(progress.status)s|%(progress.postprocessor)s"
-	itemTemplate     = "VCITEM %(playlist_index)s|%(n_entries)s|%(id)s|%(title)s"
+	itemTemplate     = "VCITEM %(playlist_index)s|%(n_entries)s|%(id)s|%(live_status)s|%(title)s"
+	nameTemplate     = "VCNAME %(n_entries)s|%(filename)s"
 	fileTemplate     = "VCFILE %(filepath)s"
 )
 
@@ -34,6 +35,7 @@ const (
 	lineProgress = "progress"
 	linePost     = "post"
 	lineItem     = "item"
+	lineName     = "name"
 	lineFile     = "file"
 	lineError    = "error"
 	lineWarning  = "warning"
@@ -58,8 +60,9 @@ type ytdlpLine struct {
 	Index      int64  // item: position in the playlist, 0 if none
 	Count      int64  // item: number of entries, 0 if unknown
 	VideoID    string
+	Live       bool // item: a live stream, which ends when it ends
 	Title      string
-	Path       string // file
+	Path       string // file; name: where the video will be, before it is loaded
 	Text       string // error, warning, other: the message without its prefix
 	Unreadable bool   // a marker line that did not have the expected fields
 }
@@ -86,11 +89,14 @@ func parseLine(line string) ytdlpLine {
 		status, step, _ := strings.Cut(rest, "|")
 		return ytdlpLine{Kind: linePost, Status: status, PostStep: na(step)}
 	case "VCITEM":
-		f := strings.SplitN(rest, "|", 4)
-		if len(f) != 4 {
+		f := strings.SplitN(rest, "|", 5)
+		if len(f) != 5 {
 			return ytdlpLine{Kind: lineItem, Unreadable: true, Text: line}
 		}
-		return ytdlpLine{Kind: lineItem, Index: num(f[0]), Count: num(f[1]), VideoID: na(f[2]), Title: na(f[3])}
+		return ytdlpLine{Kind: lineItem, Index: num(f[0]), Count: num(f[1]), VideoID: na(f[2]), Live: f[3] == "is_live", Title: na(f[4])}
+	case "VCNAME":
+		n, file, ok := strings.Cut(rest, "|")
+		return ytdlpLine{Kind: lineName, Count: num(n), Path: file, Unreadable: !ok, Text: line}
 	case "VCFILE":
 		return ytdlpLine{Kind: lineFile, Path: rest}
 	}

@@ -38,6 +38,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -65,6 +66,17 @@ type intakeRequest struct {
 	// reading it is checked and written into files for yt-dlp.
 	List      string   `json:"list,omitempty"`
 	ListFiles []string `json:"-"`
+	// Lists are the player's copies of the lists behind URL (the first one)
+	// and of its qualities, only from the extension: a second way when the
+	// link no longer works (ways.go).
+	Lists     []knownList `json:"lists,omitempty"`
+	ListLater bool        `json:"-"`
+	// SoundURL is the sound of a video whose picture and sound are two
+	// files, which only the player joins.
+	SoundURL string `json:"soundUrl,omitempty"`
+	// Recording is the name of a recording the helper wrote (record.go);
+	// URL is then the page it was made on.
+	Recording string `json:"recording,omitempty"`
 	// Problem: the request was read, but cannot become a download (its list
 	// was refused). The window says why instead of staying silent after
 	// the browser said "sent".
@@ -86,6 +98,9 @@ type intake struct {
 	logger  *slog.Logger
 	// peek reads the start of a part of a list (peekPart); nil: no look.
 	peek func(link, referer, userAgent string) []byte
+
+	mu    sync.Mutex
+	stuck map[string]bool // requests that were taken, but could not be deleted yet
 }
 
 func newIntake(dataDir string, logger *slog.Logger) *intake {
@@ -105,7 +120,7 @@ func (in *intake) handleArgs(args []string, accept func(intakeRequest)) {
 			i++
 			req, err := in.readRequest(args[i])
 			if err != nil {
-				in.logger.Warn("request refused", "name", args[i], "err", err)
+				in.refused(args[i], err)
 				continue
 			}
 			accept(req)
@@ -138,15 +153,54 @@ func parseProtocolLink(raw string) (intakeRequest, error) {
 		Referer: q.Get("referer"), Source: "protocol"}, nil
 }
 
+var errRequestTaken = errors.New("the request was taken already")
+
+func (in *intake) refused(name string, err error) {
+	if errors.Is(err, errRequestTaken) {
+		in.logger.Info("request not there any more, taken already", "name", name)
+		return
+	}
+	in.logger.Warn("request refused", "name", name, "err", err)
+}
+
+// take reads a request file and deletes it. A request is used once, but
+// watch and a second start can both see it. Both run in this window, so one
+// after the other is enough; the file alone would not settle it (Windows
+// lets several delete the same file).
+func (in *intake) take(name string) ([]byte, error) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	p := filepath.Join(in.inbox, name)
+	if in.stuck[name] {
+		if err := os.Remove(p); err == nil || errors.Is(err, fs.ErrNotExist) {
+			delete(in.stuck, name)
+		}
+		return nil, errRequestTaken
+	}
+	data, err := readLimited(p, maxRequestBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errRequestTaken
+	}
+	rerr := os.Remove(p) // what could not be read is refused each time until it is gone
+	if err != nil {
+		return nil, err
+	}
+	if rerr != nil {
+		if in.stuck == nil {
+			in.stuck = map[string]bool{}
+		}
+		in.stuck[name] = true
+	}
+	return data, nil
+}
+
 // readRequest reads and removes one request file from the inbox. Only plain
 // names inside the inbox are accepted, never a path.
 func (in *intake) readRequest(name string) (intakeRequest, error) {
 	if !requestName.MatchString(name) {
 		return intakeRequest{}, fmt.Errorf("not a request name: %q", name)
 	}
-	p := filepath.Join(in.inbox, name)
-	data, err := readLimited(p, maxRequestBytes)
-	os.Remove(p) // ignore: a request is used once; if this fails, watch tries again and fails the same
+	data, err := in.take(name)
 	if err != nil {
 		return intakeRequest{}, err
 	}
@@ -161,6 +215,9 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 		req.Source = "protocol" // anything that does not say where it is from waits for the user
 	}
 	req.Title = clip(req.Title, maxTitleLen)
+	if req.Recording != "" && !recordingID.MatchString(req.Recording) {
+		return intakeRequest{}, fmt.Errorf("not a recording: %q", req.Recording)
+	}
 	if req.Cookies != "" {
 		if req.CookieFile, err = in.writeCookies(req.Cookies); err != nil {
 			in.logger.Warn("cookies not used", "err", err) // the link still goes, only without login
@@ -204,7 +261,18 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 			return req, nil
 		}
 		req.ListFiles = files
+	} else if len(req.Lists) > 0 {
+		files, lerr := writeKnownLists(req.Lists, in.writeSecret)
+		if lerr != nil {
+			in.logger.Info("player's lists not kept", "err", lerr) // only a second way: the link still goes
+			for _, f := range files {
+				os.Remove(f) // ignore: a leftover is removed at the next start (removeOrphans)
+			}
+			files = nil
+		}
+		req.ListFiles, req.ListLater = files, len(files) > 0
 	}
+	req.Lists = nil
 	return req, nil
 }
 
@@ -259,7 +327,7 @@ func (in *intake) watch(ctx context.Context, accept func(intakeRequest)) {
 			}
 			req, err := in.readRequest(e.Name())
 			if err != nil {
-				in.logger.Warn("request refused", "name", e.Name(), "err", err)
+				in.refused(e.Name(), err)
 				continue
 			}
 			accept(req)

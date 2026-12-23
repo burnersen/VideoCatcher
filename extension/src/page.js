@@ -3,195 +3,345 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // Runs inside the page itself (world "MAIN"), before the page's own
-// scripts. Many sites hand their player a stream behind a link and a type
-// that say nothing ("/get.php?id=5" as text/plain), so background.js, which
-// sees only links and headers, cannot know it. This script looks at the
-// start of what fetch and XMLHttpRequest bring: an answer that begins like
-// an HLS list, a DASH or a Smooth Streaming manifest is one.
+// scripts. background.js sees only links and headers; many sites hand their
+// player a stream those say nothing about. This script looks at what comes
+// back:
 //
-// It only tells content.js the link of such an answer (an event on the
-// document), nothing of its content, and makes no request of its own. One
-// thing has no link: a list the player builds in the page's memory. That
-// list itself is passed on, because it is all there is of the stream. For
-// the report a user can copy when nothing is found, it also notes in a few
-// words how the player gets its video (a list built in memory, a worker). The
-// page gets its answers unchanged; whatever goes wrong in here is
-// swallowed, so a page never breaks because of it. The page can see this
-// script and could send made-up events: that only puts a link into the
-// list the user reads, and background.js checks what arrives.
+//   - an answer that begins like a list of a stream (HLS, DASH, Smooth
+//     Streaming) is one, whatever its link and type say. The text of an HLS
+//     list goes along: some links open only once, and then the player's
+//     copy is all there is,
+//   - an answer that begins like a video file is one,
+//   - JSON and scripts, also the ones written into the page, name the
+//     streams a player loads only after a click,
+//   - a list the player builds in the page's memory has no link at all: the
+//     list itself is passed on,
+//   - workers a page starts from memory are watched the same way,
+//   - copy protection (EME) is noted, so the user is told instead of left
+//     searching,
+//   - and while the user records a video (record.js), what the player
+//     feeds to the browser is copied.
+//
+// It makes no request of its own and changes no answer; whatever goes
+// wrong in here is swallowed, so a page never breaks because of it. The page
+// can see this script and could send made-up events: that only puts a link
+// into the list the user reads, and background.js checks what arrives.
 (() => {
   "use strict";
 
   const eventName = "videocatcher-found";
-  const headChars = 2048; // a manifest shows itself in its first lines
-  const maxChars = 512 * 1024; // no list of a stream is longer
-  const maxList = 1536 * 1024; // but one built in memory holds all its qualities in itself
-  const againAfterMs = 15000;
-  const told = new Map(); // link -> when it was last reported
-
-  // inspect says what a text is: { kind, master, duration } or null.
-  // "master" is an HLS list of qualities (the one worth downloading);
-  // "duration" the length in seconds of a single quality that has an end.
-  function inspect(text) {
-    const head = text.slice(0, headChars);
-    if (/^\uFEFF?\s*#EXTM3U/.test(head)) {
-      const master = /#EXT-X-STREAM-INF/.test(text);
-      let duration = 0;
-      if (!master && /#EXT-X-ENDLIST/.test(text)) {
-        for (const m of text.matchAll(/#EXTINF:\s*([\d.]+)/g)) duration += Number(m[1]) || 0;
-      }
-      return { kind: "hls", master, duration: Math.round(duration) };
-    }
-    if (/<MPD[\s>]/.test(head)) return { kind: "dash" };
-    if (/<SmoothStreamingMedia[\s>]/.test(head)) return { kind: "ism" };
-    return null;
-  }
-
-  // worthReading says, from the first characters, whether more of an answer
-  // has to be read: an HLS list to its end (for the duration), XML until the
-  // manifest's first element must have come.
-  function worthReading(text) {
-    if (/^\uFEFF?\s*#EXTM3U/.test(text)) return true;
-    if (!/^\uFEFF?\s*</.test(text)) return false;
-    return text.length < headChars;
-  }
-
   function tell(detail) {
     document.dispatchEvent(new CustomEvent(eventName, { detail: JSON.stringify(detail) }));
   }
 
-  function report(url, text) {
-    const found = inspect(text);
-    if (!found) return;
-    let link;
-    try {
-      link = new URL(url, location.href).href;
-    } catch (e) {
-      return;
-    }
-    // A list the page built itself and keeps in memory has no link a
-    // downloader could open: the list itself is passed on.
-    if (!/^https?:/i.test(link)) {
-      fromMemory(text, found);
-      return;
-    }
-    const now = Date.now();
-    if (now - (told.get(link) || 0) < againAfterMs) return;
-    if (told.size > 500) told.clear();
-    told.set(link, now);
-    tell({ url: link, kind: found.kind, master: found.master, duration: found.duration });
-  }
+  // core is everything that works in a page and in a worker alike. It is
+  // also handed to workers as text, so it may use nothing from outside
+  // itself. It returns what the page part below needs.
+  function core(win, tell) {
+    const headChars = 2048; // a manifest shows itself in its first lines
+    const maxChars = 1024 * 1024; // no list of a stream and no player's settings are longer
+    const maxList = 1536 * 1024; // but a list built in memory holds all its qualities in itself
+    const againAfterMs = 15000;
+    const told = new Map(); // link -> when it was last reported
+    let budget = 32 * 1024 * 1024; // characters of other answers searched for links, for one page
+    let looks = 60; // video answers looked into, for one page
 
-  // fromMemory passes on a list the player built in memory, which has no
-  // link: the text is all there is of it. Each list once; a quality that
-  // is read after the list of qualities it is written into says nothing new.
-  const passed = new Set();
-  let passedMaster = false;
-  function fromMemory(text, found) {
-    tell({ blob: true });
-    if (found.kind !== "hls" || text.length > maxList || (passedMaster && !found.master)) return;
-    const mark = text.length + ":" + text.slice(-80);
-    if (passed.has(mark) || passed.size >= 6) return;
-    passed.add(mark);
-    passedMaster = passedMaster || found.master === true;
-    tell({ list: text, master: found.master, duration: found.duration });
-  }
-
-  // --- fetch ---
-
-  async function readStart(response) {
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let text = "";
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (value) text += decoder.decode(value, { stream: true });
-        if (done || text.length > maxChars) break;
-        if (text.length >= 16 && !worthReading(text)) break;
+    // inspect says what a text is: { kind, master, duration, live } or null.
+    // "master" is an HLS list of qualities (the one worth downloading);
+    // "duration" the length in seconds of a single quality that has an end.
+    function inspect(text) {
+      const head = text.slice(0, headChars);
+      if (/^\uFEFF?\s*#EXTM3U/.test(head)) {
+        const master = /#EXT-X-STREAM-INF/.test(text);
+        const ends = /#EXT-X-ENDLIST|#EXT-X-PLAYLIST-TYPE:\s*VOD/.test(text);
+        let duration = 0;
+        if (!master && ends) {
+          for (const m of text.matchAll(/#EXTINF:\s*([\d.]+)/g)) duration += Number(m[1]) || 0;
+        }
+        return { kind: "hls", master, duration: Math.round(duration), live: !master && !ends };
       }
-    } finally {
-      reader.cancel().catch(() => {}); // already at its end is fine
+      if (/<MPD[\s>]/.test(head)) return { kind: "dash" };
+      if (/<SmoothStreamingMedia[\s>]/.test(head)) return { kind: "ism" };
+      return null;
     }
-    return text;
-  }
 
-  function onResponse(response) {
-    // The copy must be taken now, before the page reads the answer.
-    let copy;
-    try {
-      if (!response || !response.ok || response.type === "opaque" || !response.body || response.bodyUsed) return;
-      const type = (response.headers.get("content-type") || "").toLowerCase();
-      if (/^(image|video|audio|font)\//.test(type) && !/mpegurl|dash/.test(type)) return;
-      copy = response.clone();
-    } catch (e) {
-      return;
+    const textType = /json|text|javascript|ecmascript|html|xml|mpegurl|dash/;
+
+    // worthReading says, from the first characters, whether more of an answer
+    // has to be read: an HLS list to its end (for the duration), XML until the
+    // manifest's first element must have come, and text that may name a
+    // stream while there is budget left for it.
+    function worthReading(text, type) {
+      if (/^\uFEFF?\s*#EXTM3U/.test(text)) return true;
+      if (/^\uFEFF?\s*</.test(text) && text.length < headChars) return true;
+      return budget > 0 && textType.test(type || "") && !/[\x00-\x08]/.test(text.slice(0, 200));
     }
-    const url = response.url;
-    readStart(copy).then((text) => report(url, text)).catch(() => {}); // an answer cut off: nothing found
-  }
 
-  // --- XMLHttpRequest ---
+    // --- video files, known by their first bytes ---
 
-  function onLoad() {
-    try {
-      if (this.status < 200 || this.status >= 300) return;
-      const url = this.responseURL;
-      const type = this.responseType;
-      if (type === "" || type === "text") {
-        report(url, this.responseText || "");
-      } else if (type === "arraybuffer" && this.response) {
-        const bytes = new Uint8Array(this.response, 0, Math.min(this.response.byteLength, maxChars));
-        const head = new TextDecoder().decode(bytes.subarray(0, headChars));
-        if (worthReading(head) || inspect(head)) report(url, new TextDecoder().decode(bytes));
-      } else if (type === "blob" && this.response) {
-        this.response.slice(0, maxChars).text().then((text) => report(url, text)).catch(() => {}); // unreadable: nothing found
+    // mediaFile says what a file is that starts with these bytes, and which
+    // tracks it has as far as its start tells: "v", "a", "va" or "".
+    function mediaFile(bytes) {
+      const at = (i, s) => { for (let k = 0; k < s.length; k++) if (bytes[i + k] !== s.charCodeAt(k)) return false; return true; };
+      if (bytes.length < 16) return null;
+      if (at(4, "ftyp")) {
+        let v = false, a = false;
+        const end = Math.min(bytes.length - 20, 256 * 1024);
+        for (let i = 8; i < end; i++) {
+          // "hdlr", then version, flags and four empty bytes, then the kind.
+          if (bytes[i] === 0x68 && at(i, "hdlr")) {
+            if (at(i + 12, "vide")) v = true;
+            if (at(i + 12, "soun")) a = true;
+          }
+        }
+        return { ext: "mp4", tracks: (v ? "v" : "") + (a ? "a" : "") };
       }
-    } catch (e) {
-      // An answer that cannot be read as text is no manifest.
+      if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return { ext: "webm", tracks: "" };
+      if (at(0, "FLV")) return { ext: "flv", tracks: "" };
+      return null;
     }
-  }
 
-  // --- putting it in place ---
+    // --- links in JSON and scripts ---
 
-  // A player can ask for its video with the fetch of another window: a
-  // frame of its own without an address, made only for that. So the same
-  // goes into every window of this page that can be reached, at the moment
-  // the page reaches for it (watchFrames), before it can use what is in it.
-  let hooked;
-  try {
-    hooked = new WeakSet();
-  } catch (e) {
-    hooked = { has: () => false, add: () => {} };
-  }
+    const fileExts = "mp4|m4v|webm|mkv|mov|flv";
+    // A link without "https:" must not follow a letter, and every link has an
+    // end to its length: a picture written into JSON is full of "//".
+    const fullLink = new RegExp("(?:https?:|(?<![\\w+/:]))//[^\\s\"'<>\\\\|^`{}]{1,2000}?\\.(m3u8|mpd|" + fileExts + ")(?:/?\\?[^\\s\"'<>\\\\|^`]*)?(?=$|[\\s\"'<>\\\\|^`,;)\\]}])", "gi");
+    const shortLink = new RegExp("[\"']((?!(?:https?:)?//)[\\w%~@+/.-][^\\s\"'<>\\\\|^`{}()\\[\\]:]*?\\.(m3u8|mpd|" + fileExts + ")(?:\\?[^\\s\"'<>\\\\|^`]*)?)[\"']", "gi");
+    // What players show on the time line, on hover or before the film.
+    const notTheFilm = /(?:^|[/_.=-])(?:previews?|thumb(?:s|nails?)?|sprites?|storyboard|teaser|trailer|hover|poster|vast|vpaid|preroll|adverts?|ads?|banner|promo|placeholder|blank|loading|intro|silence|sample)(?:[/_.=0-9-]|$)/i;
+    const heights = "2160|1440|1080|720|576|540|480|360|240|180|144";
+    const inUrl = new RegExp("(?:^|[^0-9])(" + heights + ")p?(?![0-9])");
+    const keyBefore = new RegExp("[\"']?(" + heights + ")p?[\"']?\\s*:\\s*[\"']?$");
+    const labelNear = new RegExp("[\"']?(?:label|res|resolution|quality|height|size|title|name|type|format)[\"']?\\s*[:=]\\s*[\"']?[^\"',}]{0,16}?(" + heights + ")", "i");
 
-  function hookFetch(win) {
-    const pageFetch = win.fetch;
-    if (typeof pageFetch !== "function") return;
-    win.fetch = function fetch(...args) {
-      const promise = pageFetch.apply(this, args);
+    // heightOf reads how high the picture of a link is, from the link or
+    // from the label next to it ({ label: "720p", file: "..." }).
+    function heightOf(text, start, end, url) {
+      const size = /(?:^|[^0-9])\d{3,4}x(\d{3,4})(?![0-9])/.exec(url);
+      if (size) return Number(size[1]);
+      const own = inUrl.exec(url.replace(/^(?:https?:)?\/\/[^/]*/i, ""));
+      if (own) return Number(own[1]);
+      const before = text.slice(Math.max(0, start - 120), start).split(/[{}[\]<>;]/).pop();
+      const key = keyBefore.exec(before);
+      if (key) return Number(key[1]);
+      const label = labelNear.exec(before) || labelNear.exec(text.slice(end, end + 120).split(/[{}[\]<>;]/)[0]);
+      return label ? Number(label[1]) : 0;
+    }
+
+    function linksIn(raw, base) {
+      if (!/\.(?:m3u8|mpd|mp4|m4v|webm|mkv|mov|flv)/i.test(raw)) return [];
+      const text = raw.replace(/\\\//g, "/").replace(/\\u002f/gi, "/").replace(/\\u0026/gi, "&").replace(/&quot;/g, "\"").replace(/&amp;/g, "&").replace(/\\"/g, "\"");
+      const out = new Map();
+      for (const [re, group] of [[fullLink, 0], [shortLink, 1]]) {
+        re.lastIndex = 0;
+        for (let m; out.size < 16 && (m = re.exec(text));) {
+          const link = m[group];
+          let url;
+          try {
+            url = new URL(link, base).href;
+          } catch (e) {
+            continue;
+          }
+          if (!/^https?:/i.test(url) || url.length > 4096 || out.has(url)) continue;
+          if (notTheFilm.test(new URL(url).pathname)) continue;
+          const at = m.index + m[0].indexOf(link);
+          const ext = m[group + 1].toLowerCase();
+          out.set(url, { url, kind: ext === "m3u8" ? "hls" : ext === "mpd" ? "dash" : "video", height: heightOf(text, at, at + link.length, link) });
+        }
+      }
+      return [...out.values()];
+    }
+
+    // search looks through an answer or a script for what a player would
+    // load: links to streams and files, and an HLS list wrapped into JSON.
+    const told2 = new Set();
+    function search(text, base) {
+      if (budget <= 0 || !text) return;
+      budget -= text.length;
+      if (text.includes("#EXTM3U")) {
+        // Only a string that begins with the list: looking for one inside
+        // every string would take seconds on a big answer.
+        text = text.replace(/"(?:\s|\\[nrt]|\uFEFF|\\ufeff){0,20}#EXTM3U(?:[^"\\]|\\.)*"/gi, (quoted) => {
+          try {
+            const list = JSON.parse(quoted);
+            const found = inspect(list);
+            if (!found) return quoted;
+            fromMemory(list, found);
+            return '""'; // what it names belongs to it
+          } catch (e) {
+            return quoted; // not a JSON string after all
+          }
+        });
+      }
+      const links = linksIn(text, base).filter((l) => !told2.has(l.url));
+      for (const l of links) told2.add(l.url);
+      if (links.length > 0 && told2.size < 200) tell({ links });
+    }
+
+    // --- what is found ---
+
+    function fresh(link) {
+      const now = Date.now();
+      if (now - (told.get(link) || 0) < againAfterMs) return false;
+      if (told.size > 500) told.clear();
+      told.set(link, now);
+      return true;
+    }
+
+    function absolute(url) {
       try {
-        promise.then(onResponse).catch(() => {}); // a failed request is the page's business
+        return new URL(url, win.location.href).href;
       } catch (e) {
-        // Not a promise (a page that replaced fetch itself): left alone.
+        return "";
       }
-      return promise;
-    };
+    }
+
+    function report(url, text) {
+      const link = absolute(url);
+      const found = inspect(text);
+      if (!found) {
+        if (link) search(text, link);
+        return;
+      }
+      if (!link) return;
+      // A list the page built itself and keeps in memory has no link a
+      // downloader could open: the list itself is passed on.
+      if (!/^https?:/i.test(link)) {
+        fromMemory(text, found);
+        return;
+      }
+      if (!fresh(link)) return;
+      const detail = { url: link, kind: found.kind, master: found.master, duration: found.duration };
+      if (found.live) detail.live = true;
+      tell(detail);
+      if (found.kind === "hls" && !found.live && text.length <= maxList) tell({ text, url: link });
+    }
+
+    // fromMemory passes on a list the player built in memory, which has no
+    // link: the text is all there is of it. Each list once; a quality that
+    // is read after the list of qualities it is written into says nothing new.
+    const passed = new Set();
+    let passedMaster = false;
+    function fromMemory(text, found) {
+      tell({ blob: true });
+      if (found.kind !== "hls" || text.length > maxList || (passedMaster && !found.master)) return;
+      const mark = text.length + ":" + text.slice(-80);
+      if (passed.has(mark) || passed.size >= 6) return;
+      passed.add(mark);
+      passedMaster = passedMaster || found.master === true;
+      tell({ list: text, master: found.master, duration: found.duration });
+    }
+
+    function reportFile(url, bytes) {
+      const link = absolute(url);
+      const file = /^https?:/i.test(link) && mediaFile(bytes);
+      if (!file) return false;
+      if (fresh(link)) tell({ url: link, kind: "file", tracks: file.tracks });
+      return true;
+    }
+
+    // --- fetch ---
+
+    async function readStart(response, url, type) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      let first = true;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (value && first) {
+            first = false;
+            if (reportFile(url, value)) return "";
+            if (/^(video|audio)\//.test(type) && !/mpegurl|dash/.test(type) && value[0] !== 0x23 && value[0] !== 0x3c && value[0] !== 0xef) return "";
+          }
+          if (value) text += decoder.decode(value, { stream: true });
+          if (done || text.length > maxChars) break;
+          if (text.length >= 16 && !worthReading(text, type)) break;
+        }
+      } finally {
+        reader.cancel().catch(() => {}); // already at its end is fine
+      }
+      return text;
+    }
+
+    function onResponse(response) {
+      // The copy must be taken now, before the page reads the answer.
+      let copy, type;
+      try {
+        if (!response || !response.ok || response.type === "opaque" || !response.body || response.bodyUsed) return;
+        type = (response.headers.get("content-type") || "").toLowerCase();
+        if (/^(image|font)\//.test(type)) return;
+        if (/^(video|audio)\//.test(type) && !/mpegurl|dash/.test(type) && looks-- <= 0) return;
+        copy = response.clone();
+      } catch (e) {
+        return;
+      }
+      const url = response.url;
+      readStart(copy, url, type).then((text) => { if (text) report(url, text); }).catch(() => {}); // an answer cut off: nothing found
+    }
+
+    // --- XMLHttpRequest ---
+
+    function onLoad() {
+      try {
+        if (this.status < 200 || this.status >= 300) return;
+        const url = this.responseURL;
+        const type = this.responseType;
+        if (type === "" || type === "text") {
+          const text = this.responseText || "";
+          if (text.length <= maxChars) report(url, text);
+        } else if (type === "json" && this.response) {
+          if (budget > 0) search(JSON.stringify(this.response).slice(0, maxChars), absolute(url));
+        } else if (type === "arraybuffer" && this.response) {
+          const bytes = new Uint8Array(this.response, 0, Math.min(this.response.byteLength, maxChars));
+          if (reportFile(url, bytes)) return;
+          const head = new TextDecoder().decode(bytes.subarray(0, headChars));
+          if (worthReading(head, (this.getResponseHeader && this.getResponseHeader("content-type")) || "") || inspect(head)) report(url, new TextDecoder().decode(bytes));
+        } else if (type === "blob" && this.response) {
+          const kind = String(this.response.type || "");
+          this.response.slice(0, maxChars).text().then((text) => { if (worthReading(text, kind) || inspect(text)) report(url, text); }).catch(() => {}); // unreadable: nothing found
+        }
+      } catch (e) {
+        // An answer that cannot be read as text is no manifest.
+      }
+    }
+
+    // --- putting it in place ---
+
+    function hookFetch(w) {
+      const pageFetch = w.fetch;
+      if (typeof pageFetch !== "function") return;
+      w.fetch = function fetch(...args) {
+        const promise = pageFetch.apply(this, args);
+        try {
+          promise.then(onResponse).catch(() => {}); // a failed request is the page's business
+        } catch (e) {
+          // Not a promise (a page that replaced fetch itself): left alone.
+        }
+        return promise;
+      };
+    }
+
+    function hookXhr(w) {
+      const Xhr = w.XMLHttpRequest;
+      if (!Xhr || !Xhr.prototype || typeof Xhr.prototype.open !== "function") return;
+      const pageOpen = Xhr.prototype.open;
+      Xhr.prototype.open = function open(...args) {
+        try {
+          this.addEventListener("load", onLoad);
+        } catch (e) {
+          // Not a real request object: the page's own call decides.
+        }
+        return pageOpen.apply(this, args);
+      };
+    }
+
+    return { inspect, worthReading, fromMemory, mediaFile, search, hookFetch, hookXhr, headChars, maxList, maxChars };
   }
 
-  function hookXhr(win) {
-    const Xhr = win.XMLHttpRequest;
-    if (!Xhr || !Xhr.prototype || typeof Xhr.prototype.open !== "function") return;
-    const pageOpen = Xhr.prototype.open;
-    Xhr.prototype.open = function open(...args) {
-      try {
-        this.addEventListener("load", onLoad);
-      } catch (e) {
-        // Not a real request object: the page's own call decides.
-      }
-      return pageOpen.apply(this, args);
-    };
-  }
+  const { inspect, worthReading, fromMemory, mediaFile, search, hookFetch, hookXhr, headChars, maxList, maxChars } = core(window, tell);
 
   // --- notes for the report ---
 
@@ -222,7 +372,7 @@
   // which is how a list built in memory names its qualities.
   function fromData(link) {
     const m = /^data:([^,]*),([\s\S]*)$/i.exec(link);
-    if (!m || m[2].length > maxChars * 2) return null;
+    if (!m || m[2].length > maxChars) return null;
     try {
       return /;base64/i.test(m[1]) ? atob(m[2]) : decodeURIComponent(m[2]);
     } catch (e) {
@@ -252,45 +402,337 @@
     return out;
   }
 
-  function hookNotes(win) {
+  // --- memory: lists, whole films, and scripts for workers ---
+
+  const scripts = new Map(); // link of a script in memory -> the script, until the page lets go of it
+  function hookMemory(win) {
     const urls = win.URL;
     if (urls && typeof urls.createObjectURL === "function") {
       const pageCreate = urls.createObjectURL;
       urls.createObjectURL = function createObjectURL(...args) {
+        const link = pageCreate.apply(this, args);
         try {
           const b = args[0];
           if (b && typeof b.slice === "function" && typeof b.size === "number") {
+            if (/script/.test(b.type || "") || (!b.type && b.size < maxChars)) {
+              if (scripts.size > 20) scripts.clear();
+              scripts.set(link, b);
+            }
             if (b.size > 0 && b.size <= maxList && !/^(image|video|audio|font)\//.test(b.type || "")) {
-              b.slice(0, headChars).text().then((head) => (worthReading(head) || inspect(head) ? b.text() : "")).then((text) => {
+              b.slice(0, headChars).text().then((head) => (/^\uFEFF?\s*(#EXTM3U|<)/.test(head) && worthReading(head) || inspect(head) ? b.text() : "")).then((text) => {
                 const found = text && inspect(text);
                 if (!found) return;
                 fromMemory(text, found);
                 note("list built in memory: " + describe(text, found));
               }).catch(() => {}); // unreadable: nothing to note
             }
+            if (b.size > maxChars) {
+              b.slice(0, 64).arrayBuffer().then((head) => {
+                if (!/^(video|audio)\//.test(b.type || "") && !mediaFile(new Uint8Array(head))) return;
+                tell({ blob: true });
+                note("a whole video in memory");
+                record.film(b);
+              }).catch(() => {}); // unreadable: nothing to note
+            }
           } else if (b) {
             note("video fed from memory (MediaSource)");
           }
         } catch (e) {
-          // Whatever the page passed: its own call decides.
+          // Whatever the page passed: it has its link.
         }
-        return pageCreate.apply(this, args);
+        return link;
       };
+      const pageRevoke = urls.revokeObjectURL;
+      if (typeof pageRevoke === "function") {
+        urls.revokeObjectURL = function revokeObjectURL(...args) {
+          scripts.delete(String(args[0]));
+          return pageRevoke.apply(this, args);
+        };
+      }
     }
+    hookWorkers(win);
+  }
+
+  // A worker whose script the page keeps in memory gets the watcher in
+  // front of its own script, and tells what it finds on a channel of its
+  // own. A worker with a link is left as it is: background.js sees its
+  // requests, and its script must load from its own address.
+  let channelName = "";
+  function workerScript(own) {
+    if (!channelName) {
+      channelName = "vc" + Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join("");
+      new BroadcastChannel(channelName).onmessage = (e) => { if (e.data && typeof e.data === "object") tell(e.data); };
+    }
+    const start = "(() => { try { const c = new BroadcastChannel(" + JSON.stringify(channelName) + "); const k = (" + core.toString() +
+      ")(self, (d) => c.postMessage(d)); k.hookFetch(self); k.hookXhr(self); } catch (e) {} })();\n";
+    return new Blob([start, own], { type: "text/javascript" });
+  }
+
+  function hookWorkers(win) {
+    const pageCreate = win.URL && win.URL.createObjectURL;
     for (const name of ["Worker", "SharedWorker"]) {
       const Page = win[name];
       if (typeof Page !== "function" || typeof Proxy !== "function") continue;
       win[name] = new Proxy(Page, {
         construct(target, args, newTarget) {
+          let mine = "";
           try {
-            note(name + " started: " + where(String(args[0])));
+            const link = String(args[0]);
+            note(name + " started: " + where(link));
+            const own = name === "Worker" && scripts.get(link);
+            if (own && typeof BroadcastChannel === "function") {
+              mine = pageCreate.call(win.URL, workerScript(own));
+              args = [mine, ...args.slice(1)];
+              setTimeout(() => win.URL.revokeObjectURL(mine), 60000);
+            }
           } catch (e) {
-            // A worker without a readable address.
+            // A worker without a readable address, or no way to add to it.
           }
           return Reflect.construct(target, args, newTarget);
         },
       });
     }
+  }
+
+  // --- copy protection ---
+
+  // A player that sets keys on its video (EME: Widevine, PlayReady and the
+  // like) shows a copy protected film. That is where Video-Catcher stops.
+  function hookLocks(win) {
+    const locked = () => {
+      record.locked();
+      tell({ locked: true });
+    };
+    const media = win.HTMLMediaElement && win.HTMLMediaElement.prototype;
+    if (media && typeof media.setMediaKeys === "function") {
+      const pageSet = media.setMediaKeys;
+      media.setMediaKeys = function setMediaKeys(...args) {
+        if (args[0]) locked();
+        return pageSet.apply(this, args);
+      };
+    }
+    const session = win.MediaKeySession && win.MediaKeySession.prototype;
+    if (session && typeof session.generateRequest === "function") {
+      const pageGenerate = session.generateRequest;
+      session.generateRequest = function generateRequest(...args) {
+        locked();
+        return pageGenerate.apply(this, args);
+      };
+    }
+  }
+
+  // --- recording: a copy of what the player feeds to the browser ---
+
+  // The last way, for a player whose stream cannot be asked for from
+  // outside: while the user records, every piece the player hands to the
+  // browser is copied and passed to content.js, which passes it on. Until
+  // content.js has said whether this tab is being recorded (a moment after
+  // the page started), the pieces are kept, so the start is not missing.
+  const record = (() => {
+    const maxWaiting = 128 * 1024 * 1024;
+    let on = null; // null: not known yet
+    let port = null;
+    let waiting = [];
+    let waitingBytes = 0;
+    let isLocked = false;
+    let sources = 0;
+    let taken = null; // called when a piece has arrived in Video-Catcher
+    const info = new WeakMap(); // SourceBuffer -> { source, track, cut }
+    const sourceIds = new WeakMap(); // MediaSource -> number
+
+    function send(message, bytes) {
+      if (on === false || isLocked) return;
+      if (on && port) {
+        port.postMessage(message, message.data ? [message.data] : []);
+        return;
+      }
+      waitingBytes += bytes || 0;
+      if (waitingBytes > maxWaiting) {
+        // Nobody answered: the extension was updated or is gone.
+        on = false;
+        waiting = [];
+        return;
+      }
+      waiting.push(message);
+    }
+
+    function start(yes) {
+      on = yes === true;
+      const old = waiting;
+      waiting = [];
+      waitingBytes = 0;
+      if (on) for (const m of old) send(m, 0);
+    }
+
+    // content.js hands over its end of a channel once, before any script of
+    // the page runs. The page never gets to see that message.
+    function onMessage(e) {
+      if (e.source !== window || !e.data || e.data.vc !== "port" || !e.ports || e.ports.length !== 1) return;
+      e.stopImmediatePropagation();
+      window.removeEventListener("message", onMessage, true);
+      port = e.ports[0];
+      port.onmessage = (m) => {
+        if (m.data && "record" in m.data) start(m.data.record);
+        else if (m.data && m.data.taken && taken) taken();
+      };
+    }
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("message", onMessage, true);
+      setTimeout(() => { if (on === null) start(false); }, 10000); // nobody answered
+    } else {
+      on = false;
+    }
+
+    function idOf(source) {
+      if (!sourceIds.has(source)) sourceIds.set(source, ++sources);
+      return sourceIds.get(source);
+    }
+
+    function hook(win) {
+      const ms = win.MediaSource && win.MediaSource.prototype;
+      const sb = win.SourceBuffer && win.SourceBuffer.prototype;
+      if (!ms || !sb || typeof sb.appendBuffer !== "function") return;
+      const pageAdd = ms.addSourceBuffer;
+      ms.addSourceBuffer = function addSourceBuffer(...args) {
+        const buffer = pageAdd.apply(this, args);
+        try {
+          const source = idOf(this);
+          const track = this.sourceBuffers.length;
+          info.set(buffer, { source, track, cut: false });
+          note("fed to the browser: " + String(args[0]).slice(0, 80));
+          send({ what: "track", source, track, mime: String(args[0]).slice(0, 200) }, 0);
+        } catch (e) {
+          // The page has its buffer; only the recording would lack it.
+        }
+        return buffer;
+      };
+      const pageAppend = sb.appendBuffer;
+      sb.appendBuffer = function appendBuffer(...args) {
+        let copy = null;
+        const at = info.get(this);
+        if (at && on !== false && !isLocked) {
+          try {
+            const d = args[0];
+            copy = ArrayBuffer.isView(d) ? d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength) : d.slice(0);
+          } catch (e) {
+            copy = null;
+          }
+        }
+        const result = pageAppend.apply(this, args); // throws when the browser refuses the piece
+        if (copy && copy.byteLength > 0) {
+          send({ what: "data", source: at.source, track: at.track, cut: at.cut, offset: Number(this.timestampOffset) || 0, data: copy }, copy.byteLength);
+          at.cut = false;
+        }
+        return result;
+      };
+      // After these the browser starts reading anew: a piece that was not
+      // complete is dropped, so the recording must not join over it.
+      for (const name of ["abort", "changeType"]) {
+        const pageOwn = sb[name];
+        if (typeof pageOwn !== "function") continue;
+        sb[name] = function (...args) {
+          const at = info.get(this);
+          if (at) at.cut = true;
+          return pageOwn.apply(this, args);
+        };
+      }
+      const pageEnd = ms.endOfStream;
+      ms.endOfStream = function endOfStream(...args) {
+        const result = pageEnd.apply(this, args);
+        if (!args[0]) send({ what: "end", source: idOf(this), seconds: Number(this.duration) || 0 }, 0);
+        return result;
+      };
+    }
+
+    // film passes on a whole video the page made in its memory.
+    async function film(blob) {
+      if (on === false || isLocked) return;
+      const source = ++sources;
+      const step = 1024 * 1024;
+      send({ what: "track", source, track: 1, mime: String(blob.type || "video/mp4").slice(0, 200), file: true }, 0);
+      for (let i = 0; i < blob.size && on !== false && !isLocked; i += step) {
+        const data = await blob.slice(i, i + step).arrayBuffer();
+        // Piece by piece, each when the one before has arrived: a film is
+        // too much to have on the way at once.
+        const arrived = new Promise((ok) => { taken = ok; setTimeout(ok, 5000); });
+        send({ what: "data", source, track: 1, cut: false, offset: 0, wait: true, data }, data.byteLength);
+        if (on) await arrived;
+      }
+      send({ what: "end", source, seconds: 0, file: true }, 0);
+    }
+
+    function locked() {
+      if (isLocked) return;
+      if (on && port) port.postMessage({ what: "locked" });
+      isLocked = true;
+      waiting = [];
+    }
+    return { hook, film, locked };
+  })();
+
+  // --- what the page itself says about its player ---
+
+  // Settings of players are often written into the page, and only used
+  // after a click. Players that many sites use can also be asked.
+  let lookedAt = "";
+  function lookAround() {
+    try {
+      const parts = [];
+      let size = 0;
+      for (const s of document.scripts) {
+        if (s.src || size > 2 * maxChars) continue;
+        const t = s.textContent || "";
+        if (t.length < 20 || /ld\+json/.test(s.type) && !/contentUrl/.test(t)) continue;
+        parts.push(t);
+        size += t.length;
+      }
+      for (const el of document.querySelectorAll("[data-config], [data-setup], [data-options], [data-player], [data-video], [data-sources], [data-src], [data-file], [data-url], [data-hls], [data-stream], [data-item]")) {
+        if (parts.length > 400) break;
+        if (/^(IMG|SCRIPT|LINK)$/.test(el.tagName)) continue;
+        for (const a of el.attributes) if (a.name.startsWith("data-") && a.value.length > 5) parts.push("\"" + a.value + "\"");
+      }
+      const text = parts.join("\n");
+      const mark = text.length + ":" + parts.length;
+      if (text && mark !== lookedAt) {
+        lookedAt = mark;
+        search(text, document.baseURI);
+      }
+    } catch (e) {
+      // A page that is going away while it is read.
+    }
+    try {
+      const found = [];
+      if (typeof window.jwplayer === "function") {
+        const p = window.jwplayer();
+        for (const item of (p && p.getPlaylist && p.getPlaylist()) || []) found.push(item && (item.sources || item.file));
+      }
+      if (window.videojs && typeof window.videojs.getPlayers === "function") {
+        for (const p of Object.values(window.videojs.getPlayers() || {})) if (p && p.currentSources) found.push(p.currentSources());
+      }
+      if (found.length > 0) search(JSON.stringify(found).slice(0, maxChars), document.baseURI);
+    } catch (e) {
+      // A player that is not ready, or not the one it is called.
+    }
+  }
+  if (typeof window.addEventListener === "function") {
+    document.addEventListener("DOMContentLoaded", lookAround);
+    window.addEventListener("load", () => {
+      lookAround();
+      for (const ms of [1500, 5000, 12000]) setTimeout(lookAround, ms);
+    });
+  }
+
+  // --- putting it in place ---
+
+  // A player can ask for its video with the fetch of another window: a
+  // frame of its own without an address, made only for that. So the same
+  // goes into every window of this page that can be reached, at the moment
+  // the page reaches for it (watchFrames), before it can use what is in it.
+  let hooked;
+  try {
+    hooked = new WeakSet();
+  } catch (e) {
+    hooked = { has: () => false, add: () => {} };
   }
 
   // watchFrames makes the page's way to another window (a frame's
@@ -323,7 +765,7 @@
     // A window of another site throws here, before anything is changed.
     void win.fetch;
     hooked.add(win);
-    for (const part of [hookFetch, hookXhr, hookNotes, watchFrames]) {
+    for (const part of [hookFetch, hookXhr, hookMemory, hookLocks, record.hook, watchFrames]) {
       try {
         part(win);
       } catch (e) {

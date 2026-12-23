@@ -15,6 +15,10 @@ package main
 // window takes it over (single instance lock), otherwise the window starts.
 // The request format is the one in intake.go and docs/browser-bridge.md.
 //
+// For a recording (record.go) the browser keeps one helper for as long as it
+// takes and sends the pieces of the video to it. When the browser closes
+// the way in the middle, what is there becomes a request all the same.
+//
 // How the browser starts it (no way to add our own argument):
 //
 //	Chrome, Edge:  VideoCatcher.exe chrome-extension://<id>/ [--parent-window=<n>]
@@ -67,7 +71,7 @@ func isNativeHostStart(args []string) bool {
 
 // nativeMessage is what the extension sends.
 type nativeMessage struct {
-	Type     string `json:"type"` // ping, add
+	Type     string `json:"type"` // ping, add; record, record-track, record-data, record-end, record-cancel
 	URL      string `json:"url"`
 	PageURL  string `json:"pageUrl"`
 	Title    string `json:"title"`
@@ -80,6 +84,19 @@ type nativeMessage struct {
 	// List is an HLS list the player built in the page's memory, as text
 	// (memlist.go); URL is then the page of the player.
 	List string `json:"list"`
+	// Lists are the player's copies of the lists behind URL.
+	Lists []knownList `json:"lists"`
+	// SoundURL is the sound of a video whose picture and sound are two files.
+	SoundURL string `json:"soundUrl"`
+	// A recording: which player and which of its tracks, what the browser
+	// called it, and the bytes (base64 in JSON).
+	Source int     `json:"source"`
+	Track  int     `json:"track"`
+	Mime   string  `json:"mime"`
+	File   bool    `json:"file"`
+	Cut    bool    `json:"cut"`
+	Offset float64 `json:"offset"`
+	Data   []byte  `json:"data"`
 }
 
 // nativeReply is what the extension gets back.
@@ -87,18 +104,22 @@ type nativeReply struct {
 	OK      bool   `json:"ok"`
 	Version string `json:"version,omitempty"`
 	Error   string `json:"error,omitempty"` // in English; the extension has its own words for the common cases
-	Code    string `json:"code,omitempty"`  // bad-message, bad-link, inbox, start
+	Code    string `json:"code,omitempty"`  // bad-message, bad-link, inbox, start, disk, empty
 }
 
 type nativeHost struct {
 	inbox  string
+	data   string // the data folder, for recordings
+	rec    *recorder
+	recReq nativeMessage                  // the message a recording began with
 	start  func(requestName string) error // starts VideoCatcher.exe --request <name>
 	logger *slog.Logger
 }
 
 // serve answers messages until the browser closes stdin.
 func (h *nativeHost) serve(r io.Reader, w io.Writer) error {
-	for i := 0; i < maxNativeMessages; i++ {
+	defer h.endRecording() // the browser went away in the middle: what is there counts
+	for i := 0; i < maxNativeMessages || h.rec != nil; i++ {
 		data, err := readNativeMessage(r)
 		if errors.Is(err, io.EOF) {
 			return nil
@@ -119,6 +140,9 @@ func (h *nativeHost) serve(r io.Reader, w io.Writer) error {
 			return err
 		}
 	}
+	if h.recReq.Type != "" {
+		return nil // a recording has many messages; it has ended
+	}
 	return fmt.Errorf("more than %d messages in one start", maxNativeMessages)
 }
 
@@ -138,6 +162,8 @@ func (h *nativeHost) handle(m nativeMessage) nativeReply {
 		}
 		h.logger.Info("extension link", "request", name)
 		return nativeReply{OK: true, Version: version}
+	case "record", "record-track", "record-data", "record-end", "record-cancel":
+		return h.record(m)
 	}
 	return nativeReply{Error: fmt.Sprintf("unknown message type %q", m.Type), Code: "bad-message"}
 }
@@ -150,8 +176,87 @@ type nativeError struct {
 func (e nativeError) Error() string { return e.err.Error() }
 func (e nativeError) Unwrap() error { return e.err }
 
+// record handles the messages of a recording.
+func (h *nativeHost) record(m nativeMessage) nativeReply {
+	fail := func(code string, err error) nativeReply {
+		h.logger.Warn("recording", "what", m.Type, "err", err)
+		return nativeReply{Error: err.Error(), Code: code}
+	}
+	if m.Type == "record" {
+		if h.rec != nil {
+			return fail("bad-message", errors.New("a recording is running already"))
+		}
+		if _, err := checkURL(m.URL); err != nil {
+			return fail("bad-link", err)
+		}
+		id, err := randomName()
+		if err != nil {
+			return fail("disk", err)
+		}
+		if h.rec, err = newRecorder(h.data, id); err != nil {
+			h.rec = nil
+			return fail("disk", err)
+		}
+		h.recReq = m
+		h.logger.Info("recording started", "host", hostOf(m.URL))
+		return nativeReply{OK: true, Version: version}
+	}
+	if h.rec == nil {
+		return fail("bad-message", errors.New("no recording is running"))
+	}
+	var err error
+	switch m.Type {
+	case "record-track":
+		err = h.rec.add(recordLine{What: "track", Source: m.Source, Track: m.Track, Mime: m.Mime, File: m.File}, nil)
+	case "record-data":
+		err = h.rec.add(recordLine{What: "data", Source: m.Source, Track: m.Track, Offset: m.Offset, Cut: m.Cut}, m.Data)
+	case "record-cancel":
+		h.logger.Info("recording thrown away", "bytes", h.rec.bytes)
+		err = h.rec.drop()
+		h.rec = nil
+	case "record-end":
+		return h.endRecording()
+	}
+	if err != nil {
+		return fail("disk", err)
+	}
+	return nativeReply{OK: true}
+}
+
+// endRecording closes a running recording and hands it to the window.
+func (h *nativeHost) endRecording() nativeReply {
+	rec, m := h.rec, h.recReq
+	if rec == nil {
+		return nativeReply{OK: true}
+	}
+	h.rec = nil
+	if rec.bytes == 0 {
+		if err := rec.drop(); err != nil {
+			h.logger.Warn("cannot remove an empty recording", "err", err)
+		}
+		return nativeReply{Error: "nothing was recorded", Code: "empty"}
+	}
+	err := rec.close()
+	if err == nil {
+		m.Type, m.Data = "add", nil
+		_, err = h.request(m, rec.id)
+	}
+	if err != nil {
+		h.logger.Warn("recording not handed over", "err", err)
+		var ne nativeError
+		if errors.As(err, &ne) {
+			return nativeReply{Error: ne.Error(), Code: ne.code}
+		}
+		return nativeReply{Error: err.Error(), Code: "inbox"}
+	}
+	h.logger.Info("recording done", "bytes", rec.bytes)
+	return nativeReply{OK: true}
+}
+
 // add writes the request file and starts the window with it.
-func (h *nativeHost) add(m nativeMessage) (string, error) {
+func (h *nativeHost) add(m nativeMessage) (string, error) { return h.request(m, "") }
+
+func (h *nativeHost) request(m nativeMessage, recording string) (string, error) {
 	link, err := checkURL(m.URL)
 	if err != nil {
 		return "", nativeError{"bad-link", err}
@@ -160,7 +265,7 @@ func (h *nativeHost) add(m nativeMessage) (string, error) {
 		V: requestVersion, URL: link, Source: "extension",
 		PageURL: optionalURL(m.PageURL), Referer: optionalURL(m.Referer),
 		Title: clip(m.Title, maxTitleLen), FileName: clip(m.FileName, maxFileNameLen), Cookies: m.Cookies,
-		Headers: m.Headers, List: m.List,
+		Headers: m.Headers, List: m.List, Lists: m.Lists, SoundURL: optionalURL(m.SoundURL), Recording: recording,
 	}
 	data, err := json.Marshal(req)
 	if err != nil {
@@ -172,11 +277,11 @@ func (h *nativeHost) add(m nativeMessage) (string, error) {
 	if err := os.MkdirAll(h.inbox, 0o700); err != nil {
 		return "", fmt.Errorf("create inbox: %w", err)
 	}
-	var id [16]byte
-	if _, err := rand.Read(id[:]); err != nil {
-		return "", fmt.Errorf("make a request name: %w", err)
+	name, err := randomName()
+	if err != nil {
+		return "", err
 	}
-	name := hex.EncodeToString(id[:]) + ".json"
+	name += ".json"
 	// Atomic: the window watches the inbox and must never read half a file.
 	if err := writeFileAtomic(filepath.Join(h.inbox, name), data, 0o600); err != nil {
 		return "", err
@@ -187,6 +292,15 @@ func (h *nativeHost) add(m nativeMessage) (string, error) {
 		return "", nativeError{"start", fmt.Errorf("start %s: %w", appName, err)}
 	}
 	return name, nil
+}
+
+// randomName is a name nobody can guess, 32 letters and digits.
+func randomName() (string, error) {
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", fmt.Errorf("make a name: %w", err)
+	}
+	return hex.EncodeToString(id[:]), nil
 }
 
 // optionalURL keeps a page or referer link only if it is a web link.
@@ -308,6 +422,7 @@ func runNativeHost(paths appPaths, stdin io.Reader, stdout io.Writer) int {
 	}
 	h := &nativeHost{
 		inbox:  newIntake(paths.DataDir, logger).inbox,
+		data:   paths.DataDir,
 		start:  func(name string) error { return startDetached(exe, "--request", name) },
 		logger: logger,
 	}

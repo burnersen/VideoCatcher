@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -83,5 +84,43 @@ func TestTidyFileTakesOnlyCompanions(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, n)); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// Downloads that end at the same moment and come to the same tidy name:
+// every file stays, none replaces another.
+func TestTidyFilesAtTheSameTime(t *testing.T) {
+	dir := t.TempDir()
+	var names []string
+	for _, c := range "!$+=~&;,'^" { // all allowed on Windows
+		p := filepath.Join(dir, "Film "+string(c)+".mp4")
+		if err := os.WriteFile(p, []byte{byte(c)}, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, p)
+	}
+	var wg sync.WaitGroup
+	for _, p := range names {
+		wg.Go(func() {
+			if _, err := tidyFile(p); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	seen := map[string]bool{}
+	left, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range left {
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[string(data)] = true
+	}
+	if len(left) != len(names) || len(seen) != len(names) {
+		t.Errorf("%d files with %d videos left of %d", len(left), len(seen), len(names))
 	}
 }

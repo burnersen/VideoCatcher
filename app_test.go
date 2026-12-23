@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/wailsapp/wails/v2/pkg/options"
 )
 
 // The page gets message and hint on two lines, never the technical cause.
@@ -75,6 +78,25 @@ func TestAcceptSkipsALinkThatStillWaits(t *testing.T) {
 	app.accept(intakeRequest{URL: "https://example.org/a", Source: "extension"})
 	if n := len(app.queue.List()); n != 2 {
 		t.Fatalf("%d jobs after the first was stopped", n)
+	}
+}
+
+// Wails hands second starts over from the thread of the window: a start that
+// waits for anything here stops the window, and with it everything it waits
+// for. (The whole way is the case "crowd" of the end to end test.)
+func TestSecondStartNeverWaits(t *testing.T) {
+	app := NewApp(appPaths{LogFile: "x.log", DataDir: t.TempDir()}, slog.New(slog.DiscardHandler))
+	returned := make(chan struct{})
+	go func() {
+		for range 5 {
+			app.onSecondInstance(options.SecondInstanceData{}) // the window is not ready
+		}
+		close(returned)
+	}()
+	select {
+	case <-returned:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a second start waits for the window")
 	}
 }
 

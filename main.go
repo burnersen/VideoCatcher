@@ -16,7 +16,12 @@
 //	headers.go   request headers a download borrows from the browser
 //	memlist.go   a stream list a player built in memory, checked and written for yt-dlp
 //	nativehost*.go  the helper the browser extension talks to
+//	record.go    recordings from the browser: written by the helper, made into a film
+//	mediaparts.go  the pieces of a recording (MP4, WebM), brought into order
 //	queue.go     the download manager: jobs, parallel runs, queue.json
+//	ways.go      what a download tries next when a link does not work
+//	keep.go      a finished file from parts that were left behind (live streams)
+//	plugin.go    Video-Catcher's own part of yt-dlp (plugin/)
 //	options.go   the settings of a download and yt-dlp's argument list
 //	probe.go     what is behind a link (yt-dlp -J), file name preview
 //	progress.go  reading yt-dlp's output
@@ -40,6 +45,7 @@
 //	logging.go   log file with rotation       (same as template go-cli)
 //	paths.go     where settings and log live  (same as template go-cli)
 //	files.go     atomic writes                (same as template go-cli)
+//	e2e/         the whole way tested: pages, a real browser, a finished film
 //	frontend/    plain HTML, CSS and JavaScript, no npm, no build step
 package main
 

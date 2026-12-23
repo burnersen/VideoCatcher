@@ -208,9 +208,9 @@ function load(api) {
       r.clone = () => { const c = clone(); Object.defineProperty(c, "url", { value: url }); return c; };
       return r;
     };
-    const win = { fetch: pageFetch, XMLHttpRequest: FakeXhr };
+    const win = { fetch: pageFetch, XMLHttpRequest: FakeXhr, location: { href: "https://x.net/watch" } };
     const ctx = vm.createContext({
-      window: win, location: { href: "https://x.net/watch" }, URL, TextDecoder, Uint8Array, Map, JSON, Math,
+      window: win, location: { href: "https://x.net/watch" }, URL, TextDecoder, Uint8Array, Map, JSON, Math, setTimeout,
       Date: { now: () => now },
       CustomEvent: class { constructor(name, init) { this.name = name; this.detail = init.detail; } },
       document: { dispatchEvent: (e) => events.push(e) },
@@ -223,7 +223,7 @@ function load(api) {
     check("page.js: the page still gets its answer", (await r1.text()) === master);
     for (const n of [2, 3, 4, 5, 6, 7, 8]) await (await win.fetch("https://x.net/api/" + n)).text();
     await settle();
-    const byUrl = Object.fromEntries(found().map((d) => [d.url, d]));
+    const byUrl = Object.fromEntries(found().filter((d) => d.kind).map((d) => [d.url, d]));
     check("page.js: an event of its own name, text only", events.length > 0 && events.every((e) => e.name === "videocatcher-found" && typeof e.detail === "string"));
     check("page.js fetch: HLS list of qualities as text/plain", byUrl["https://x.net/api/1"] && byUrl["https://x.net/api/1"].kind === "hls" && byUrl["https://x.net/api/1"].master === true, found());
     check("page.js fetch: one quality with its length", byUrl["https://x.net/api/2"] && byUrl["https://x.net/api/2"].master === false && byUrl["https://x.net/api/2"].duration === 900, found());
@@ -231,7 +231,10 @@ function load(api) {
     check("page.js fetch: Smooth Streaming", byUrl["https://x.net/api/8"] && byUrl["https://x.net/api/8"].kind === "ism", found());
     check("page.js fetch: a live list has no length", byUrl["https://x.net/api/7"] && byUrl["https://x.net/api/7"].duration === 0, found());
     check("page.js fetch: JSON, a web page and a picture are no stream", !byUrl["https://x.net/api/4"] && !byUrl["https://x.net/api/5"] && !byUrl["https://x.net/api/6"], found());
-    check("page.js: nothing of the answer leaves", events.every((e) => !/EXT-X|EXTINF|xmlns/.test(e.detail)));
+    const texts = found().filter((d) => typeof d.text === "string");
+    check("page.js: the text of an HLS list with an end goes along, nothing else does", texts.map((d) => d.url.slice(-1)).join("") === "12" && texts[0].text === master &&
+      events.every((e) => JSON.parse(e.detail).text !== undefined || !/EXT-X|EXTINF|xmlns/.test(e.detail)), texts.map((d) => d.url));
+    check("page.js: a live list says so and stays", byUrl["https://x.net/api/7"].live === true);
 
     events.length = 0;
     await win.fetch("https://x.net/api/1");
@@ -240,7 +243,7 @@ function load(api) {
     now += 20000;
     await win.fetch("https://x.net/api/1");
     await settle();
-    check("page.js: but again later (a cleared list)", events.length === 1, found());
+    check("page.js: but again later (a cleared list)", found().filter((d) => d.kind).length === 1, found());
 
     events.length = 0;
     await win.fetch("blob:https://x.net/1-2-3");
@@ -258,7 +261,7 @@ function load(api) {
       x.finish();
     }
     await settle();
-    check("page.js XHR: text, bytes and blob are read, the rest left alone", found().map((d) => d.url.slice(-1) + d.kind).sort().join(" ") === "1hls 2hls 3dash", found());
+    check("page.js XHR: text, bytes and blob are read, the rest left alone", found().filter((d) => d.kind).map((d) => d.url.slice(-1) + d.kind).sort().join(" ") === "1hls 2hls 3dash", found());
 
     const bad = new win.XMLHttpRequest();
     bad.open("GET", "https://x.net/api/1");
@@ -268,7 +271,7 @@ function load(api) {
     check("page.js: a failed or strange request does no harm", !threw);
     let rejected = false;
     win.fetch = undefined;
-    const ctx2 = vm.createContext({ window: { fetch: () => Promise.reject(new Error("offline")) }, location: { href: "https://x.net/" }, URL, TextDecoder, Uint8Array, Map, JSON, Math, Date, CustomEvent: class {}, document: { dispatchEvent() {} } });
+    const ctx2 = vm.createContext({ setTimeout, window: { location: { href: "https://x.net/" }, fetch: () => Promise.reject(new Error("offline")) }, location: { href: "https://x.net/" }, URL, TextDecoder, Uint8Array, Map, JSON, Math, Date, CustomEvent: class {}, document: { dispatchEvent() {} } });
     vm.runInContext(fs.readFileSync(path.join(src, "page.js"), "utf8"), ctx2, { filename: "page.js" });
     await ctx2.window.fetch("https://x.net/").catch(() => { rejected = true; });
     check("page.js: the page's failed request stays the page's", rejected);
@@ -295,11 +298,11 @@ function load(api) {
     class PageWorker { constructor(url) { this.url = url; } }
     const made = [];
     const win = {
-      fetch: frameFetch, HTMLIFrameElement: Frame, Worker: PageWorker,
+      location: { href: "https://x.net/watch" }, fetch: frameFetch, HTMLIFrameElement: Frame, Worker: PageWorker,
       URL: { createObjectURL: (b) => { made.push(b); return "blob:https://x.net/1"; } },
     };
     const ctx = vm.createContext({
-      window: win, location: { href: "https://x.net/watch" }, URL, TextDecoder, Uint8Array, Map, Set, WeakSet, JSON, Math, Date, Proxy, Reflect, atob,
+      window: win, location: { href: "https://x.net/watch" }, URL, TextDecoder, Uint8Array, Map, Set, WeakSet, JSON, Math, Date, Proxy, Reflect, atob, setTimeout,
       CustomEvent: class { constructor(name, init) { this.name = name; this.detail = init.detail; } },
       document: { dispatchEvent: (e) => events.push(e) },
     });
@@ -581,7 +584,7 @@ function load(api) {
   const mc = JSON.parse(fs.readFileSync(path.join(__dirname, "dist", "chromium", "manifest.json"), "utf8"));
   const mf = JSON.parse(fs.readFileSync(path.join(__dirname, "dist", "firefox", "manifest.json"), "utf8"));
   check("chromium build: worker, key, no gecko", mc.background.service_worker === "background.js" && mc.key && !mc.browser_specific_settings && mc.version === "1.2.3");
-  check("firefox build: scripts, gecko, no key", JSON.stringify(mf.background.scripts) === '["common.js","background.js"]' && !mf.key &&
+  check("firefox build: scripts, gecko, no key", JSON.stringify(mf.background.scripts) === '["common.js","recorder.js","background.js"]' && !mf.key &&
     mf.browser_specific_settings.gecko.id === "videocatcher@burnersen.de" && mf.version === "1.2.3");
 
   // Texts: both languages have the same keys, and every key used exists.
@@ -605,15 +608,15 @@ function load(api) {
   {
     const ev = () => ({ addListener() {} });
     const fake = {
-      runtime: { onInstalled: ev(), onMessage: ev(), sendNativeMessage: async () => ({ ok: true }) },
+      runtime: { onInstalled: ev(), onMessage: ev(), onConnect: ev(), sendNativeMessage: async () => ({ ok: true }) },
       webRequest: { onSendHeaders: ev(), onHeadersReceived: ev(), onBeforeRequest: ev() },
-      tabs: { onRemoved: ev() }, contextMenus: { onClicked: ev() }, storage: { session: {}, local: {}, onChanged: ev() },
+      tabs: { onRemoved: ev(), onUpdated: ev() }, contextMenus: { onClicked: ev() }, storage: { session: {}, local: {}, onChanged: ev() },
       action: {}, i18n: { getMessage: (k) => k },
     };
     const doc = { addEventListener() {}, getElementById: () => ({}), querySelectorAll: () => [] };
-    for (const [name, files] of [["background (Chrome)", ["background.js"]], ["background (Firefox)", ["common.js", "background.js"]], ["popup", ["common.js", "popup.js"]]]) {
+    for (const [name, files] of [["background (Chrome)", ["background.js"]], ["background (Firefox)", ["common.js", "recorder.js", "background.js"]], ["popup", ["common.js", "popup.js"]]]) {
       const ctx = vm.createContext({ URL, console, chrome: fake, document: doc, importScripts: undefined });
-      if (name === "background (Chrome)") ctx.importScripts = (f) => vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), ctx, { filename: f });
+      if (name === "background (Chrome)") ctx.importScripts = (...all) => all.forEach((f) => vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), ctx, { filename: f }));
       let err = null;
       try {
         for (const f of files) vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), ctx, { filename: f });

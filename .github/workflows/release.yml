@@ -95,6 +95,7 @@ jobs:
           go test -count=1 ./...
           for c in frontend/*_check.js; do node "$c"; done
           node extension/extension_check.js
+          node extension/player_check.js
 
       - name: build
         run: |

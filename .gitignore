@@ -38,3 +38,6 @@ desktop.ini
 
 # The built extension (extension/build.js); made fresh by the release.
 extension/dist/
+
+# Python writes these next to the yt-dlp plugin when it runs from here.
+__pycache__/

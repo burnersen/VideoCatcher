@@ -62,6 +62,7 @@ type App struct {
 	update string               // a newer VideoCatcher ("1.2.3"), or ""
 	title  string               // the window title as it was last set
 	ready  chan struct{}        // closed when startup is done
+	second sync.Mutex           // held while a second start is handled
 }
 
 // maxProbes: looked-up links kept for the file name preview.
@@ -84,6 +85,11 @@ type logLine struct {
 
 func NewApp(paths appPaths, logger *slog.Logger) *App {
 	ts := newToolSet(paths.DataDir)
+	plugins, err := installPlugin(paths.DataDir)
+	if err != nil {
+		logger.Warn("yt-dlp runs without the plugin", "err", err) // most sites do not need it
+	}
+	ts.Plugins = plugins
 	rt, err := loadRuntime()
 	if err != nil {
 		logger.Error("runtime.json", "err", err) // a build mistake; TestRuntimeJSONIsValid catches it
@@ -377,10 +383,19 @@ func (a *App) afterAllDone(action string) {
 // "--add <link>" or through a videocatcher:// link. The running window
 // takes the job and comes to the front.
 func (a *App) onSecondInstance(data options.SecondInstanceData) {
-	<-a.ready
-	a.intake.handleArgs(data.Args, a.accept)
-	wailsruntime.WindowUnminimise(a.ctx)
-	wailsruntime.WindowShow(a.ctx)
+	// It must return at once. Wails (v2.17) hands the starts over one by one
+	// from the thread of the window, through a channel with one place: while
+	// this waits for the window (title, show) and two more starts come, the
+	// window waits for this, and everything stands still for good. Every
+	// click in the browser's extension is such a start.
+	go func() {
+		<-a.ready
+		a.second.Lock() // one after the other: the same link twice is seen
+		defer a.second.Unlock()
+		a.intake.handleArgs(data.Args, a.accept)
+		wailsruntime.WindowUnminimise(a.ctx)
+		wailsruntime.WindowShow(a.ctx)
+	}()
 }
 
 func (a *App) emit(name string, data any) {
@@ -470,13 +485,14 @@ func (a *App) accept(req intakeRequest) {
 	}
 	// The same link again while it still waits or runs (a second click in
 	// the browser): the one in the list is enough.
-	if k, ok := a.queue.Known(req.URL); ok && !isFinished(k.Status) {
+	if k, ok := a.queue.Known(req.URL); ok && !isFinished(k.Status) && req.Recording == "" {
 		dropLogin() // the job in the list has its own
 		a.uiLogKey("info", "log.duplicate", "This link is already in the list: "+k.URL, map[string]string{"url": k.URL})
 		return
 	}
 	j, err := a.queue.AddWith(req.URL, o, req.Source, req.Referer, req.Title, req.CookieFile,
-		jobExtras{PageURL: req.PageURL, UserAgent: req.UserAgent, HeaderFile: req.HeaderFile, ListFiles: req.ListFiles})
+		jobExtras{PageURL: req.PageURL, UserAgent: req.UserAgent, HeaderFile: req.HeaderFile, ListFiles: req.ListFiles, ListLater: req.ListLater,
+			SoundURL: req.SoundURL, Recording: req.Recording})
 	if err != nil {
 		dropLogin() // the job that would have used it does not exist
 		a.logError(err)
@@ -588,7 +604,14 @@ func (a *App) Probe(link, playlist, cookies string) (MediaInfo, error) {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 3*time.Minute)
 	defer cancel()
-	info, err := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, ""))
+	info, err := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", false))
+	if err != nil && ctx.Err() == nil && wantsBrowser([]string{err.Error()}) {
+		// Once more, answering like a browser; the download finds out the
+		// same by itself. If that fails too, the first answer counts.
+		if again, err2 := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", true)); err2 == nil {
+			info, err = again, nil
+		}
+	}
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = userError(err, "The site took too long to answer", "Try again later.")

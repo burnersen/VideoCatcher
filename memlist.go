@@ -58,9 +58,50 @@ const (
 )
 
 type listWriter struct {
-	base  *url.URL
 	write func(pattern, text string) (string, error)
 	files []string
+	known map[string]string // lists the player had, by their link
+}
+
+// knownList is the player's own copy of a list that has a link.
+type knownList struct {
+	URL  string `json:"url"`
+	Text string `json:"text"`
+}
+
+// writeKnownLists writes the player's copies of the lists behind a link,
+// the first one being the one the link leads to. The rules are the same as
+// for a list from memory. A live stream gives an error: its list names only
+// the last seconds and is of no use later.
+func writeKnownLists(lists []knownList, write func(pattern, text string) (string, error)) ([]string, error) {
+	known, bytes := map[string]string{}, 0
+	for _, l := range lists[:min(len(lists), maxListFiles)] {
+		if u, err := checkURL(l.URL); err == nil && listHead.MatchString(l.Text) {
+			known[u] = l.Text
+			bytes += len(l.Text)
+		}
+	}
+	first, err := checkURL(lists[0].URL)
+	if err != nil {
+		return nil, err
+	}
+	text, ok := known[first]
+	switch {
+	case !ok:
+		return nil, errors.New("not an HLS list")
+	case bytes > maxListBytes:
+		return nil, fmt.Errorf("lists have %d bytes, at most %d", bytes, maxListBytes)
+	}
+	for _, t := range known {
+		if strings.Contains(t, "#EXT-X-TARGETDURATION") && !strings.Contains(t, "#EXT-X-ENDLIST") {
+			return nil, errors.New("a live stream")
+		}
+	}
+	b, err := url.Parse(first)
+	if err != nil {
+		return nil, err
+	}
+	return writeMain(&listWriter{write: write, known: known}, text, b)
 }
 
 // writeList checks the list of a request and writes it for yt-dlp. The
@@ -78,8 +119,12 @@ func writeList(text, base string, write func(pattern, text string) (string, erro
 	if err != nil || (b.Scheme != "http" && b.Scheme != "https") || b.Host == "" {
 		return nil, errors.New("the list has no page it belongs to")
 	}
-	w := &listWriter{base: b, write: write}
-	out, err := w.list(text, 0)
+	return writeMain(&listWriter{write: write}, text, b)
+}
+
+// writeMain writes a list and what it names; its own file comes first.
+func writeMain(w *listWriter, text string, base *url.URL) ([]string, error) {
+	out, err := w.list(text, base, 0)
 	if err == nil {
 		var main string
 		if main, err = w.add("l-*.m3u8", out); err == nil {
@@ -104,7 +149,7 @@ func (w *listWriter) add(pattern, text string) (string, error) {
 
 // list rewrites one list: every link in it becomes a web link or a file of
 // this job. depth 0 is the list from the page, 1 a list written into it.
-func (w *listWriter) list(text string, depth int) (string, error) {
+func (w *listWriter) list(text string, base *url.URL, depth int) (string, error) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	master := strings.Contains(text, "#EXT-X-STREAM-INF")
 	lines := strings.Split(text, "\n")
@@ -122,7 +167,7 @@ func (w *listWriter) list(text string, depth int) (string, error) {
 			}
 			var err error
 			lines[i] = listURI.ReplaceAllStringFunc(line, func(m string) string {
-				ref, rerr := w.ref(listURI.FindStringSubmatch(m)[1], kind, depth)
+				ref, rerr := w.ref(listURI.FindStringSubmatch(m)[1], base, kind, depth)
 				if rerr != nil {
 					err = rerr
 					return m
@@ -137,7 +182,7 @@ func (w *listWriter) list(text string, depth int) (string, error) {
 			if master {
 				kind = refList
 			}
-			ref, err := w.ref(line, kind, depth)
+			ref, err := w.ref(line, base, kind, depth)
 			if err != nil {
 				return "", err
 			}
@@ -148,7 +193,7 @@ func (w *listWriter) list(text string, depth int) (string, error) {
 }
 
 // ref turns one link of a list into what yt-dlp gets instead.
-func (w *listWriter) ref(ref string, kind, depth int) (string, error) {
+func (w *listWriter) ref(ref string, base *url.URL, kind, depth int) (string, error) {
 	low := strings.ToLower(ref)
 	switch {
 	case strings.HasPrefix(low, "data:"):
@@ -158,7 +203,7 @@ func (w *listWriter) ref(ref string, kind, depth int) (string, error) {
 		}
 		switch {
 		case kind == refList && depth == 0 && listHead.Match(data):
-			sub, err := w.list(string(data), 1)
+			sub, err := w.list(string(data), base, 1)
 			if err != nil {
 				return "", err
 			}
@@ -172,12 +217,20 @@ func (w *listWriter) ref(ref string, kind, depth int) (string, error) {
 	case strings.HasPrefix(low, "blob:") && kind == refKey:
 		return "", errListKey
 	}
-	u, err := w.base.Parse(ref)
+	u, err := base.Parse(ref)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		if kind == refKey {
 			return "", errListKey
 		}
 		return "", errors.New("the list names something that is no web link")
+	}
+	if text, ok := w.known[u.String()]; ok && kind == refList && depth == 0 {
+		sub, err := w.list(text, u, 1)
+		if err != nil {
+			return "", err
+		}
+		name, err := w.add("l-*.m3u8", sub)
+		return fileURL(name), err
 	}
 	return u.String(), nil
 }

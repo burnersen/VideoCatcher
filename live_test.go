@@ -49,7 +49,7 @@ func TestLiveRealDownload(t *testing.T) {
 	}
 	t.Logf("tools: %+v", tb.Statuses())
 
-	info, err := probe(ctx, execRunner{}, tb.ts.YtDlp, probeArgs(link, probeSettings{Playlist: "single"}, tb.ts, tb.Ready, ""))
+	info, err := probe(ctx, execRunner{}, tb.ts.YtDlp, probeArgs(link, probeSettings{Playlist: "single"}, tb.ts, tb.Ready, "", false))
 	if err != nil {
 		t.Fatalf("probe: %v", err)
 	}

@@ -18,12 +18,11 @@
 "use strict";
 
 if (typeof globalThis.vc === "undefined" && typeof importScripts === "function") {
-  importScripts("common.js");
+  importScripts("common.js", "recorder.js");
 }
-const { api, classify, addItem, pageItems, sendToApp, withLogin, withPass, buildMessage, totalSize, header, sentHeaders,
-  traceLine, pageNotes, reportText, maxTrace, maxNotes } = globalThis.vc;
-
-const tabKey = (tabId) => "tab:" + tabId;
+const { api, classify, addItem, pageItems, sendToApp, withLogin, withPass, messageFor, totalSize, header, sentHeaders,
+  traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, recKey } = globalThis.vc;
+const recorder = globalThis.vcRecorder;
 
 // What a request was sent with, by request id, until its answer comes: the
 // Referer, and the headers a site may want to see again with the download
@@ -42,6 +41,23 @@ function traceOf(tabId) {
   return traces.get(tabId);
 }
 
+// How big the files behind the last links are, for the finds of page.js: it
+// sees that an answer is a video file, but not always how long it is, and
+// the start of a stream looks the same.
+const sizes = new Map();
+
+// The sites whose frames a tab showed, to find the tab of a request a
+// site's service worker makes: the browser names none.
+const frameSites = new Map();
+
+const originOf = (url) => {
+  try {
+    return new URL(url).origin;
+  } catch (e) {
+    return "";
+  }
+};
+
 // Writes to storage are queued per tab: two answers arriving at the same
 // time must not overwrite each other's item.
 const queues = new Map();
@@ -57,37 +73,48 @@ async function readTab(tabId) {
 }
 
 function showCount(tabId, n) {
-  const text = n > 0 ? String(Math.min(n, 99)) : "";
+  const recording = recorder.has(tabId);
+  const text = recording ? "REC" : n > 0 ? String(Math.min(n, 99)) : "";
   api.action.setBadgeText({ tabId, text }).catch(() => {}); // the tab may be gone
-  api.action.setBadgeBackgroundColor({ tabId, color: "#f2b705" }).catch(() => {});
-  if (api.action.setBadgeTextColor) api.action.setBadgeTextColor({ tabId, color: "#0f2a33" }).catch(() => {});
+  api.action.setBadgeBackgroundColor({ tabId, color: recording ? "#b3261e" : "#f2b705" }).catch(() => {});
+  if (api.action.setBadgeTextColor) api.action.setBadgeTextColor({ tabId, color: recording ? "#ffffff" : "#0f2a33" }).catch(() => {});
 }
+recorder.onChange = (tabId) => readTab(tabId).then((tab) => showCount(tabId, tab.items.length));
 
-function remember(details, kind, was) {
+function remember(tabId, url, details, kind, was, size) {
   const referer = was && was.referer;
   // Firefox names the frame's page (documentUrl); Chrome only its origin
   // (initiator). The Referer header, where there is one, says it best.
   const frameUrl = details.frameId > 0 ? details.documentUrl || details.initiator || "" : "";
   const item = {
-    url: details.url,
+    url,
     kind,
     via: "net",
-    size: totalSize(details.responseHeaders),
+    size,
     referer: referer || details.documentUrl || "",
     headers: (was && was.headers) || {},
     frameUrl,
     time: Date.now(),
   };
-  return withTab(details.tabId, async () => {
-    const tab = await readTab(details.tabId);
+  return withTab(tabId, async () => {
+    const tab = await readTab(tabId);
     tab.items = addItem(tab.items, item);
-    await api.storage.session.set({ [tabKey(details.tabId)]: tab });
-    showCount(details.tabId, tab.items.length);
+    await api.storage.session.set({ [tabKey(tabId)]: tab });
+    showCount(tabId, tab.items.length);
   });
 }
 
+// tabOfWorker finds the tab a service worker's request belongs to: one that
+// shows the worker's site, itself or in a frame; the one in front first.
+async function tabOfWorker(details) {
+  const site = originOf(details.initiator || details.documentUrl || details.originUrl || "");
+  if (!/^https?:/.test(site)) return -1;
+  const tabs = (await api.tabs.query({})).filter((t) => originOf(t.url) === site || (frameSites.get(t.id) || new Set()).has(site));
+  tabs.sort((a, b) => Number(b.active) - Number(a.active) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  return tabs.length > 0 ? tabs[0].id : -1;
+}
+
 function onSendHeaders(details) {
-  if (details.tabId < 0) return; // not from a tab (the extension itself, the browser)
   if (sent.size > 2000) sent.clear(); // answers that never came
   sent.set(details.requestId, { referer: header(details.requestHeaders, "referer"), headers: sentHeaders(details.requestHeaders) });
 }
@@ -95,19 +122,37 @@ function onSendHeaders(details) {
 function onHeadersReceived(details) {
   const was = sent.get(details.requestId);
   sent.delete(details.requestId);
-  if (details.tabId < 0) return;
-  if (details.type !== "stylesheet" && details.type !== "font") {
+  if (details.type === "sub_frame" && details.tabId >= 0) {
+    if (!frameSites.has(details.tabId)) frameSites.set(details.tabId, new Set());
+    frameSites.get(details.tabId).add(originOf(details.url));
+  }
+  if (details.tabId >= 0 && details.type !== "stylesheet" && details.type !== "font") {
     const t = traceOf(details.tabId);
     t.requests.push(traceLine(details));
     if (t.requests.length > maxTrace) t.requests.shift();
   }
-  const kind = classify(details.url, details.type, details.responseHeaders);
-  if (kind) remember(details, kind, was);
+  // A refusal is no video, and a link that leads on is followed by the
+  // request it leads to.
+  const status = details.statusCode || 200;
+  if (status >= 400 || (status >= 300 && header(details.responseHeaders, "location"))) return;
+  const url = tidyLink(details.url);
+  const piece = url !== details.url; // the answer is a part of the file, and so is its size
+  const size = piece ? 0 : totalSize(details.responseHeaders);
+  if (size > 0) {
+    if (sizes.size > 1000) sizes.clear();
+    sizes.set(url, size);
+  }
+  const headers = piece ? (details.responseHeaders || []).filter((h) => !/^content-(length|range)$/i.test(h.name)) : details.responseHeaders;
+  const kind = classify(url, details.type, headers);
+  if (!kind) return;
+  if (details.tabId >= 0) return void remember(details.tabId, url, details, kind, was, size);
+  tabOfWorker(details).then((tabId) => { if (tabId >= 0) remember(tabId, url, details, kind, was, size); }, () => {}); // no tab, no list
 }
 
 // What a page reports about itself (content.js): streams found in the
-// answers, videos named in the markup, a video playing from memory (blob),
-// a player in a frame.
+// answers and the page's data, videos named in the markup, a video playing
+// from memory (blob), a player in a frame, copy protection; and the pieces
+// of a recording (recorder.js).
 function onPageMessage(message, sender, sendResponse) {
   if (!message || sender.id !== api.runtime.id) return;
   if (message.type === "vc-report" && !sender.tab && Number.isInteger(message.tabId)) {
@@ -115,9 +160,19 @@ function onPageMessage(message, sender, sendResponse) {
     readTab(message.tabId).then((tab) => {
       const t = traces.get(message.tabId) || { requests: [], notes: [] };
       sendResponse({ text: reportText({ version: api.runtime.getManifest().version, browser: globalThis.navigator && globalThis.navigator.userAgent,
-        pageUrl: message.pageUrl, blob: tab.blob === true, items: tab.items, notes: t.notes, requests: t.requests }) });
+        pageUrl: message.pageUrl, blob: tab.blob === true, locked: tab.locked === true, items: tab.items, notes: t.notes, requests: t.requests }) });
     }, () => sendResponse({ text: "" }));
     return true; // the answer comes later
+  }
+  if (message.type === "vc-record" && !sender.tab && Number.isInteger(message.tabId)) {
+    // The popup starts or ends a recording.
+    (message.stop ? recorder.stop(message.tabId) : startRecording(message.tabId)).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (message.type === "vc-recording" && sender.tab) {
+    // A page that is starting asks whether it is being recorded.
+    sendResponse({ record: recorder.has(sender.tab.id), fast: recorder.isFast(sender.tab.id) });
+    return;
   }
   if (message.type !== "vc-found" || !sender.tab) return;
   const tabId = sender.tab.id;
@@ -125,26 +180,83 @@ function onPageMessage(message, sender, sendResponse) {
     const t = traceOf(tabId);
     if (t.notes.length < maxNotes && !t.notes.includes(n)) t.notes.push(n);
   }
-  const items = pageItems(message, { url: sender.url || "", frameId: sender.frameId || 0 }, Date.now());
+  const items = pageItems(message, { url: sender.url || "", frameId: sender.frameId || 0 }, Date.now()).filter((item) => {
+    if (!item.file) return true;
+    delete item.file;
+    item.size = sizes.get(item.url) || 0;
+    // The sound of a video, in a file of its own, is small.
+    return item.size === 0 || item.size >= (item.tracks === "a" ? minFileBytes / 8 : minFileBytes);
+  });
+  const texts = pageTexts(message);
   const blob = message.blob === true;
-  if (items.length === 0 && !blob) return;
+  const locked = message.locked === true;
+  if (locked) recorder.locked(tabId);
+  if (items.length === 0 && texts.length === 0 && !blob && !locked) return;
   withTab(tabId, async () => {
+    if (texts.length > 0) {
+      const key = textKey(tabId);
+      try {
+        const old = (await api.storage.session.get(key))[key];
+        await api.storage.session.set({ [key]: addTexts(old, texts) });
+      } catch (e) {
+        // No room left in the session's storage: these are only a second way.
+        await api.storage.session.remove(key);
+      }
+    }
     const tab = await readTab(tabId);
     for (const item of items) tab.items = addItem(tab.items, item);
     if (blob) tab.blob = true;
+    if (locked) tab.locked = true;
     await api.storage.session.set({ [tabKey(tabId)]: tab });
     showCount(tabId, tab.items.length);
   });
 }
 api.runtime.onMessage.addListener(onPageMessage);
 
+// startRecording records what the player of a tab gets to see. It loads the
+// page anew: the start of a video is only there when it is watched from the
+// first piece on.
+async function startRecording(tabId, options) {
+  const tab = await api.tabs.get(tabId);
+  const state = await readTab(tabId);
+  if (state.locked) return { ok: false, code: "locked" };
+  const reply = await recorder.start(tab, { fast: !!(options && options.fast) || (await api.storage.local.get("recordFast")).recordFast === true });
+  if (reply.ok) await api.tabs.reload(tabId);
+  return reply;
+}
+globalThis.vcRecord = startRecording;
+
 // A new page in the tab starts a new list.
 function onBeforeRequest(details) {
   if (details.type !== "main_frame" || details.tabId < 0) return;
   traces.delete(details.tabId);
+  frameSites.delete(details.tabId);
+  recorder.newPage(details.tabId, details.requestId);
   withTab(details.tabId, async () => {
-    await api.storage.session.remove(tabKey(details.tabId));
+    await api.storage.session.remove([tabKey(details.tabId), textKey(details.tabId)]);
+    await api.storage.session.set({ [tabKey(details.tabId)]: { items: [], page: details.url } });
     showCount(details.tabId, 0);
+  });
+}
+
+// Many sites go to the next film without loading a page: the address and
+// the title change, the tab stays. What was found before keeps the name it
+// was found under, and goes to the end of the list.
+const samePage = (a, b) => String(a || "").split("#")[0] === String(b || "").split("#")[0];
+function onTabUpdated(tabId, change, info) {
+  if (!change.url && !change.title) return;
+  withTab(tabId, async () => {
+    const tab = await readTab(tabId);
+    const url = change.url || (info && info.url) || "";
+    if (tab.page && url && !samePage(tab.page, url)) {
+      tab.items = leavePage(tab.items, tab.page, tab.title || "");
+      tab.title = "";
+      tab.blob = false;
+    }
+    if (url) tab.page = url;
+    if (change.title) tab.title = change.title;
+    await api.storage.session.set({ [tabKey(tabId)]: tab });
+    if (recorder.has(tabId)) showCount(tabId, tab.items.length); // a new page took the mark away
   });
 }
 
@@ -160,9 +272,12 @@ try {
 api.webRequest.onHeadersReceived.addListener(onHeadersReceived, filter, ["responseHeaders"]);
 api.webRequest.onBeforeRequest.addListener(onBeforeRequest, { urls: ["<all_urls>"], types: ["main_frame"] });
 
+api.tabs.onUpdated.addListener(onTabUpdated);
 api.tabs.onRemoved.addListener((tabId) => {
   traces.delete(tabId);
-  api.storage.session.remove(tabKey(tabId)).catch(() => {}); // already gone is fine
+  frameSites.delete(tabId);
+  recorder.stop(tabId);
+  api.storage.session.remove([tabKey(tabId), textKey(tabId), recKey(tabId)]).catch(() => {}); // already gone is fine
 });
 
 // --- right-click menu ---
@@ -178,17 +293,14 @@ api.runtime.onInstalled.addListener(() => {
 
 api.contextMenus.onClicked.addListener(async (info, tab) => {
   if (!tab) return;
-  let msg = buildMessage(tab, null);
+  const withCookies = !!(await api.storage.local.get("withCookies")).withCookies;
+  let msg;
   if (info.menuItemId === "vc-link" && info.linkUrl) {
     msg = { type: "add", url: info.linkUrl, pageUrl: tab.url, title: "", referer: tab.url, fileName: "", headers: {} };
-  } else if (info.menuItemId === "vc-media" && /^https?:/i.test(info.srcUrl || "")) {
-    msg = buildMessage(tab, { url: info.srcUrl, referer: info.frameUrl || tab.url });
+    await (withCookies ? withLogin : withPass)(msg, tab, { frameUrl: info.frameUrl });
+  } else {
+    msg = await messageFor(tab, info.menuItemId === "vc-media" ? await clickedVideo(tab, info) : null, withCookies);
   }
-  // A blob: video (the page builds it from a stream) has no link of its
-  // own; the page goes instead, and the popup's list has the stream.
-  const settings = await api.storage.local.get("withCookies");
-  if (settings.withCookies) await withLogin(msg, tab, { frameUrl: info.frameUrl });
-  else await withPass(msg, tab, { frameUrl: info.frameUrl });
   const reply = await sendToApp(msg);
   if (!reply.ok) {
     showCount(tab.id, 0);
@@ -196,3 +308,15 @@ api.contextMenus.onClicked.addListener(async (info, tab) => {
     api.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#b3261e" }).catch(() => {});
   }
 });
+
+// clickedVideo is the video that was right-clicked. One the page builds in
+// memory (blob:) has no link of its own: then it is the best that was found
+// for that player. Nothing found: the page goes instead (null).
+async function clickedVideo(tab, info) {
+  const { items } = await readTab(tab.id);
+  if (/^https?:/i.test(info.srcUrl || "")) {
+    return items.find((x) => x.url === tidyLink(info.srcUrl)) || { url: info.srcUrl, referer: info.frameUrl || tab.url };
+  }
+  const seen = items.filter((x) => x.kind !== "embed" && x.via !== "named" && !x.page);
+  return seen.find((x) => (x.frameUrl || "") === (info.frameId > 0 ? info.frameUrl || "" : "")) || seen[0] || null;
+}

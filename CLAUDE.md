@@ -1,53 +1,88 @@
-# Anleitung für KI in diesem Projekt
+# Instructions for AI in this project
 
-Gilt für jede KI, die hier arbeitet (`AGENTS.md` zeigt hierher). Diese Datei ist öffentlich: nur Dinge hineinschreiben, die jeder lesen darf. Private Notizen gehören nach `_notizen/` (wird nicht eingecheckt).
+Applies to every AI working here (`AGENTS.md` points here). This file is public: only write what anyone may read. Private notes go to `_notizen/` (not committed).
 
-## Grundlage
+## Basis
 
-- Dieses Projekt folgt dem **dev-starterkit** (`burnersen/dev-starterkit`, privat). Kit-Stand beim Anlegen: **1.1**, Vorlage `go-wails`. Vor größerer Arbeit das Kit holen und die passenden Leitlinien lesen (`03` bis `09`). Ist das Kit neuer als der Stand oben, kurz sagen, was sich laut `AENDERUNGEN-*.md` geändert hat.
-- Antworte auf Deutsch, locker, ohne Gedankenstriche. Erst sagen, wie du den Auftrag verstanden hast, bei allem Größeren auf Okay warten.
-- Befehle, die der Nutzer selbst ausführt: als ganzer Block zum Kopieren, mit Sicherung vorher und dem Befehl zum Zurückholen (`01-arbeitsweise.md`).
+- This project follows the **dev-starterkit** (`burnersen/dev-starterkit`, private). Kit version when created: 1.1, last compared with **3.7** (23.12.2026), template `go-wails`. Before larger work, fetch the kit, read `00-INDEX.md` and only the guides the task needs (`03` to `09`). If the kit is newer than the version above, say in one sentence what changed according to the newest entries at the top of `CHANGELOG.md`.
+- **Language**: everything written into this repo is English (code, comments, commits, README, docs, release notes). The chat with the user is German, casual, without dashes. The window and the extension speak English and German; every new text needs both (`frontend/dist/i18n.js`, `extension/src/_locales`).
+- First say how you understood the task, wait for an okay on anything larger.
+- Commands the user runs: one complete block to copy, with a backup first and the command to undo (`01-workflow.md`).
 
-## Steckbrief
+## Profile
 
 | | |
 |---|---|
-| Zweck | A modern window and download manager for yt-dlp: catch videos from almost any site, by link or straight from the browser. |
-| Sichtbarkeit | erst privat, später öffentlich (deshalb von Anfang an wie öffentlich gebaut) |
-| Sprache Kommentare, Commits, Meldungen | Englisch |
-| Plattformen | Windows x64 und ARM64 (Fenster mit Wails v2 und WebView2); Linux später, Logik dafür schon plattformneutral |
-| Lizenz | GPL-3.0-only |
+| Purpose | A modern window and download manager for yt-dlp: catch videos from almost any site, by link or straight from the browser |
+| Visibility | public (GitHub Actions cost nothing here) |
+| Language of code, comments, commits, docs | English |
+| Language of the user interface | German and English (switchable) |
+| Platforms | Windows x64 and ARM64 (window with Wails v2 and WebView2); the logic is platform neutral and tested on Linux |
+| License | GPL-3.0-only |
 
-## Befehle
+## Commands
 
 ```
-gofmt -l .                      # muss leer bleiben
+gofmt -l .                      # must stay empty
 GOOS=windows go vet ./...
 go test -race -count=1 ./...
-node frontend/app_check.js      # Seite ohne Browser prüfen (lädt i18n.js, app.js und jobs.js)
-node extension/extension_check.js   # Erweiterung ohne Browser prüfen
-node extension/build.js 1.2.3   # Erweiterung bauen: extension/dist/chromium und extension/dist/firefox
-wails build -platform windows/amd64 -skipbindings -trimpath   # nur unter Windows
+node frontend/app_check.js          # the page without a browser (loads i18n.js, app.js and jobs.js)
+node extension/extension_check.js   # the extension without a browser: lists, messages, manifests
+node extension/player_check.js      # the same for the harder cases and recording
+node e2e/run.mjs [case ...]         # the whole way with a real browser, yt-dlp and FFmpeg (see "End to end")
+node extension/build.js 1.2.3       # builds extension/dist/chromium and extension/dist/firefox
+wails build -platform windows/amd64 -skipbindings -trimpath   # Windows only
 ```
 
-Release: Tag `v1.2.3` pushen, vorher `.github/release-notes/1.2.3.md` schreiben (`07-build-und-release.md`).
+Release: write `.github/release-notes/1.2.3.md`, merge, then start "Release > Run workflow" with the version (or push the tag `v1.2.3`). Program and extension always have the same version.
 
-## Aufbau
+## Structure
 
-Siehe Kopfkommentar in `main.go` (Liste aller Dateien). Kurz: `queue.go` ist der Download-Manager (ein yt-dlp-Lauf je Auftrag), `options.go` macht aus den Einstellungen die Argumentliste, `toolbox.go`/`tools.go`/`ytdlp.go` holen und prüfen yt-dlp, FFmpeg und Deno, `intake.go` nimmt Links von außen an (Format in `docs/browser-bridge.md`). Die Logik ist frei von Wails und läuft in den Tests unter Linux; nur `app.go` und `main.go` brauchen Wails. Jede Methode in `app.go` gibt Fehler nur über `uiError` an die Seite (erste Zeile Meldung, zweite Zeile Hinweis), die technische Ursache geht ins Log. Ein Fehler beim Start zeigt ein Meldungsfenster (`showFatal`), nie `log.Fatal`. Die Seite liegt in `frontend/dist` (HTML, CSS, JS getrennt, kein npm; `app.js` ist das Fenster, `jobs.js` die Liste der Downloads und hängt sich an dasselbe `ui`-Objekt), geprüft wird sie mit `frontend/*_check.js`. Die Browser-Erweiterung liegt in `extension/src` (Manifest V3, eine Codebasis, `build.js` macht daraus die Fassung für Chrome/Edge und für Firefox); sie spricht über Native Messaging mit `VideoCatcher.exe` selbst (`nativehost.go`, ohne Fenster). Videos findet sie auf drei Wegen (Tabelle in `docs/browser-bridge.md`): `background.js` sieht die Anfragen, `page.js` läuft in der Seite selbst (world `MAIN`) und liest den Anfang der Antworten von `fetch` und `XMLHttpRequest`, `content.js` liest das Markup und reicht alles weiter. Was aus einer Seite kommt, gilt als Eingabe von außen und wird in `pageItems` (`common.js`) geprüft. Die Chrome-ID hängt am `key` im Manifest, `TestExtensionIDMatchesKey` prüft das. Skripte, die zusammen geladen werden (`common.js` mit `background.js` oder `popup.js`), teilen einen globalen Namensraum: `common.js` hält alles in einer Funktion. `logging.go`, `paths.go` und `files.go` sind dieselben wie in der Vorlage `go-cli`. Seit 0.3.0: `speed.go` ist der Tempo-Regler, ein kleiner Proxy nur auf 127.0.0.1 mit einem Passwort je Start, den nur yt-dlp bekommt (`--proxy`); ohne Passwort antwortet er nichts. Das ist der einzige offene Port, die Erweiterung braucht keinen. `names.go` räumt Dateinamen auf (Regel wie in NVENCForge), `afterall.go` macht "wenn alle fertig", `tray_windows.go` das Symbol im Infobereich (reines Win32, Wails v2 hat keins). Pausierte Aufträge behalten ihre Teile in `partial\<job>`. Seit 0.5.0: Ein Auftrag, dessen Seite nicht erreichbar war, wartet und versucht es von selbst nochmal (`retryDelays` in `queue.go`; welche Fehler das sind, steht als `again` an der Regel in `ytdlp_errors.go`). Eine Playlist mit einzelnen kaputten Einträgen endet als fertig mit `Skipped`. `notify.go` entscheidet, wann das Tray-Symbol etwas meldet, `appupdate.go` fragt nach einer neueren Version (nur Hinweis mit Link, die Adresse baut Go selbst), `awake` in `power_*.go` hält den PC wach, solange etwas läuft oder wartet. `OpenFile` in `app.go` reicht nur Video- und Audiodateien an Windows weiter (`playable`). Seit 0.6.0 (Seiten mit Token): Die Erweiterung merkt sich zu jedem gefundenen Video die Kopfzeilen der echten Anfrage (`sentHeaders` in `common.js`) und schickt sie als `headers` mit. `headers.go` prüft sie nochmal (`splitHeaders`, dieselbe Auslassliste wie in `common.js`, ein Check vergleicht beide): Der User-Agent bleibt am Auftrag und geht als Argument an yt-dlp, alle anderen sind Anmeldungen wie Cookies und gehen als Datei im Cookie-Ordner über `--config-locations` (nie Befehlszeile, Liste oder Log). Lehnt die Seite den Link ab (`linkRefused` in `ytdlp_errors.go`), versucht der Auftrag einmal die Seite, auf der er gefunden wurde (`ViaPage` in `queue.go`). `cookiesFor` fragt auch nach den Cookies des Player-Frames, nach abgetrennten (partitioned) Cookies und im Cookie-Speicher des Tabs (privates Fenster, Firefox-Container). Seit 0.7.0 (Seiten hinter einer Bot-Prüfung): Weist die Seite yt-dlp ab (403 oder Cloudflare im Fehlertext, `wantsBrowser` in `ytdlp_errors.go`), läuft der Auftrag einmal neu mit `--impersonate` (`AsBrowser` in `queue.go`, Ziel aus dem User-Agent, `browserTarget` in `options.go`), erst danach kommt `ViaPage`; kann yt-dlp das nicht, merkt sich der Auftrag `NoBrowser`. Die Meldung am Ende baut `explainEnd` aus den Zeilen aller Versuche. Die Erweiterung schickt die Cookies der Bot-Prüfung immer mit (`withPass`, `passCookie` in `common.js`), alle anderen nur mit Haken. "Bericht kopieren" im Popup (`reportText`, Links gekürzt mit `brief`) zeigt, was die Erweiterung auf einer Seite gesehen hat; `page.js` hängt sich auch in die eigenen Frames einer Seite (`watchFrames`) und notiert, wie der Player an sein Video kommt. Seit 0.8.0 (Streams ohne Link): Baut ein Player seine HLS-Liste im Speicher der Seite (blob, Qualitäten als `data:`), reicht `page.js` den Text weiter (`fromMemory`), `pageItems` macht daraus einen Eintrag mit `via: "memory"`, geschickt wird er als `list` mit der Player-Seite als `url`. `memlist.go` prüft die Liste (`writeList`): heraus kommen nur Web-Links und Dateien, die es selbst für diesen Auftrag in den Cookie-Ordner geschrieben hat, alles andere wird abgelehnt; nur so ein Auftrag bekommt `--enable-file-urls` (`ListNames` in `queue.go`). Einen Schlüssel aus dem Player holt es nie (`errListKey`). Kann eine Anfrage der Erweiterung nicht zum Auftrag werden, steht der Grund als `Problem` an der Anfrage und `accept` zeigt ihn im Fenster. Seit 0.9.1: Sind die Teile so einer Liste verschlüsselt, ohne dass die Liste es sagt, merkt `intake.go` das am Anfang des ersten Teils (`peekPart`, `looksLocked` in `memlist.go`) und lehnt die Anfrage ab; scheitert erst FFmpeg daran, sagt `queue.go` dasselbe (`lockedMsg`). Die Fenstergröße steht als `window` in der INI und wird in `main.go` gelesen, bevor es das Fenster gibt (`savedWindow`, ändert die Datei nie).
+See the head comment in `main.go` (list of all files). `queue.go` is the download manager (one yt-dlp run per job and try), `options.go` turns the settings into yt-dlp's arguments, `toolbox.go`/`tools.go`/`ytdlp.go` fetch and check yt-dlp, FFmpeg and Deno, `intake.go` takes links from outside (format in `docs/browser-bridge.md`). Only `app.go` and `main.go` need Wails. Every method in `app.go` returns errors to the page only through `uiError` (first line message, second line hint), the technical cause goes to the log. A failure at start shows a message box (`showFatal`), never `log.Fatal`. The page is in `frontend/dist` (HTML, CSS, JS separate, no npm; `app.js` is the window, `jobs.js` the list). `logging.go`, `paths.go` and `files.go` are the same as in the kit's Go templates.
 
-## Bewusste Abweichungen vom Kit
+**The program, since when:**
+- 0.3.0: `speed.go`, the speed slider, a small proxy on 127.0.0.1 only with a password per start that only yt-dlp gets (`--proxy`); the only open port. `names.go` tidies file names, `afterall.go` does "when all are done", `tray_windows.go` the icon (plain Win32). Paused jobs keep their parts in `partial\<job>`.
+- 0.5.0: a job whose site could not be reached waits and tries again (`retryDelays`; which errors: `again` at the rule in `ytdlp_errors.go`). `notify.go`, `appupdate.go` (only a note with a link), `awake` in `power_*.go`. `OpenFile` gives only video and audio files to Windows (`playable`).
+- 0.6.0: headers of the real request (`headers.go`, `splitHeaders`, the same list of exceptions as in `common.js`, a check compares both): the User-Agent stays with the job, all others are logins like cookies: a file in the cookie folder, read with `--config-locations`, never a command line, the list or the log.
+- 0.7.0: sites behind a bot check: `--impersonate` (`AsBrowser`, `browserTarget`); the message at the end is built from the lines of all tries (`explainEnd`).
+- 0.8.0: a list built in memory (`memlist.go`, `writeList`): only web links and files written for this job come out, everything else is refused; only such a job gets `--enable-file-urls`. It never takes a key out of a player (`errListKey`); locked parts are noticed (`peekPart`, `looksLocked`).
+- 0.10.0 (the user's wish: a universal downloader):
+  - `ways.go`: what a job tries after a failure, each once, in the order of `nextWay`: leave missing parts out (`SkipGaps`; `partsWatch` stops yt-dlp after three 404 for one part, at most 1 of 20 parts may be missing), answer like a browser, the player's own copy of the list (`ListLater`, `UseList`, `writeKnownLists`; a live list is never used), the page the video was found on (`ViaPage`), another quality (`CheckFormats`).
+  - `plugin/` and `plugin.go`: a yt-dlp plugin that overrides the generic extractor and looks closer at pages of sites yt-dlp has no reader for (scripts, packed scripts, player settings, frames; limits at the top of the file); written into the data folder at every start, handed over with `--plugin-dirs`. `videocatcher://pair?v=&a=` (`pairLink`) is only for the plugin: picture and sound in two files; `checkURL` lets it in from nowhere.
+  - `keep.go`: a stopped or broken live stream becomes a finished file (`keepParts`, `joinParts`); what is a page instead of a video is thrown away (`notMedia`, `dropPages`).
+  - `record.go`, `mediaparts.go`: recordings. The helper writes them (`recordings\<id>\`, one file per track and `index.jsonl`), the job sorts fragments (MP4) and clusters (WebM) by time, drops doubles, handles a change of quality and joins with FFmpeg. A recording stays until its film is made, one without a job goes after 24 h (`removeOrphans`).
+  - Same name at the same time: yt-dlp says the file before it loads (`VCNAME`), `nameTaken` gives the second job a name with a number and starts it again (`clash`); `takeFromTemp` rescues a film that was done first and found its name taken. `onSecondInstance` returns at once, or many starts at the same moment freeze the window. `yt-dlp.exe` prints in the code page of Windows unless it gets `--encoding utf-8`.
+  - `--print` makes yt-dlp quiet: `--no-quiet` in `options.go` brings back the lines `partsWatch` reads.
 
-- **S4, yt-dlp ohne festgenagelte Prüfsumme** (`projekt-pruefen.sh` meldet es als WARNUNG): yt-dlp muss neu sein, sonst funktionieren die Seiten nicht mehr. Deshalb die neueste stabile Version, aber nur, wenn ihre Prüfsummenliste mit dem eingebauten yt-dlp-Schlüssel signiert ist (Fingerabdruck in `ytdlp.go`) und die Datei zur Liste passt. Ablauf und Tests: `ytdlp.go`, `pgp.go`, `tools_test.go`. FFmpeg und Deno sind wie üblich in `runtime.json` festgenagelt.
+**The extension** (`extension/src`, Manifest V3, one code base, `build.js` makes the two versions) talks over native messaging with `VideoCatcher.exe` itself (`nativehost.go`, no window). Table of what sees what: `docs/browser-bridge.md`.
+- `background.js` sees the requests, `page.js` runs in the page itself (world `MAIN`) and reads what `fetch` and `XMLHttpRequest` bring, `content.js` reads the markup and passes everything on. What comes from a page is input from outside: checked in `pageItems` and `pageTexts` (`common.js`). Scripts loaded together share one global namespace: `common.js` and `recorder.js` keep everything in a function.
+- `page.js` has one core (`core(win, tell)`) for the page, its own frames (`watchFrames`) and workers made from memory (the core is put in front of their script). It must never break a page: every hook calls the original first or in any case, errors are swallowed.
+- `messageFor` in `common.js` builds what is sent, for the popup, the context menu and the end to end test alike.
+- `recorder.js`: one helper connection per recording, state for the popup in `rec:<tab>`. `page.js` copies what goes into `SourceBuffer.appendBuffer` (and whole films from a `blob:`). **Copy protection ends a recording and throws it away; this stays so.**
+- The Chrome ID hangs on `key` in the manifest (`TestExtensionIDMatchesKey`).
 
-## Live-Test
+## End to end
 
-`live_test.go` lädt die echten Programme und macht einen echten Download. Er läuft nur mit `VIDEOCATCHER_TEST_LIVE=1`, im Workflow "Live test" auf GitHub (von Hand, wöchentlich und bei Änderungen an den Download-Teilen). In einer Cloud-Sitzung dürfen heruntergeladene Programme nicht laufen, dort also nie.
+`e2e/site.mjs` has one case per way a site hides its video; each says what is sent and what the film must be (length, lines, sound), and the film is decoded to its last picture. Linux: `YTDLP=<yt-dlp with curl_cffi> E2E_DIR=<folder> node e2e/run.mjs [case ...]`, `E2E_MAX` ends it after so many seconds; four cases run at a time, several runs side by side need folders of their own. Windows (`E2E_EXE=VideoCatcher.exe`, the workflow "End to end") uses the real window over WebView2's debugging port (only the test build has one: `e2e/testbuild.mjs`), its own downloads of the programs, and the settings dialog. **A new way a site hides its video gets a case here first, then the fix.**
 
-## Vor jedem Commit
+## Deliberate exceptions from the kit
 
-Die Checklisten aus `03` bis `09` des Kits durchgehen, mindestens: gofmt leer, vet und Tests grün, kein neues `_ =` ohne Kommentar, keine Geheimnisse und privaten Pfade, README und Release-Notes nachgezogen, wenn sich für Nutzer etwas ändert. Danach `bash <kit>/werkzeuge/projekt-pruefen.sh .`
+- **S4, yt-dlp without a pinned checksum** (`check-project.sh` reports it as a warning): yt-dlp must be new or sites stop working. So the newest stable version is taken, but only when its checksum list is signed with the built-in yt-dlp key (fingerprint in `ytdlp.go`) and the file matches the list. `ytdlp.go`, `pgp.go`, `tools_test.go`. FFmpeg and Deno are pinned in `runtime.json` as usual.
 
-## Das Kit lernt mit
+## Live test
 
-Ergibt sich etwas, das auch anderen Projekten hilft (Fehler, der wiederkommen kann, gute Lösung, Bibliothek mit gutem oder schlechtem Ergebnis, Build-Trick, bessere Regel), am Ende des Arbeitsschritts in einem Satz fragen: "Das wäre was fürs Kit: <worum es geht>. Übernehmen?" Ablauf in `21-kit-lernt-mit.md` des Kits.
+`live_test.go` fetches the real programs and does a real download. It runs only with `VIDEOCATCHER_TEST_LIVE=1`, in the workflow "Live test" on GitHub (by hand, weekly, and on changes to the download parts), never in a cloud session.
+
+## Open
+
+- YouTube and the other sites yt-dlp has readers for depend on yt-dlp alone; the end to end test covers sites without a reader.
+- Not covered on purpose: DRM, keys a player keeps to itself (recording works for those that are not DRM).
+- Firefox: the extension is checked by its own checks and Mozilla's linter, not by the end to end test (Playwright cannot load extensions there).
+
+## Before every commit
+
+Go through the checklists of `03` to `09` in the kit, at least: gofmt empty, vet and tests green, no new `_ =` without a comment, no secrets and private paths, README, MANUAL and release notes updated when something changes for users. Then `bash <kit>/tools/check-project.sh .`
+
+## The kit learns along
+
+If something comes up that helps other projects too (a bug that can come back, a good solution, a library with a good or bad result, a build trick, a better rule), add it to the kit right away, without asking, and tell the user afterwards in one sentence what went in. Append only, never reload whole files: `21-kit-learns.md` of the kit.

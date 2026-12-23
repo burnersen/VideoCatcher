@@ -177,9 +177,9 @@ func TestPlaylistWithAFailedEntryIsDone(t *testing.T) {
 		os.WriteFile(one, []byte("12345"), 0o644) // ignore: the size is checked below
 		os.WriteFile(two, []byte("123"), 0o644)   // ignore: the size is checked below
 		return []string{
-			"VCITEM 1|3|a|One", "VCFILE " + one,
-			"VCITEM 2|3|b|NA", "ERROR: [youtube] b: Private video. Sign in if you've been granted access to this video",
-			"VCITEM 3|3|c|Two", "VCFILE " + two,
+			"VCITEM 1|3|a|not_live|One", "VCFILE " + one,
+			"VCITEM 2|3|b|not_live|NA", "ERROR: [youtube] b: Private video. Sign in if you've been granted access to this video",
+			"VCITEM 3|3|c|not_live|Two", "VCFILE " + two,
 		}, errors.New("exit code 1")
 	}}}
 	q, _ := newTestQueue(t, r)
