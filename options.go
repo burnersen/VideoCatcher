@@ -298,12 +298,14 @@ type jobPaths struct {
 // last, after "--", so it can never be read as an option.
 func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string) bool, jp jobPaths, referer, userAgent string) []string {
 	a := []string{
-		"--ignore-config", // a yt-dlp.conf somewhere on the PC must not change what the window shows
+		"--ignore-config",     // a yt-dlp.conf somewhere on the PC must not change what the window shows
+		"--encoding", "utf-8", // yt-dlp.exe does not listen to PYTHONUTF8 (proc.go); other letters than the PC's code page would be lost
 		"--color", "never",
 		"--newline", "--progress", "--no-simulate",
 		"--no-quiet", // --print alone would hide what the queue listens to (partsWatch)
 		"--progress-template", "download:" + progressTemplate,
 		"--progress-template", "postprocess:" + postTemplate,
+		"--print", "before_dl:" + nameTemplate, // first: it can end the run (nameTaken)
 		"--print", "before_dl:" + itemTemplate,
 		"--print", "after_move:" + fileTemplate,
 		"--no-overwrites", // README promise: an existing file is never overwritten

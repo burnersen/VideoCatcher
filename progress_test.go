@@ -33,6 +33,12 @@ func TestParseProgressLines(t *testing.T) {
 	if l := parseLine("VCITEM NA|NA|abc|not_live|T"); l.Index != 0 || l.Count != 0 {
 		t.Errorf("single video: %+v", l)
 	}
+	if l := parseLine(`VCNAME 3|C:\Videos\a | b.mp4`); l.Kind != lineName || l.Count != 3 || l.Path != `C:\Videos\a | b.mp4` {
+		t.Errorf("name: %+v", l)
+	}
+	if l := parseLine(`VCNAME NA|a.mp4`); l.Count != 0 || l.Path != "a.mp4" || l.Unreadable {
+		t.Errorf("name of a single video: %+v", l)
+	}
 	if l := parseLine(`VCFILE C:\Videos\a b.mp4`); l.Kind != lineFile || l.Path != `C:\Videos\a b.mp4` {
 		t.Errorf("%+v", l)
 	}

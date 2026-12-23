@@ -341,3 +341,110 @@ func TestWriteKnownLists(t *testing.T) {
 		}
 	}
 }
+
+// Two downloads at the same time whose videos have the same name: each gets
+// a file of its own, none is mixed up with the other. The second is told to
+// stop; it may also be faster than that, and end with its film in place, or
+// take the finished film of the first for its own.
+func TestSameNameAtTheSameTime(t *testing.T) {
+	for _, second := range []string{"stops", "is faster", "takes the other"} {
+		t.Run(second, func(t *testing.T) { sameName(t, second) })
+	}
+}
+
+func sameName(t *testing.T, second string) {
+	started, ended := make(chan struct{}), make(chan struct{})
+	o := testOptions(t)
+	o.CleanNames = false
+	r := newScripted(func(n int, ctx context.Context, args []string, say func(string)) error {
+		name := args[slices.Index(args, "-o")+1]
+		if strings.Contains(name, "%(title)s") {
+			name = filepath.Join("Site", "Film [film].mp4")
+		}
+		name = strings.ReplaceAll(name, "%(ext)s", "mp4")
+		f, part := filepath.Join(o.OutputDir, name), filepath.Join(tempOf(args), name)
+		link := args[len(args)-1]
+		say("VCNAME NA|" + f)
+		save := func() error { // as yt-dlp: into the folder for parts, then in place unless the name is taken
+			for _, p := range []string{part, f} {
+				if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+					return err
+				}
+			}
+			if err := os.WriteFile(strings.TrimSuffix(part, "mp4")+"de.srt", []byte(link), 0o600); err != nil {
+				return err
+			}
+			if err := os.WriteFile(part, []byte(link), 0o600); err != nil {
+				return err
+			}
+			if _, err := os.Stat(f); err != nil {
+				for _, x := range []string{"mp4", "de.srt"} {
+					if err := os.Rename(strings.TrimSuffix(part, "mp4")+x, strings.TrimSuffix(f, "mp4")+x); err != nil {
+						return err
+					}
+				}
+			}
+			say("VCFILE " + f)
+			return nil
+		}
+		switch {
+		case n == 1 && second == "takes the other":
+			if err := save(); err != nil {
+				return err
+			}
+			close(started)
+			<-ended
+			return nil
+		case n == 1:
+			close(started)
+			<-ended
+		case n == 2:
+			defer close(ended)
+			<-ctx.Done() // told to stop
+			switch second {
+			case "is faster":
+				if err := save(); err != nil {
+					return err
+				}
+			case "takes the other":
+				say("[download] " + f + " has already been downloaded")
+				say("VCFILE " + f)
+			}
+			return ctx.Err()
+		}
+		return save()
+	})
+	q, _ := newTestQueue(t, r)
+	links := []string{"https://a.net/film", "https://b.net/film"}
+	var ids []string
+	for i, l := range links {
+		j, err := q.Add(l, o, "window", "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, j.ID)
+		if i == 0 {
+			<-started
+		}
+	}
+	want := []string{"Film [film]", "Film [film] (2)"}
+	if second == "is faster" {
+		slices.Reverse(want)
+	}
+	for i := range links {
+		waitFor(t, "the end", func() bool { return isFinished(jobByID(q, ids[i]).Status) })
+		got := jobByID(q, ids[i])
+		if len(got.Files) == 1 && strings.HasSuffix(got.Files[0], "Film [film] (3).mp4") {
+			want[i] = "Film [film] (3)" // (2) was still kept for the other one: any free number will do
+		}
+		base := filepath.Join(o.OutputDir, "Site", want[i])
+		if got.Status != jobDone || len(got.Files) != 1 || got.Files[0] != base+".mp4" {
+			t.Fatalf("job %d: %s %q %v", i+1, got.Status, got.Error, got.Files)
+		}
+		for _, x := range []string{".mp4", ".de.srt"} {
+			if data, err := os.ReadFile(base + x); err != nil || string(data) != links[i] {
+				t.Errorf("job %d, %s: the one of %q (%v)", i+1, x, data, err)
+			}
+		}
+	}
+}

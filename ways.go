@@ -33,6 +33,7 @@ type runResult struct {
 	errLines []string // yt-dlp's error lines
 	again    bool     // trouble on the way to the site: the same once more, later
 	gap      bool     // a part is missing on the server for good
+	clash    bool     // another download writes a file of the same name right now
 	missing  int      // parts that were left out
 	kept     []string // files made from what a stopped or broken live stream had so far
 	recorded bool     // a recording from the browser, no run of yt-dlp
@@ -45,6 +46,9 @@ type way struct{ stage, follow string }
 // says there is nothing left. It may shorten r.errLines: a try that never
 // reached the site has nothing to say about it.
 func nextWay(j *Job, r *runResult) (way, bool) {
+	if r.clash {
+		return way{"another download has this name, taking one with a number", "a name of its own"}, true // nameTaken chose it
+	}
 	if r.gap && !j.SkipGaps {
 		j.SkipGaps = true
 		return way{"parts are missing on the server, going on without them", "without the missing parts"}, true

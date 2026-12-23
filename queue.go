@@ -122,6 +122,8 @@ type Job struct {
 	// nothing is downloaded, the film is made of what is there.
 	Recording string `json:"recording,omitempty"`
 
+	writes string // the file yt-dlp loads right now, as it names it (nameTaken)
+
 	follow string   // set for a try the job starts by itself: what it tries; the details of the tries before stay
 	before []string // yt-dlp's error lines of those tries, for the message at the end
 
@@ -577,6 +579,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		os.RemoveAll(temp) // ignore: yt-dlp writes over what is left
 	}
 	parts := partsWatch{skipping: j.SkipGaps}
+	there := false                             // yt-dlp found the file finished and loaded nothing
 	runCtx, stopRun := context.WithCancel(ctx) // stopRun ends this run, not the job
 	defer stopRun()
 	err := os.MkdirAll(temp, 0o700)
@@ -594,9 +597,16 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 			}
 			l := parseLine(line)
 			switch l.Kind {
+			case lineName:
+				if !l.Unreadable && q.nameTaken(id, l.Path, l.Count > 1) {
+					res.clash = true
+					stopRun()
+				}
+				return
 			case lineError:
 				errLines = append(errLines, l.Text)
 			case lineOther:
+				there = there || fileThere.MatchString(line)
 				if line != "" {
 					q.logger.Debug("yt-dlp", "id", id, "line", linkQuery.ReplaceAllString(line, "$1?..."))
 				}
@@ -611,8 +621,20 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		err = fileError(err, "create the folder for unfinished parts", temp)
 	}
 
-	res.missing = parts.all()
 	if ctx.Err() == nil {
+		q.takeFromTemp(id, temp)
+	}
+	if res.clash && q.fileCount(id) > 0 {
+		// It came to its end before it could be stopped.
+		if there {
+			q.forgetFiles(id) // the file of the other download
+		} else {
+			res.clash, err = false, nil
+		}
+	}
+
+	res.missing = parts.all()
+	if ctx.Err() == nil && !res.clash {
 		switch {
 		case parts.tooMany:
 			errLines = append(errLines, tooManyMissing(&parts))
@@ -626,14 +648,14 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		}
 	}
 	res.err, res.errLines = err, errLines
-	if err != nil && q.wantsKept(id) {
+	if err != nil && !res.clash && q.wantsKept(id) {
 		res.kept = append(res.kept, q.keep(id, temp, j.Options)...)
 	}
 
 	// The parts stay for a later run when the job was paused, VideoCatcher
 	// ends, or the job tries again by itself; otherwise they go, however
 	// the job ended.
-	res.again = err != nil && ctx.Err() == nil && len(res.kept) == 0 && !res.gap && q.triesAgain(id, errLines)
+	res.again = err != nil && ctx.Err() == nil && len(res.kept) == 0 && !res.gap && !res.clash && q.triesAgain(id, errLines)
 	goesOn := res.again || res.gap && !j.SkipGaps
 	// Also after an error: a playlist of which one entry failed still has
 	// its other files, and they get their names like the rest. Not before
@@ -711,13 +733,102 @@ func (q *queue) runRecording(ctx context.Context, id, temp string, j Job) {
 	q.finish(id, ctx, runResult{err: err, missing: gaps, recorded: true})
 }
 
+// nameTaken is asked before every video, with the file yt-dlp will write.
+// Two running downloads can come to the same name: the same title on two
+// sites, or the same video by two links. yt-dlp would then mix up their
+// files. It says true when another one was first; this job then has a name
+// with a number (RunName) for its next run. A list of videos (several)
+// cannot have one name for all and goes on.
+func (q *queue) nameTaken(id, file string, several bool) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	me := q.findLocked(id)
+	if me == nil {
+		return false
+	}
+	whole := func(p string) string { dir, base, _ := splitName(p); return strings.ToLower(dir + base) }
+	taken := false
+	for _, j := range q.jobs {
+		if j != me && j.writes != "" && whole(j.writes) == whole(file) {
+			taken = true
+		}
+	}
+	if !taken || several || me.Options.Playlist == "all" {
+		me.writes = file
+		return false
+	}
+	// The template may name folders below the output folder; they stay.
+	dir, base, _ := splitName(file)
+	below, err := filepath.Rel(me.Options.OutputDir, filepath.Clean(dir))
+	if err != nil || !filepath.IsLocal(below) {
+		below = "."
+	}
+	me.RunName = filepath.Join(below, freeName(dir, base, q.namesInUseLocked(me)))
+	return true
+}
+
+// fileThere is what yt-dlp says when it takes a file that is there already.
+var fileThere = regexp.MustCompile(`^\[download\] .+ has already been downloaded`)
+
+func (q *queue) forgetFiles(id string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if j := q.findLocked(id); j != nil {
+		j.Files = []string{}
+	}
+}
+
+// takeFromTemp looks after films yt-dlp left among the unfinished parts:
+// another file had their name by the time they were done, and yt-dlp then
+// names that one as the result. They get a name with a number.
+func (q *queue) takeFromTemp(id, temp string) {
+	q.mu.Lock()
+	j := q.findLocked(id)
+	if j == nil {
+		q.mu.Unlock()
+		return
+	}
+	files, outDir := append([]string{}, j.Files...), j.Options.OutputDir
+	q.mu.Unlock()
+	for i, f := range files {
+		below, err := filepath.Rel(outDir, f)
+		if err != nil || !filepath.IsLocal(below) {
+			continue
+		}
+		left := filepath.Join(temp, below)
+		if info, err := os.Stat(left); err != nil || !info.Mode().IsRegular() {
+			continue // the usual case: it was moved
+		}
+		dir, base, ext := splitName(f)
+		q.mu.Lock()
+		to := dir + freeName(dir, base, q.namesInUseLocked(j)) + ext
+		j.writes = to // nobody else takes it while it is moved
+		q.mu.Unlock()
+		if err := moveFile(left, to); err != nil {
+			q.logger.Error("cannot move a finished file", "id", id, "err", err)
+			continue
+		}
+		moveCompanions(filepath.Dir(left), base, to)
+		q.logger.Info("name was taken, file has a number", "id", id)
+		q.mu.Lock()
+		if i < len(j.Files) {
+			j.Files[i] = to
+		}
+		q.mu.Unlock()
+	}
+}
+
 // namesInUseLocked are the file names other unfinished jobs use for the
 // same folder; q.mu is held.
 func (q *queue) namesInUseLocked(me *Job) map[string]bool {
 	used := map[string]bool{}
 	for _, j := range q.jobs {
 		if j != me && j.RunName != "" && !isFinished(j.Status) && j.Options.OutputDir == me.Options.OutputDir {
-			used[strings.ToLower(j.RunName)] = true
+			used[strings.ToLower(filepath.Base(j.RunName))] = true
+		}
+		if j != me && j.writes != "" {
+			_, base, _ := splitName(j.writes)
+			used[strings.ToLower(base)] = true
 		}
 	}
 	return used
@@ -994,7 +1105,7 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 	}
 	paused := q.pausing[id]
 	delete(q.pausing, id)
-	j.Ended, j.Speed, j.ETA = time.Now(), 0, -1
+	j.Ended, j.Speed, j.ETA, j.writes = time.Now(), 0, -1, ""
 	if !j.Started.IsZero() {
 		j.Elapsed += j.Ended.Sub(j.Started).Seconds()
 	}
