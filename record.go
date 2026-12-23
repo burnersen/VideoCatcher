@@ -15,11 +15,14 @@ package main
 //	assemble    (window)  makes one film of them when the recording ends
 //
 // Several players in one page (an advert, then the film) are several
-// sources; each becomes a file, except the short ones beside a long one.
+// sources; each becomes a file, except the short ones beside a long one. A
+// player that lets go of its film for an advert and takes it up again makes
+// a new source for the same film: those are one (sameVideo).
 // Films with copy protection never get here: the extension refuses them.
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -30,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -55,6 +59,7 @@ type recordLine struct {
 	File   bool    `json:"f,omitempty"` // a whole file, not what a player feeds piece by piece
 	Size   int64   `json:"n,omitempty"`
 	Offset float64 `json:"o,omitempty"`
+	Length float64 `json:"d,omitempty"` // seconds the player says the whole video has, 0: not known
 	Cut    bool    `json:"c,omitempty"`
 }
 
@@ -89,6 +94,9 @@ func (r *recorder) add(l recordLine, data []byte) error {
 	l.Mime = clip(l.Mime, 200)
 	if math.IsNaN(l.Offset) || math.IsInf(l.Offset, 0) {
 		l.Offset = 0
+	}
+	if math.IsNaN(l.Length) || math.IsInf(l.Length, 0) || l.Length < 0 {
+		l.Length = 0
 	}
 	if l.What == "data" {
 		if len(data) == 0 {
@@ -135,6 +143,8 @@ type recTrack struct {
 	pieces        []recPiece
 	path          string
 	size          int64
+	length        float64     // seconds of the whole video, as the player last said; 0: not known
+	more          []*recTrack // the same track, fed again by the player (sameVideo)
 }
 
 // readIndex reads what a recording holds. Lines that cannot be read (the
@@ -164,6 +174,9 @@ func readIndex(dir string) ([]*recTrack, error) {
 			t.mime, t.file = l.Mime, l.File
 		case "data":
 			t.pieces = append(t.pieces, recPiece{Size: l.Size, Offset: l.Offset, Cut: l.Cut})
+			if l.Length > 0 {
+				t.length = l.Length
+			}
 		}
 	}
 	if err := in.Err(); err != nil {
@@ -213,6 +226,9 @@ func (a *assembler) assemble(ctx context.Context, dir, outDir, name string) (fil
 	}
 	for _, t := range tracks {
 		a.total += t.size
+	}
+	if tracks, err = a.sameVideo(tracks); err != nil {
+		return nil, 0, err
 	}
 	type film struct {
 		parts  []filmPart
@@ -278,14 +294,233 @@ func (a *assembler) assemble(ctx context.Context, dir, outDir, name string) (fil
 
 var errEmptyRecording = errors.New("nothing in the recording")
 
+const (
+	minSameSeconds = 90.0 // shorter ones may have the same length by chance
+	sameEnd        = 4096 // bytes at the end of a piece that are compared
+)
+
+// sameVideo puts the sources of one film together. Players show an advert
+// in the place of the film and then feed the film anew, from its start or
+// from where it was: that is another source with a video just as long. Two
+// films that only happen to have the same length stay apart: where both
+// have a piece for the same time, the pieces differ.
+func (a *assembler) sameVideo(tracks []*recTrack) ([]*recTrack, error) {
+	bySource := map[int][]*recTrack{}
+	var order []int
+	for _, t := range tracks {
+		if bySource[t.source] == nil {
+			order = append(order, t.source)
+		}
+		bySource[t.source] = append(bySource[t.source], t)
+	}
+	var out []*recTrack
+	var films [][]*recTrack
+	for _, s := range order {
+		again := bySource[s]
+		joined := false
+		for _, film := range films {
+			pairs := pairTracks(film, again)
+			if pairs == nil {
+				continue
+			}
+			// The sound may be cut into other pieces the second time: one
+			// track that is the same is enough.
+			same, other := false, false
+			for _, p := range pairs {
+				like, err := comparePieces(p[0], p[1])
+				if err != nil {
+					return nil, err
+				}
+				same, other = same || like == piecesSame, other || like == piecesOther
+			}
+			if other && !same {
+				continue
+			}
+			for _, p := range pairs {
+				p[0].add(p[1])
+			}
+			a.logger.Info("the player fed the video anew", "source", s, "to", film[0].source)
+			joined = true
+			break
+		}
+		if !joined {
+			films = append(films, again)
+			out = append(out, again...)
+		}
+	}
+	return out, nil
+}
+
+// pairTracks finds, for every track of a source, the one of the same kind
+// in another source with a video of the same length; nil when they do not
+// fit together.
+func pairTracks(film, again []*recTrack) [][2]*recTrack {
+	if len(film) != len(again) {
+		return nil
+	}
+	kind := func(t *recTrack) string { k, _, _ := strings.Cut(t.mime, "/"); return k }
+	var pairs [][2]*recTrack
+	for _, t := range again {
+		i := slices.IndexFunc(film, func(f *recTrack) bool {
+			return kind(f) == kind(t) && !f.file && !t.file && f.length >= minSameSeconds && math.Abs(f.length-t.length) < 0.05 &&
+				!slices.ContainsFunc(pairs, func(p [2]*recTrack) bool { return p[0] == f })
+		})
+		if i < 0 {
+			return nil
+		}
+		pairs = append(pairs, [2]*recTrack{film[i], t})
+	}
+	return pairs
+}
+
+type likeness int
+
+const (
+	piecesUnknown likeness = iota // none for the same time in the same quality
+	piecesSame
+	piecesOther
+)
+
+// comparePieces looks at the pieces two tracks have for the same time.
+func comparePieces(one, two *recTrack) (likeness, error) {
+	f1, err := one.open()
+	if err != nil {
+		return piecesUnknown, err
+	}
+	defer f1.Close() // read only: a close error changes nothing
+	f2, err := two.open()
+	if err != nil {
+		return piecesUnknown, err
+	}
+	defer f2.Close() // read only: a close error changes nothing
+	m1, err := readTrack(f1, one.size, one.pieces)
+	if err != nil {
+		return piecesUnknown, fmt.Errorf("read the recorded track %d: %w", one.track, err)
+	}
+	m2, err := readTrack(f2, two.size, two.pieces)
+	if err != nil {
+		return piecesUnknown, fmt.Errorf("read the recorded track %d: %w", two.track, err)
+	}
+	if m1 == nil || m2 == nil || m1.kind != m2.kind {
+		return piecesOther, nil // raw sound has no times to sort it by
+	}
+	at := map[int64][]mediaPiece{} // by the time, in steps of 20 ms
+	step := func(p mediaPiece) int64 { return int64(math.Round(p.time * 50)) }
+	for _, p := range m1.pieces {
+		if math.IsNaN(p.time) {
+			return piecesOther, nil
+		}
+		at[step(p)] = append(at[step(p)], p)
+	}
+	out := piecesUnknown
+	for _, p := range m2.pieces {
+		if math.IsNaN(p.time) {
+			return piecesOther, nil
+		}
+		for _, o := range at[step(p)] {
+			if !bytes.Equal(m1.starts[o.start], m2.starts[p.start]) {
+				continue // another quality of it, as far as anyone can tell
+			}
+			b1, err := readRange(f1, max(o.from, o.to-sameEnd), o.to)
+			if err != nil {
+				return piecesUnknown, err
+			}
+			b2, err := readRange(f2, max(p.from, p.to-sameEnd), p.to)
+			if err != nil {
+				return piecesUnknown, err
+			}
+			if bytes.Equal(b1, b2) {
+				return piecesSame, nil
+			}
+			out = piecesOther
+		}
+	}
+	return out, nil
+}
+
+// add takes what the player fed the second time into this track.
+func (t *recTrack) add(again *recTrack) {
+	if n := len(t.pieces); n > 0 {
+		// The pieces must be as long as the file, or those after it would
+		// be looked for at the wrong place (a line of the index was lost).
+		var sum int64
+		for _, p := range t.pieces {
+			sum += p.Size
+		}
+		t.pieces[n-1].Size += t.size - sum
+	}
+	if len(again.pieces) > 0 {
+		again.pieces[0].Cut = true // the browser began reading anew
+	}
+	t.pieces = append(t.pieces, again.pieces...)
+	t.size += again.size
+	t.more = append(t.more, again)
+}
+
+// open opens the recorded bytes of a track, those of a film that was fed
+// more than once one behind the other.
+func (t *recTrack) open() (*recordedBytes, error) {
+	out := &recordedBytes{}
+	for _, p := range append([]*recTrack{t}, t.more...) {
+		f, err := os.Open(p.path)
+		if err != nil {
+			out.Close() // ignore: read only
+			return nil, fmt.Errorf("open the recording: %w", err)
+		}
+		out.files = append(out.files, f)
+		info, err := f.Stat()
+		if err != nil {
+			out.Close() // ignore: read only
+			return nil, fmt.Errorf("open the recording: %w", err)
+		}
+		out.size += info.Size()
+		out.ends = append(out.ends, out.size)
+	}
+	return out, nil
+}
+
+// recordedBytes reads several files as if they were one.
+type recordedBytes struct {
+	files []*os.File
+	ends  []int64 // where each file ends in the whole
+	size  int64
+}
+
+func (r *recordedBytes) ReadAt(b []byte, off int64) (n int, err error) {
+	begin := int64(0)
+	for i, f := range r.files {
+		if at := off + int64(n); at < r.ends[i] {
+			want := b[n:min(int64(len(b)), int64(n)+r.ends[i]-at)]
+			got, err := f.ReadAt(want, at-begin)
+			n += got
+			if got < len(want) {
+				return n, err
+			}
+			if n == len(b) {
+				return n, nil
+			}
+		}
+		begin = r.ends[i]
+	}
+	return n, io.EOF
+}
+
+func (r *recordedBytes) Close() error {
+	var err error
+	for _, f := range r.files {
+		err = errors.Join(err, f.Close())
+	}
+	return err
+}
+
 // track brings one track into the order of the film.
 func (a *assembler) track(ctx context.Context, t *recTrack) (filmPart, error) {
 	if t.file {
 		return filmPart{path: t.path, size: t.size}, nil
 	}
-	f, err := os.Open(t.path)
+	f, err := t.open()
 	if err != nil {
-		return filmPart{}, fmt.Errorf("open the recording: %w", err)
+		return filmPart{}, err
 	}
 	defer f.Close() // read only: a close error changes nothing
 	m, err := readTrack(f, t.size, t.pieces)

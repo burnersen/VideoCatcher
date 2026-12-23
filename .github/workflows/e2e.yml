@@ -11,7 +11,7 @@
 #
 # Runs once per pull request, and only when the program or the extension
 # changed. A download that hangs ends its step after a few minutes (Linux
-# normally needs 3 minutes for everything, Windows 5): start it again then.
+# normally needs 6 minutes for everything, half of it for Firefox, Windows 5): start it again then.
 name: End to end
 
 on:
@@ -61,6 +61,11 @@ jobs:
           E2E_DIR: ${{ runner.temp }}/e2e
           E2E_NODE_MODULES: ${{ runner.temp }}/pw
         run: YTDLP="$HOME/.local/bin/yt-dlp" node e2e/run.mjs
+      # The runner brings Firefox along.
+      - name: end to end in Firefox
+        env:
+          E2E_DIR: ${{ runner.temp }}/e2e-firefox
+        run: E2E_FIREFOX="$(command -v firefox)" YTDLP="$HOME/.local/bin/yt-dlp" node e2e/run.mjs
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -68,6 +73,8 @@ jobs:
           path: |
             ${{ runner.temp }}/e2e/run/app.log
             ${{ runner.temp }}/e2e/run/home/data/queue.json
+            ${{ runner.temp }}/e2e-firefox/run/*.log
+            ${{ runner.temp }}/e2e-firefox/run/home/data/queue.json
           retention-days: 14
 
   windows:

@@ -96,6 +96,7 @@ type nativeMessage struct {
 	File   bool    `json:"file"`
 	Cut    bool    `json:"cut"`
 	Offset float64 `json:"offset"`
+	Length float64 `json:"length"` // seconds the whole video has, as the player says
 	Data   []byte  `json:"data"`
 }
 
@@ -209,7 +210,7 @@ func (h *nativeHost) record(m nativeMessage) nativeReply {
 	case "record-track":
 		err = h.rec.add(recordLine{What: "track", Source: m.Source, Track: m.Track, Mime: m.Mime, File: m.File}, nil)
 	case "record-data":
-		err = h.rec.add(recordLine{What: "data", Source: m.Source, Track: m.Track, Offset: m.Offset, Cut: m.Cut}, m.Data)
+		err = h.rec.add(recordLine{What: "data", Source: m.Source, Track: m.Track, Offset: m.Offset, Length: m.Length, Cut: m.Cut}, m.Data)
 	case "record-cancel":
 		h.logger.Info("recording thrown away", "bytes", h.rec.bytes)
 		err = h.rec.drop()

@@ -537,7 +537,7 @@
     let isLocked = false;
     let sources = 0;
     let taken = null; // called when a piece has arrived in Video-Catcher
-    const info = new WeakMap(); // SourceBuffer -> { source, track, cut }
+    const info = new WeakMap(); // SourceBuffer -> { source, track, cut, media }
     const sourceIds = new WeakMap(); // MediaSource -> number
 
     function send(message, bytes) {
@@ -588,6 +588,21 @@
       return sourceIds.get(source);
     }
 
+    // hasAll says whether the player has fed the whole video. Players say
+    // endOfStream too when they let go of a video that has only begun: to
+    // show an advert in its place, or to start it over.
+    function hasAll(media) {
+      try {
+        const buffers = [...media.sourceBuffers];
+        if (buffers.length === 0) return false; // let go of already
+        const full = Number(media.duration);
+        if (!Number.isFinite(full)) return true; // its length is not known
+        return buffers.some((b) => b.buffered.length > 0 && b.buffered.end(b.buffered.length - 1) >= full - 5);
+      } catch (e) {
+        return true;
+      }
+    }
+
     function hook(win) {
       const ms = win.MediaSource && win.MediaSource.prototype;
       const sb = win.SourceBuffer && win.SourceBuffer.prototype;
@@ -598,7 +613,7 @@
         try {
           const source = idOf(this);
           const track = this.sourceBuffers.length;
-          info.set(buffer, { source, track, cut: false });
+          info.set(buffer, { source, track, cut: false, media: this });
           note("fed to the browser: " + String(args[0]).slice(0, 80));
           send({ what: "track", source, track, mime: String(args[0]).slice(0, 200) }, 0);
         } catch (e) {
@@ -620,7 +635,7 @@
         }
         const result = pageAppend.apply(this, args); // throws when the browser refuses the piece
         if (copy && copy.byteLength > 0) {
-          send({ what: "data", source: at.source, track: at.track, cut: at.cut, offset: Number(this.timestampOffset) || 0, data: copy }, copy.byteLength);
+          send({ what: "data", source: at.source, track: at.track, cut: at.cut, offset: Number(this.timestampOffset) || 0, length: Number(at.media.duration) || 0, data: copy }, copy.byteLength);
           at.cut = false;
         }
         return result;
@@ -638,8 +653,9 @@
       }
       const pageEnd = ms.endOfStream;
       ms.endOfStream = function endOfStream(...args) {
+        const all = !args[0] && hasAll(this); // asked first: the call makes the video as long as what is there
         const result = pageEnd.apply(this, args);
-        if (!args[0]) send({ what: "end", source: idOf(this), seconds: Number(this.duration) || 0 }, 0);
+        if (all) send({ what: "end", source: idOf(this), seconds: Number(this.duration) || 0 }, 0);
         return result;
       };
     }
