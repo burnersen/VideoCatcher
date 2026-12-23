@@ -16,7 +16,11 @@
 //   - what page.js noted about how the player gets its video, for the
 //     report a user can copy when nothing is found.
 //
-// It reads the page and changes nothing on it.
+// While the user records a tab, it also hands on the pieces of the video
+// page.js copies.
+//
+// It reads the page and changes nothing on it, with one exception the user
+// asks for: a recording can play the video faster, without sound.
 (() => {
   "use strict";
 
@@ -40,6 +44,8 @@
   let items = [];
   let notes = [];
   let lists = [];
+  let texts = [];
+  let locked = false;
   let blob = false;
   let embed = false;
   let blobTold = false;
@@ -48,11 +54,14 @@
 
   function flush() {
     timer = null;
-    const message = { type: "vc-found", items, notes, lists, blob: blob && !blobTold, embed: embed && !embedTold };
+    const message = { type: "vc-found", items, notes, lists, texts, blob: blob && !blobTold, embed: embed && !embedTold, locked };
     items = [];
     notes = [];
     lists = [];
-    if (message.items.length === 0 && message.notes.length === 0 && message.lists.length === 0 && !message.blob && !message.embed) return;
+    texts = [];
+    locked = false;
+    if (message.items.length === 0 && message.notes.length === 0 && message.lists.length === 0 && message.texts.length === 0 &&
+      !message.blob && !message.embed && !message.locked) return;
     blobTold = blobTold || blob;
     embedTold = embedTold || embed;
     try {
@@ -69,9 +78,10 @@
 
   function add(item) {
     const now = Date.now();
-    if (now - (told.get(item.url) || 0) < againAfterMs) return;
+    const key = item.via + " " + item.url;
+    if (now - (told.get(key) || 0) < againAfterMs || items.length >= 20) return;
     if (told.size > 500) told.clear();
-    told.set(item.url, now);
+    told.set(key, now);
     items.push(item);
     later();
   }
@@ -82,8 +92,8 @@
     let d;
     try {
       if (typeof e.detail !== "string") return;
-      // Short, except for a list the player built in memory.
-      if (e.detail.length > 8192 && !(e.detail.length <= maxListChars && e.detail.startsWith('{"list":"'))) return;
+      // Short, except for the text of a list and the links in the page's data.
+      if (e.detail.length > 8192 && !(e.detail.length <= maxListChars && /^\{"(list|text|links)":/.test(e.detail))) return;
       d = JSON.parse(e.detail);
     } catch (err) {
       return;
@@ -94,6 +104,18 @@
       // counts: a player that starts over builds a new one.
       lists = [{ text: d.list, master: d.master === true, duration: d.duration }];
       later();
+    } else if (typeof d.text === "string" && typeof d.url === "string") {
+      // The player's copy of a list that has a link.
+      if (texts.length < 20) texts.push({ url: d.url, text: d.text });
+      later();
+    } else if (Array.isArray(d.links)) {
+      // Links from the page's data, which nobody has opened yet.
+      for (const l of d.links.slice(0, 16)) {
+        if (l && typeof l.url === "string" && l.url.length <= 4096) add({ url: l.url, kind: l.kind, height: l.height, via: "named" });
+      }
+    } else if (d.locked === true) {
+      locked = true;
+      later();
     } else if (typeof d.note === "string") {
       // For the report only (background.js checks it again).
       if (notes.length < 10 && d.note.length <= 200) notes.push(d.note);
@@ -102,7 +124,7 @@
       blob = true;
       later();
     } else if (typeof d.url === "string") {
-      add({ url: d.url, kind: d.kind, master: d.master, duration: d.duration, via: "sniff" });
+      add({ url: d.url, kind: d.kind, master: d.master, duration: d.duration, live: d.live, tracks: d.tracks, via: "sniff" });
     }
   });
 
@@ -135,8 +157,21 @@
   const mediaEvents = ["loadedmetadata", "durationchange", "playing"];
   for (const name of mediaEvents) document.addEventListener(name, (e) => look(e.target), true);
 
-  // scan looks at every video and audio element, also inside open shadow
-  // trees (players built as web components), whose events do not come out.
+  // shadowOf opens the tree of a web component, also one the page keeps to
+  // itself (closed): extensions may look inside.
+  function shadowOf(el) {
+    if (el.shadowRoot) return el.shadowRoot;
+    if (!/-/.test(el.tagName) && !/^(DIV|SPAN|SECTION|ARTICLE|MAIN|BODY)$/.test(el.tagName)) return null;
+    try {
+      if (api.dom && api.dom.openOrClosedShadowRoot) return api.dom.openOrClosedShadowRoot(el); // Chrome, Edge
+      return el.openOrClosedShadowRoot || null; // Firefox
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // scan looks at every video and audio element, also inside shadow trees
+  // (players built as web components), whose events do not come out.
   function scan(root, depth) {
     for (const el of root.querySelectorAll("video, audio")) {
       if (depth > 0 && !watched.has(el)) {
@@ -149,7 +184,8 @@
     let seen = 0;
     for (const el of root.querySelectorAll("*")) {
       if (++seen > 20000) break;
-      if (el.shadowRoot) scan(el.shadowRoot, depth + 1);
+      const inside = shadowOf(el);
+      if (inside) scan(inside, depth + 1);
     }
   }
 
@@ -169,4 +205,70 @@
     setTimeout(scanPage, 2000);
     setTimeout(scanPage, 6000);
   });
+
+  // --- recording ---
+
+  // page.js copies what the player feeds to the browser, this passes it on
+  // to background.js (recorder.js). The way between the two is a channel
+  // only they hold; page.js takes its end before any script of the page
+  // runs. Whether this tab is being recorded at all, background.js knows.
+  function toText(bytes) {
+    if (typeof bytes.toBase64 === "function") return bytes.toBase64();
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  const step = 1536 * 1024; // what one message to Video-Catcher may hold
+  function record(channel, fast) {
+    const out = api.runtime.connect({ name: "vc-record" });
+    let open = true;
+    out.onDisconnect.addListener(() => {
+      open = false;
+      channel.postMessage({ record: false });
+    });
+    out.onMessage.addListener((m) => { if (m && m.taken) channel.postMessage({ taken: true }); });
+    channel.onmessage = (e) => {
+      const m = e.data;
+      if (!open || !m || typeof m !== "object") return;
+      if (!(m.data instanceof ArrayBuffer)) {
+        out.postMessage({ what: m.what, source: m.source, track: m.track, mime: m.mime, seconds: m.seconds, file: m.file === true });
+        return;
+      }
+      const bytes = new Uint8Array(m.data);
+      for (let i = 0; i < bytes.length; i += step) {
+        out.postMessage({ what: "data", source: m.source, track: m.track, cut: m.cut === true && i === 0, offset: m.offset,
+          wait: m.wait === true && i + step >= bytes.length, data: toText(bytes.subarray(i, i + step)) });
+      }
+    };
+    channel.postMessage({ record: true });
+    // Where the video is, for the popup; and faster, if the user wants that.
+    setInterval(() => {
+      let best = null;
+      const all = [];
+      const collect = (root, depth) => {
+        all.push(...root.querySelectorAll("video"));
+        if (depth < 3) for (const el of [...root.querySelectorAll("*")].slice(0, 20000)) { const inside = shadowOf(el); if (inside) collect(inside, depth + 1); }
+      };
+      collect(document, 0);
+      for (const v of all) if (!best || (v.duration || 0) > (best.duration || 0)) best = v;
+      if (!best || !open) return;
+      if (fast && !best.paused && Number.isFinite(best.duration) && best.playbackRate < 4) {
+        best.muted = true;
+        best.playbackRate = 4;
+      }
+      out.postMessage({ what: "time", at: best.currentTime || 0, of: Number.isFinite(best.duration) ? best.duration : 0 });
+    }, 2000);
+  }
+
+  try {
+    const { port1, port2 } = new MessageChannel();
+    window.postMessage({ vc: "port" }, "*", [port2]);
+    Promise.resolve(api.runtime.sendMessage({ type: "vc-recording" })).then((answer) => {
+      if (answer && answer.record === true) record(port1, answer.fast === true);
+      else port1.postMessage({ record: false });
+    }).catch(() => port1.postMessage({ record: false })); // the extension was updated in between
+  } catch (e) {
+    // A window without channels, or an extension that is gone: no recording.
+  }
 })();

@@ -51,6 +51,17 @@
   ];
   const notAStream = /json|html|javascript|css|^image\/|^font\//i;
 
+  // YouTube's own pieces: nothing a link of could be sent. Its page is what
+  // yt-dlp knows.
+  const junkHost = /(^|\.)googlevideo\.com$/i;
+
+  // tidyLink takes out of a link which piece of the file it asks for
+  // (Facebook, Instagram): without that, it is the whole file.
+  function tidyLink(url) {
+    if (!/[?&]byte(start|end)=/i.test(url)) return url;
+    return url.replace(/([?&])byte(?:start|end)=\d*(?=&|#|$)/gi, "$1").replace(/&{2,}/g, "&").replace(/\?&/, "?").replace(/[?&](?=#|$)/, "");
+  }
+
   // Files smaller than this are mostly previews, ads or pieces of a stream.
   const minFileBytes = 1024 * 1024;
 
@@ -141,7 +152,7 @@
     } catch (e) {
       return null;
     }
-    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    if (u.protocol !== "http:" && u.protocol !== "https:" || junkHost.test(u.hostname)) return null;
     const path = u.pathname;
     if (segmentPath.test(path)) return null;
     const ctype = header(headers, "content-type").trim();
@@ -172,6 +183,9 @@
         const name = dispositionName(headers);
         if (name && !segmentPath.test(name)) kind = kindOfPath(name);
       }
+      // What a <video> itself asked for is a video, whatever the server
+      // calls it ("application/octet-stream").
+      if (!kind && type === "media" && !/^text\//i.test(ctype)) kind = "video";
     }
     if (!kind) return null;
     // A file must be big enough to be a video; unknown size counts as big
@@ -242,20 +256,28 @@
 
   // How much a find is worth, by where it comes from: "sniff" read the
   // answer itself (page.js), "net" saw the request (background.js), "dom"
-  // only saw the page name the link (content.js).
-  const viaRank = (via) => ({ dom: 0, net: 1, sniff: 2, memory: 3 })[via || "net"];
+  // only saw the page name the link (content.js)
+  // or found it written in the page's data (page.js, "named").
+  const viaRank = (via) => ({ named: -1, dom: 0, net: 1, sniff: 2, memory: 3 })[via || "net"];
 
   // rank puts what downloads best to the top of the list: a stream with all
   // its qualities, then streams nobody looked into, then one quality of a
-  // stream, files, embedded players.
+  // stream, files; then the same from the page's data, which nobody has
+  // opened yet; embedded players, sound; and last what belongs to a page the
+  // tab has left without loading a new one.
   function rank(item) {
+    const base = kindRank(item) + (item.via === "named" ? 4 : 0);
+    return base + (item.page ? 100 : 0);
+  }
+
+  function kindRank(item) {
     switch (item.kind) {
       case "hls": return item.master === true ? 0 : item.master === false ? 2 : 1;
       case "dash": case "ism": return 0;
       case "video": return 3;
-      case "embed": return 4;
+      case "embed": return 8;
     }
-    return 5;
+    return 9;
   }
 
   // mergeItem joins two finds of one link: what the better source says
@@ -274,6 +296,9 @@
       referer: (net && net.referer) || strong.referer || weak.referer || "",
       headers: (net && net.headers) || strong.headers || weak.headers,
       frameUrl: strong.frameUrl || weak.frameUrl || "",
+      tracks: strong.tracks || weak.tracks,
+      height: strong.height || weak.height,
+      live: strong.live || weak.live,
       time: item.time,
       ...(strong.list ? { list: strong.list, base: strong.base } : {}),
     };
@@ -288,8 +313,17 @@
     // the player started over, and the old list's links are used up.
     const rest = all.filter((x) => x.url !== item.url && !(item.via === "memory" && x.via === "memory" && x.base === item.base));
     const sorted = [old ? mergeItem(old, item) : item, ...rest];
-    sorted.sort((a, b) => rank(a) - rank(b)); // stable: the order stays among equals
+    // Stable: the order stays among equals. Of links from the page's data,
+    // which often name one film in several sizes, the biggest first.
+    sorted.sort((a, b) => rank(a) - rank(b) || (a.via === "named" && b.via === "named" ? (b.height || 0) - (a.height || 0) : 0));
     return sorted.slice(0, maxItemsPerTab);
+  }
+
+  // leavePage marks everything in the list as belonging to the page the tab
+  // showed until now: some sites go to the next film without loading a new
+  // page, and the old one must not get the new one's name.
+  function leavePage(list, url, title) {
+    return (list || []).map((x) => (x.page ? x : { ...x, page: url, title }));
   }
 
   const isWeb = (url) => typeof url === "string" && url.length <= 4096 && /^https?:\/\//i.test(url);
@@ -319,8 +353,23 @@
         item.via = "sniff";
         item.kind = f.kind;
         if (f.kind === "hls") item.master = f.master === true;
+        if (f.live === true) item.live = true;
         const d = Number(f.duration);
         item.duration = Number.isFinite(d) && d > 0 && d < 1e6 ? Math.round(d) : 0;
+      } else if (f.via === "sniff" && f.kind === "file") {
+        // A video file, known by its first bytes. How big it is only the
+        // request shows (background.js): the start of a stream is one too.
+        item.via = "sniff";
+        item.url = tidyLink(f.url);
+        item.tracks = ["v", "a", "va"].includes(f.tracks) ? f.tracks : "";
+        item.kind = f.tracks === "a" ? "audio" : "video";
+        item.file = true;
+      } else if (f.via === "named" && ["hls", "dash", "video"].includes(f.kind)) {
+        if (junkHost.test(hostOf(f.url))) continue;
+        item.via = "named";
+        item.kind = f.kind;
+        const h = Number(f.height);
+        if (Number.isInteger(h) && h >= 100 && h <= 4320) item.height = h;
       } else if (f.via === "dom") {
         item.via = "dom";
         item.kind = kindOfUrl(f.url) || (f.kind === "audio" ? "audio" : "video");
@@ -345,6 +394,51 @@
       out.push({ url: frameUrl, kind: "embed", via: "dom", size: 0, referer: "", frameUrl: "", time: now });
     }
     return out;
+  }
+
+  // pageTexts reads the texts of HLS lists the player got, by their link:
+  // some links open only once, and then this copy is what is left.
+  function pageTexts(message) {
+    const out = [];
+    for (const l of Array.isArray(message.texts) ? message.texts.slice(0, 20) : []) {
+      if (l && isWeb(l.url) && typeof l.text === "string" && l.text.length <= maxListChars && /^\uFEFF?\s*#EXTM3U/.test(l.text)) out.push({ url: l.url, text: l.text });
+    }
+    return out;
+  }
+
+  // addTexts keeps the newest lists of a tab, not more than a request to
+  // Video-Catcher can hold.
+  const maxTexts = 2 * 1024 * 1024;
+  function addTexts(old, more) {
+    const out = [];
+    let size = 0;
+    const seen = new Set();
+    for (const l of [...more.slice().reverse(), ...(old || [])]) {
+      if (seen.has(l.url) || out.length >= 30 || size + l.text.length > maxTexts) continue;
+      seen.add(l.url);
+      size += l.text.length;
+      out.push(l);
+    }
+    return out;
+  }
+
+  // knownLists picks the player's copies for one HLS link: its own list
+  // first, then the lists it names (qualities, sound).
+  function knownLists(url, texts) {
+    const own = (texts || []).find((l) => l.url === url);
+    if (!own) return [];
+    const named = new Set();
+    for (const line of own.text.split(/\r?\n/)) {
+      const uri = /^#EXT-X-(?:MEDIA|I-FRAME-STREAM-INF):.*?URI="([^"]+)"/.exec(line);
+      const link = uri ? uri[1] : line.trim();
+      if (!link || (!uri && link.startsWith("#"))) continue;
+      try {
+        named.add(new URL(link, url).href);
+      } catch (e) {
+        // Not a link: the list's own problem.
+      }
+    }
+    return [own, ...texts.filter((l) => l !== own && named.has(l.url))].map((l) => ({ url: l.url, text: l.text }));
   }
 
   // --- talking to Video-Catcher ---
@@ -431,7 +525,9 @@
   // Cookies that are no login: the proof a bot wall (Cloudflare,
   // DDoS-Guard) hands a browser it let in. Without it, the same wall turns
   // Video-Catcher away, whatever link it comes with.
-  const passCookie = /^(cf_clearance|__cf_bm|_cfuvid|__cflb|__ddg[0-9a-z_]*)$/i;
+  // And the ticket a video server (CloudFront, Akamai, Google) hands out for
+  // the video that is playing: it opens this video, not an account.
+  const passCookie = /^(cf_clearance|__cf_bm|_cfuvid|__cflb|__ddg[0-9a-z_]*|CloudFront-(Policy|Signature|Key-Pair-Id)|hdn(ts|tl|ea|tk)|Edge-Cache-Cookie)$/i;
 
   // withPass adds that proof to a message, and the browser's name, because
   // the proof is only good for the browser it was given to. It is what goes
@@ -495,7 +591,8 @@
   // reportText is what "Copy a report" puts on the clipboard.
   function reportText(info) {
     const lines = ["Video-Catcher extension report", "extension " + (info.version || "?") + ", " + (info.browser || "?"),
-      "page " + brief(info.pageUrl || ""), "video from memory: " + (info.blob ? "yes" : "no"), "", "found (" + (info.items || []).length + "):"];
+      "page " + brief(info.pageUrl || ""), "video from memory: " + (info.blob ? "yes" : "no"),
+      "copy protection: " + (info.locked ? "yes" : "no"), "", "found (" + (info.items || []).length + "):"];
     for (const x of info.items || []) {
       lines.push("  " + [x.kind, x.via || "net", x.master === true ? "master" : x.master === false ? "one" : "", brief(x.url),
         x.frameUrl ? "in " + brief(x.frameUrl) : ""].filter(Boolean).join(" "));
@@ -513,7 +610,10 @@
   // embedded player is a page too, and its host mostly wants to see the page
   // it is embedded in. A video goes with the headers its request had in the
   // browser (sentHeaders); a page is asked for anew, so it has none.
-  function buildMessage(tab, item) {
+  // "found" is the state of the tab: a picture without sound goes with the
+  // sound the same player loaded, and a list with the player's copies of it.
+  function buildMessage(tab, item, found) {
+    if (item && item.page) tab = { ...tab, url: item.page, title: item.title || "" };
     if (!item) {
       return { type: "add", url: tab.url, pageUrl: tab.url, title: tab.title || "", referer: "", fileName: "", headers: {} };
     }
@@ -537,15 +637,43 @@
         headers, list: item.list,
       };
     }
-    return {
+    const message = {
       type: "add", url: item.url, pageUrl: tab.url, title: tab.title || "",
       referer: item.referer || item.frameUrl || tab.url, fileName: tab.title || "", headers: { ...item.headers },
     };
+    const sound = item.tracks === "v" && soundFor(item, (found && found.items) || []);
+    if (sound) message.soundUrl = sound.url;
+    const lists = item.kind === "hls" ? knownLists(item.url, found && found.texts) : [];
+    if (lists.length > 0) message.lists = lists;
+    return message;
+  }
+
+  // soundFor finds the sound that belongs to a picture without one: from
+  // the same player, loaded at about the same time.
+  function soundFor(item, items) {
+    const all = items.filter((x) => x.tracks === "a" && (x.frameUrl || "") === (item.frameUrl || "") && (x.page || "") === (item.page || ""));
+    return all.sort((a, b) => Math.abs(a.time - item.time) - Math.abs(b.time - item.time))[0] || null;
+  }
+
+  // The state of a tab in the browser's session storage: what was found, and
+  // under a name of its own the lists, which can be long.
+  const tabKey = (id) => "tab:" + id;
+  const textKey = (id) => "texts:" + id;
+  const recKey = (id) => "rec:" + id; // how a recording of the tab goes (recorder.js), for the popup
+
+  // messageFor makes the whole message for a found video (or the page): with
+  // what the tab knows about it, and the login or the pass.
+  async function messageFor(tab, item, withCookies) {
+    const got = tab && tab.id !== undefined ? await api.storage.session.get([tabKey(tab.id), textKey(tab.id)]) : {};
+    const state = got[tabKey(tab.id)] || {};
+    const m = buildMessage(tab, item, { items: state.items || [], texts: got[textKey(tab.id)] || [] });
+    return withCookies ? withLogin(m, tab, item) : withPass(m, tab, item);
   }
 
   globalThis.vc = {
     api, nativeHost, maxItemsPerTab, classify, totalSize, header, netscapeCookies, hostOf, shortPath,
     formatSize, formatDuration, addItem, rank, kindOfUrl, pageItems, sendToApp, cookiesFor, withLogin, buildMessage,
     sentHeaders, withPass, brief, traceLine, pageNotes, reportText, maxTrace, maxNotes,
+    tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, recKey, minFileBytes,
   };
 })();

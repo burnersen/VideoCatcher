@@ -35,10 +35,20 @@
     </div>
     <p id="nothing" class="hint" data-i18n="nothingFound"></p>
     <p id="hidden-video" class="hint" data-i18n="hiddenVideo" hidden></p>
+    <p id="locked-video" class="notice inside" data-i18n="lockedVideo" hidden></p>
     <ol id="items" class="items"></ol>
     <p class="hint"><button id="report" type="button" class="ghost small" data-i18n="report"></button> <span data-i18n="reportHint"></span></p>
     <p id="report-result" class="result" hidden></p>
   </section>
+
+  <!-- Closed until it is of use: a popup has little room (popup.js). -->
+  <details id="record-box" class="record">
+    <summary data-i18n="recordHead"></summary>
+    <p id="record-hint" class="hint" data-i18n="recordHint"></p>
+    <label class="check small"><input id="record-fast" type="checkbox"> <span data-i18n="recordFast"></span></label>
+    <button id="record" type="button" data-i18n="record"></button>
+    <p id="record-state" class="result" hidden></p>
+  </details>
 
   <footer class="foot">
     <label class="check"><input id="with-cookies" type="checkbox"> <span data-i18n="withCookies"></span></label>

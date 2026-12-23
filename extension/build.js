@@ -4,7 +4,7 @@
 //
 // Makes the two forms of the extension from src/, without npm:
 //
-//   node extension/build.js 0.2.0
+//   node extension/build.js 0.2.0 [folder instead of extension/dist]
 //
 // dist/chromium  Chrome and Edge: background as a service worker, with the
 //                "key" that fixes the extension's ID (nativehost.go allows
@@ -25,7 +25,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
   process.exit(1);
 }
 const src = path.join(__dirname, "src");
-const dist = path.join(__dirname, "dist");
+const dist = process.argv[3] ? path.resolve(process.argv[3]) : path.join(__dirname, "dist");
 const base = JSON.parse(fs.readFileSync(path.join(src, "manifest.json"), "utf8"));
 
 function variant(name, change) {
@@ -44,5 +44,5 @@ variant("chromium", (m) => {
 });
 variant("firefox", (m) => {
   delete m.key;
-  m.background = { scripts: ["common.js", "background.js"] };
+  m.background = { scripts: ["common.js", "recorder.js", "background.js"] };
 });

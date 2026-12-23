@@ -7,7 +7,7 @@
 // as text (textContent), never as markup.
 "use strict";
 
-const { api, sendToApp, withLogin, withPass, buildMessage, hostOf, shortPath, formatSize, formatDuration } = globalThis.vc;
+const { api, sendToApp, messageFor, tabKey, recKey, hostOf, shortPath, formatSize, formatDuration } = globalThis.vc;
 
 const msg = (key, ...subs) => api.i18n.getMessage(key, subs.map(String)) || key;
 const $ = (id) => document.getElementById(id);
@@ -44,6 +44,10 @@ const popup = {
       case "not-connected": return msg("notConnected");
       case "bad-link": return msg("errBadLink");
       case "start": return msg("errStart");
+      case "locked": return msg("lockedVideo");
+      case "old-app": return msg("errOldApp");
+      case "empty": return msg("recordEmpty");
+      case "disk": return msg("recordDisk", reply.error || "");
     }
     return msg("errOther", reply.error || reply.code || "?");
   },
@@ -61,10 +65,7 @@ const popup = {
     resultEl.hidden = false;
     resultEl.className = "result";
     resultEl.textContent = msg("sending");
-    const m = buildMessage(this.tab, item);
-    if ($("with-cookies").checked) await withLogin(m, this.tab, item);
-    else await withPass(m, this.tab, item);
-    const reply = await sendToApp(m);
+    const reply = await sendToApp(await messageFor(this.tab, item, $("with-cookies").checked));
     this.showResult(resultEl, reply);
     button.disabled = reply.ok;
   },
@@ -84,8 +85,12 @@ const popup = {
     if (item.via === "memory") parts.push(msg("fromMemory"));
     if (item.kind === "hls" && item.master === true) parts.push(msg("allQualities"));
     if (item.kind === "hls" && item.master === false) parts.push(msg("oneQuality"));
+    if (item.live) parts.push(msg("liveNow"));
+    if (item.height) parts.push(item.height + "p");
+    if (item.tracks === "v" && item.hasSound) parts.push(msg("withSound"));
     parts.push(formatDuration(item.duration));
     if (item.kind === "video" || item.kind === "audio") parts.push(formatSize(item.size));
+    if (item.via === "named") parts.push(msg("fromData"));
     return parts.filter(Boolean).join(", ");
   },
 
@@ -101,7 +106,8 @@ const popup = {
     what.append(kind, document.createTextNode(this.details(item)));
     const where = document.createElement("span");
     where.className = "where";
-    where.textContent = [shortPath(item.via === "memory" ? item.base : item.url), item.frameUrl ? msg("inFrame", hostOf(item.frameUrl)) : ""].filter(Boolean).join("  ");
+    where.textContent = [shortPath(item.via === "memory" ? item.base : item.url), item.frameUrl ? msg("inFrame", hostOf(item.frameUrl)) : "",
+      item.page ? msg("fromBefore", item.title || shortPath(item.page)) : ""].filter(Boolean).join("  ");
     where.title = item.via === "memory" ? item.base : item.url;
     const button = document.createElement("button");
     button.type = "button";
@@ -117,15 +123,60 @@ const popup = {
     const list = $("items");
     list.textContent = "";
     if (!this.tab) return;
-    const got = await api.storage.session.get("tab:" + this.tab.id);
-    const tab = got["tab:" + this.tab.id] || { items: [] };
-    const items = tab.items || [];
+    const got = await api.storage.session.get(tabKey(this.tab.id));
+    const tab = got[tabKey(this.tab.id)] || { items: [] };
+    // Sound of its own goes with its picture (common.js, soundFor).
+    const all = tab.items || [];
+    const sound = all.some((x) => x.tracks === "a");
+    const picture = all.some((x) => x.tracks === "v");
+    const items = all.filter((x) => !(picture && x.tracks === "a")).map((x) => ({ ...x, hasSound: sound }));
     // A video that plays from memory and no stream to it: say so instead of
     // "nothing found", the page itself or a listed player may still work.
     const hidden = tab.blob === true && !items.some((x) => x.kind !== "embed");
     $("hidden-video").hidden = !hidden;
-    $("nothing").hidden = items.length > 0 || hidden;
+    $("nothing").hidden = items.length > 0 || hidden || tab.locked === true;
+    $("locked-video").hidden = tab.locked !== true;
+    if (tab.locked) $("hidden-video").hidden = true;
+    // A player that shows no stream: recording is what is left.
+    if (hidden && !tab.locked) $("record-box").open = true;
     for (const item of items) list.append(this.itemRow(item));
+  },
+
+  // showRecording says how the recording of this tab goes (recorder.js).
+  async showRecording() {
+    if (!this.tab) return;
+    const key = recKey(this.tab.id);
+    const rec = (await api.storage.session.get(key))[key];
+    const running = !!rec && (rec.state === "waiting" || rec.state === "running");
+    this.recording = running;
+    const button = $("record");
+    button.textContent = msg(running ? "recordStop" : "record");
+    button.className = running ? "recording" : "";
+    $("record-hint").hidden = running;
+    if (rec) $("record-box").open = true;
+    const out = $("record-state");
+    out.hidden = !rec;
+    if (!rec) return;
+    out.className = "result" + (rec.state === "done" ? " ok" : rec.state === "failed" ? " bad" : "");
+    if (rec.state === "waiting") out.textContent = msg("recordWaiting");
+    else if (rec.state === "running") out.textContent = msg("recordRunning", formatSize(rec.bytes), formatDuration(rec.at) || "0:00", rec.of ? formatDuration(rec.of) : "?");
+    else if (rec.state === "done") out.textContent = msg("recordDone", formatSize(rec.bytes));
+    else out.textContent = this.explain({ code: rec.code, error: rec.error });
+  },
+
+  async toggleRecording() {
+    const button = $("record");
+    button.disabled = true;
+    const reply = await api.runtime.sendMessage({ type: "vc-record", tabId: this.tab.id, stop: this.recording === true });
+    button.disabled = false;
+    if (reply && !reply.ok && !(this.recording && reply.code === "not-running")) {
+      const out = $("record-state");
+      out.hidden = false;
+      out.className = "result bad";
+      out.textContent = this.explain(reply);
+      return;
+    }
+    await this.showRecording();
   },
 
   // copyReport puts what the extension saw on this page on the clipboard,
@@ -150,7 +201,11 @@ const popup = {
   async start() {
     this.texts();
     this.tab = await this.currentTab();
-    const settings = await api.storage.local.get("withCookies");
+    const settings = await api.storage.local.get(["withCookies", "recordFast"]);
+    $("record-fast").checked = !!settings.recordFast;
+    $("record-fast").addEventListener("change", (e) => api.storage.local.set({ recordFast: e.target.checked }));
+    $("record").disabled = !this.tab || !/^https?:/i.test(this.tab.url || "");
+    $("record").addEventListener("click", () => this.toggleRecording());
     $("with-cookies").checked = !!settings.withCookies;
     $("with-cookies").addEventListener("change", (e) => api.storage.local.set({ withCookies: e.target.checked }));
     $("send-page").disabled = !this.tab || !/^https?:/i.test(this.tab.url || "");
@@ -164,14 +219,16 @@ const popup = {
     $("report").addEventListener("click", () => this.copyReport());
     $("clear").addEventListener("click", async () => {
       if (!this.tab) return;
-      await api.storage.session.remove("tab:" + this.tab.id);
+      await api.storage.session.remove(tabKey(this.tab.id));
       api.action.setBadgeText({ tabId: this.tab.id, text: "" }).catch(() => {}); // the tab may be gone
       this.showItems();
     });
     api.storage.onChanged.addListener((changes, area) => {
-      if (area === "session" && this.tab && ("tab:" + this.tab.id) in changes) this.showItems();
+      if (area !== "session" || !this.tab) return;
+      if (tabKey(this.tab.id) in changes) this.showItems();
+      if (recKey(this.tab.id) in changes) this.showRecording();
     });
-    await Promise.all([this.showItems(), this.checkAccess(), this.checkConnection()]);
+    await Promise.all([this.showItems(), this.showRecording(), this.checkAccess(), this.checkConnection()]);
   },
 };
 
