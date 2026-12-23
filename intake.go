@@ -38,6 +38,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -97,6 +98,9 @@ type intake struct {
 	logger  *slog.Logger
 	// peek reads the start of a part of a list (peekPart); nil: no look.
 	peek func(link, referer, userAgent string) []byte
+
+	mu    sync.Mutex
+	stuck map[string]bool // requests that were taken, but could not be deleted yet
 }
 
 func newIntake(dataDir string, logger *slog.Logger) *intake {
@@ -153,10 +157,41 @@ var errRequestTaken = errors.New("the request was taken already")
 
 func (in *intake) refused(name string, err error) {
 	if errors.Is(err, errRequestTaken) {
-		in.logger.Debug("request taken already", "name", name)
+		in.logger.Info("request not there any more, taken already", "name", name)
 		return
 	}
 	in.logger.Warn("request refused", "name", name, "err", err)
+}
+
+// take reads a request file and deletes it. A request is used once, but
+// watch and a second start can both see it. Both run in this window, so one
+// after the other is enough; the file alone would not settle it (Windows
+// lets several delete the same file).
+func (in *intake) take(name string) ([]byte, error) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	p := filepath.Join(in.inbox, name)
+	if in.stuck[name] {
+		if err := os.Remove(p); err == nil || errors.Is(err, fs.ErrNotExist) {
+			delete(in.stuck, name)
+		}
+		return nil, errRequestTaken
+	}
+	data, err := readLimited(p, maxRequestBytes)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, errRequestTaken
+	}
+	rerr := os.Remove(p) // what could not be read is refused each time until it is gone
+	if err != nil {
+		return nil, err
+	}
+	if rerr != nil {
+		if in.stuck == nil {
+			in.stuck = map[string]bool{}
+		}
+		in.stuck[name] = true
+	}
+	return data, nil
 }
 
 // readRequest reads and removes one request file from the inbox. Only plain
@@ -165,14 +200,7 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 	if !requestName.MatchString(name) {
 		return intakeRequest{}, fmt.Errorf("not a request name: %q", name)
 	}
-	p := filepath.Join(in.inbox, name)
-	data, err := readLimited(p, maxRequestBytes)
-	// A request is used once. watch and a second start can both see it: it
-	// belongs to the one that takes it away. If it cannot be deleted for
-	// another reason, watch tries again and fails the same.
-	if rerr := os.Remove(p); errors.Is(rerr, fs.ErrNotExist) {
-		return intakeRequest{}, errRequestTaken
-	}
+	data, err := in.take(name)
 	if err != nil {
 		return intakeRequest{}, err
 	}

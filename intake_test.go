@@ -7,6 +7,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -72,8 +73,8 @@ func TestRequestIsTakenOnce(t *testing.T) {
 	if err := os.MkdirAll(in.inbox, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	const name = "0123456789abcdef.json"
 	for round := range 50 {
+		name := fmt.Sprintf("0123456789abcdef%04d.json", round)
 		if err := os.WriteFile(filepath.Join(in.inbox, name), []byte(`{"v":1,"url":"https://example.org/v","source":"extension"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -92,6 +93,18 @@ func TestRequestIsTakenOnce(t *testing.T) {
 		if got != 1 {
 			t.Fatalf("round %d: taken %d times", round, got)
 		}
+	}
+	// One that could not be deleted stays in the inbox and is not taken again.
+	const name = "stuck-0123456789.json"
+	if err := os.WriteFile(filepath.Join(in.inbox, name), []byte(`{"v":1,"url":"https://example.org/v"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	in.stuck = map[string]bool{name: true}
+	if _, err := in.readRequest(name); !errors.Is(err, errRequestTaken) {
+		t.Errorf("taken again: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(in.inbox, name)); !errors.Is(err, os.ErrNotExist) || len(in.stuck) != 0 {
+		t.Errorf("still there: %v, %v", err, in.stuck)
 	}
 }
 
