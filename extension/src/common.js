@@ -513,6 +513,22 @@
     return [];
   }
 
+  // inOrder puts the cookies the browser really sends in this tab first. A
+  // site that is embedded in other pages has cookies of its own in each of
+  // them, often with the same name, and the cookie file knows only one per
+  // name: first those kept for the page of the tab, then the plain ones,
+  // then those of other pages.
+  function inOrder(list, tab) {
+    const top = hostOf(tab && tab.url);
+    const rank = (c) => {
+      const site = c.partitionKey && c.partitionKey.topLevelSite; // Firefox with first party isolation says it the second way
+      const page = hostOf(site || (c.firstPartyDomain ? "https://" + c.firstPartyDomain : ""));
+      if (!page) return 1;
+      return top === page || top.endsWith("." + page) ? 0 : 2;
+    };
+    return [...list].sort((a, b) => rank(a) - rank(b));
+  }
+
   // cookiesFor collects the cookies for the given links (the video, the
   // page, the player's frame) in the Netscape format, from the cookie store
   // of the tab; with "only", just the ones it says yes to.
@@ -523,7 +539,7 @@
       const got = await cookiesOf(url, storeId);
       all.push(...(only ? got.filter(only) : got));
     }
-    return all.length > 0 ? netscapeCookies(all) : "";
+    return all.length > 0 ? netscapeCookies(inOrder(all, tab)) : "";
   }
 
   // withLogin adds the site's login to a message: the cookies of the
