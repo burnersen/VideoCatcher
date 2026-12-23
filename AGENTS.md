@@ -1,3 +1,3 @@
-# Hinweise für KI-Assistenten
+# Notes for AI assistants
 
-Die Regeln für dieses Projekt stehen in `CLAUDE.md` und gelten für jede KI, nicht nur für Claude. Bitte zuerst lesen.
+The rules for this project are in `CLAUDE.md` and apply to every AI, not only to Claude. Please read it first.

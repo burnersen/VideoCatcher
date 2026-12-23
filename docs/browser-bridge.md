@@ -133,7 +133,7 @@ The file holds, in version 1:
 | `cookies` | Optional. The cookies of the site in the Netscape cookie file format, for videos you only see when logged in. Without that option, only the proof of a bot check (see "Sites behind a bot check" below). |
 | `headers` | Optional. Request headers the browser sent for the video, name to value (see below). Added in 0.6.0; older versions ignore the field. |
 | `list` | Optional. An HLS list the player built in the page's memory, as text; `url` is then the page of the player (see "A list built in memory" below). Added in 0.8.0; older versions ignore the field and try the page. |
-| `lists` | Optional. The player's own copies of the HLS lists behind `url`, first the one `url` leads to (at most 60). Used only when the link itself is refused (see "A list that opens only once" below). Added in 0.10.0. |
+| `lists` | Optional. The player's own copies of the HLS lists behind `url`, first the one `url` leads to (at most 12). Used only when the link itself is refused (see "A list that opens only once" below). Added in 0.10.0. |
 | `soundUrl` | Optional. The sound of a video whose picture (`url`) and sound are two files. Added in 0.10.0. |
 | `recording` | Optional. The name of a recording below `recordings\` in the data folder; only the helper writes it. Added in 0.10.0. |
 
@@ -289,7 +289,7 @@ yt-dlp has a general reader for them. Video-Catcher gives it a plugin
 (`plugin/`, handed over with `--plugin-dirs`; yt-dlp itself is not changed)
 that looks closer when that reader finds nothing: links to streams and files
 in scripts (also packed ones, escaped or in base64), in settings of players,
-and in the frames of the page, two frames deep. Each find is checked before
+and in the frames of the page, up to three deep. Each find is checked before
 it counts. The plugin runs only for pages without a reader of their own.
 
 ### When a video is not found
