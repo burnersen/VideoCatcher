@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The program for the end to end test, in one of two forms with the same
-// handles (add, cancel, jobs, stop, bin, env for the browser):
+// handles (add, cancel, crowd, answers, jobs, stop, bin):
 //
 //	startWindow  VideoCatcher.exe itself on Windows (E2E_EXE), built like a
 //	             release (testbuild.mjs). It fetches yt-dlp, FFmpeg and Deno on
@@ -48,6 +48,8 @@ export async function startLogic({ root, run, out, profile }) {
     jobs: () => jobsIn(data),
     add: async (link) => { app.stdin.write(`add ${link}\n`); },
     cancel: async (id) => { app.stdin.write(`cancel ${id}\n`); },
+    crowd: (links) => { for (const l of links) app.stdin.write(`add ${l}\n`); },
+    answers: async () => app.exitCode === null,
     stop: async () => {
       app.stdin.end();
       await new Promise((ok) => { app.on("exit", ok); setTimeout(() => { app.kill(); ok(); }, 5000); });

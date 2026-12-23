@@ -130,7 +130,8 @@ async function one(c) {
 
 // Every click in the extension starts VideoCatcher.exe once more, which hands
 // its link to the open window: many at once must neither be lost nor stop
-// the window. Only on Windows, where there is a window.
+// the window. On Linux the links come one after the other; the names and
+// files are tested all the same.
 async function crowd() {
   const links = Array.from({ length: 12 }, (_, i) => `${site.A}/m/movie.mp4?crowd=${i}`);
   program.crowd(links);
@@ -138,8 +139,10 @@ async function crowd() {
   const end = Date.now() + 90000;
   while (Date.now() < end && !(mine().length >= links.length && mine().every((j) => ["done", "failed"].includes(j.status)))) await sleep(500);
   const got = mine(), done = got.filter((j) => j.status === "done").length, answers = await program.answers();
-  return { name: "crowd", ok: got.length === links.length && done === links.length && answers === true,
-    why: `${links.length} starts at once: ${got.length} in the list, ${done} done, the window ${answers ? "answers" : "stands still"}` };
+  // All twelve have the same name; each must end as a film of its own.
+  const films = new Set(got.flatMap((j) => j.files || []).filter((f) => fs.existsSync(f) && !look(f).broken));
+  return { name: "crowd", ok: got.length === links.length && done === links.length && films.size === links.length && answers === true,
+    why: `${links.length} starts at once: ${got.length} in the list, ${done} done, ${films.size} films, the window ${answers ? "answers" : "stands still"}` };
 }
 
 try {
@@ -155,7 +158,7 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
-  if (program.crowd && (only.length === 0 || only.includes("crowd"))) {
+  if (only.length === 0 || only.includes("crowd")) {
     const t = Date.now(), r = await crowd().catch((e) => ({ name: "crowd", ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);
     console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);

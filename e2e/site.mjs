@@ -135,6 +135,12 @@ export function cases(A, B) {
     { name: "page-heavy", what: "a pasted page with megabytes of pictures written into it, the link behind them", send: "page", ...full,
       html: () => `<img src="data:image/png;base64,${Buffer.from(Array.from({ length: 1500000 }, (_, i) => (i * i * 31 + i * 7919) >> 5 & 255)).toString("base64")}">` +
         `<script>var seen = "${"//a".repeat(200000)}"; window.playerSetup = {"file":"\\/ref\\/fmp4\\/master.m3u8"};</script>` },
+    // Windows programs do not agree on letters: the name must arrive whole,
+    // also the letters no Western code page has.
+    { name: "title-letters", what: "a title with umlauts and Japanese, sent by the extension", send: "best", ...full, title: "Übung größer 東京 Ж", file: /^Übung\.größer\.東京\.Ж(\.\d+)?\.mp4$/,
+      html: () => `<video muted autoplay controls width="640" src="/m/movie.mp4?letters=1"></video>` },
+    { name: "title-letters-page", what: "the same title, the page pasted: yt-dlp names the file", send: "page", ...full, title: "Käse aus Zürich 京都 Я", file: /^Käse\.aus\.Zürich\.京都\.Я\..*mp4$/,
+      html: () => `<video muted autoplay controls width="640" src="/m/movie.mp4?letters=2"></video>` },
     { name: "page-files", what: "a pasted page: one film in two sizes, in an attribute", send: "page", ...full,
       html: () => `<div class="player" data-config="{&quot;mp4&quot;:{&quot;180p&quot;:&quot;/m/small.mp4?res=180p&quot;,&quot;360p&quot;:&quot;/m/movie.mp4?res=360p&quot;}}"></div>` },
     { name: "record-scrambled", what: "parts only the player can read", send: "record", sound: true, min: 20, height: 360,
@@ -233,7 +239,7 @@ export async function startSite(media) {
     if ((m = /^\/case\/([a-z-]+)$/.exec(p))) {
       const c = list.find((x) => x.name === m[1]);
       if (!c) return text(res, "text/plain", "no such case", 404);
-      return text(res, "text/html; charset=utf-8", page("Film " + c.name, c.html(Math.random().toString(36).slice(2))), 200,
+      return text(res, "text/html; charset=utf-8", page(c.title || "Film " + c.name, c.html(Math.random().toString(36).slice(2))), 200,
         c.name === "file-signed" ? { "Set-Cookie": "CloudFront-Signature=abc123; Path=/; HttpOnly" } : {});
     }
     if ((m = /^\/m\/(.+)$/.exec(p))) return sendFile(req, res, path.join(media, m[1]));
