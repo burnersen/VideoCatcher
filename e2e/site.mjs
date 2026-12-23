@@ -133,6 +133,8 @@ export function cases(A, B) {
       html: () => `<p>Film</p><iframe data-lazy="1" data-src="${B}/embed/77" width="640" height="360"></iframe>` },
     { name: "page-script", what: "a pasted page: the link in a script of the page", send: "page", ...full,
       html: () => `<div id="p"></div><script>window.playerSetup = {"sources":[{"file":"\\/ref\\/fmp4\\/master.m3u8","type":"hls"}],"image":"\\/x.jpg"};</script>` },
+    { name: "page-title", what: "a pasted page of a host whose titles are file names, its player in a frame", send: "page", ...full,
+      html: () => `<meta name="og:title" content="KV-1.mp4"><h1 title="KV-1.mp4">KV-1</h1><script>var info = {"fileName":"KV-1.mp4","size":"1 GB"};</script><iframe src="${B}/embed/77"></iframe>` },
     { name: "page-heavy", what: "a pasted page with megabytes of pictures written into it, the link behind them", send: "page", ...full,
       html: () => `<img src="data:image/png;base64,${Buffer.from(Array.from({ length: 1500000 }, (_, i) => (i * i * 31 + i * 7919) >> 5 & 255)).toString("base64")}">` +
         `<script>var seen = "${"//a".repeat(200000)}"; window.playerSetup = {"file":"\\/ref\\/fmp4\\/master.m3u8"};</script>` },

@@ -63,6 +63,10 @@ RE_MEDIA = re.compile(
     rf'''(?ix)
     (?P<url>(?:https?:|(?<![\w+/:]))//[^\s"'<>\\|^`{{}}()\[\]]{{1,2000}}?\.(?:{FILE_EXTS}|{AUDIO_EXTS}|{LIST_EXTS})(?:/?\?[^\s"'<>\\|^`]*)?(?=$|[\s"'<>\\|^`,;)\]}}])
       |(?<=["'(=])/?[\w%~@+-][^\s"'<>\\|^`{{}}()\[\]:]{{0,300}}?\.(?:{FILE_EXTS}|{LIST_EXTS})(?:\?[^\s"'<>\\|^`]*)?(?=["')]))''')
+# What stands before a file name that is only a name: many hosts call a video
+# by its file, <meta name="og:title" content="Film.mp4">, "fileName": "Film.mp4".
+RE_NAMED = re.compile(
+    r'''(?i)(?:content|title|name|alt|label|caption|description|download|placeholder)["']?\s*[:=]\s*["']$''')
 RE_KEYED = re.compile(
     rf'''(?ix)["']?\b(?P<key>{KEYS})["']?\s*[:=]\s*(?P<q>["'])(?P<url>(?:https?:)?//[^\s"'<>\\]+|/[\w%~@+-][^\s"'<>\\]*)(?P=q)''')
 RE_FRAME = re.compile(
@@ -253,6 +257,8 @@ def candidates(page, base):
         for sure, regex in ((True, RE_MEDIA), (False, RE_KEYED)):
             for m in regex.finditer(text):
                 raw = m['url'].strip()
+                if '/' not in raw and RE_NAMED.search(text[max(0, m.start('url') - 40):m.start('url')]):
+                    continue
                 # "/v.mp4?start=" + n: a script puts the piece it wants
                 # behind it; without that it is the whole film.
                 raw = re.sub(r'(?:[?&][\w-]+=)+$', '', raw)
