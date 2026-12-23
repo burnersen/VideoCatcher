@@ -15,13 +15,17 @@
 #  4. A stream that is live says so.
 #
 # Everything read here comes from web pages: it is only ever searched for web
-# links, never run.
+# links, never run. A page on the internet never leads into the own network
+# (own_network): it could reach the router or a service of this computer.
 import base64
 import binascii
+import functools
 import hashlib
 import html as htmllib
+import ipaddress
 import json
 import re
+import socket
 import urllib.parse
 import xml.etree.ElementTree
 
@@ -172,6 +176,22 @@ def layers(page):
         if re.search(r'(?i)https?%3A%2F%2F', t):
             out.append(re.sub(r'(?i)https?%3A%2F%2F[^\s"\'<>&]+', lambda m: urllib.parse.unquote(m[0]), t))
     return out
+
+
+@functools.lru_cache(maxsize=256)
+def own_network(host):
+    """Whether a host is this computer or in the own network, by its address."""
+    try:
+        found = {info[4][0].partition('%')[0] for info in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError):
+        return False  # not known here: nothing can be reached there either, or a proxy asks for it
+    return any(not ipaddress.ip_address(ip).is_global for ip in found)
+
+
+def leads_inside(url, page_url):
+    """A link of a page on the internet to an address in the own network."""
+    host, page_host = (urllib.parse.urlparse(u).hostname or '' for u in (url, page_url))
+    return host != page_host and own_network(host) and not own_network(page_host)
 
 
 class Candidate:
@@ -415,11 +435,22 @@ class VideoCatcherGenericIE(GenericIE, plugin_name='videocatcher'):
                 return info
         return None
 
+    def _vc_open(self, url, page_url, video_id, **kwargs):
+        """Asks for a link of a page, but never for one that leads into the own network."""
+        refused = ExtractorError('The page leads into the own network', expected=True)
+        if leads_inside(url, page_url):
+            raise refused
+        response = super()._request_webpage(url, video_id, **kwargs)
+        if leads_inside(response.url or url, page_url):  # redirected there
+            response.close()
+            raise refused
+        return response
+
     def _vc_look(self, c, page_url, video_id):
         """Opens a link and says what it is, by its first bytes."""
         try:
-            response = super()._request_webpage(c.url, video_id, note=f'Looking into a link of the page ({c.ext or "no extension"})',
-                                                headers={'Referer': page_url, 'Accept-Encoding': 'identity'})
+            response = self._vc_open(c.url, page_url, video_id, note=f'Looking into a link of the page ({c.ext or "no extension"})',
+                                     headers={'Referer': page_url, 'Accept-Encoding': 'identity'})
             head = response.read(512)
             kind = list_kind(head)
             if kind:
@@ -441,7 +472,7 @@ class VideoCatcherGenericIE(GenericIE, plugin_name='videocatcher'):
         """The first video of the page, with all its qualities."""
         group = []
         for c in files:
-            if c.ext in AUDIO_EXTS.split('|'):
+            if c.ext in AUDIO_EXTS.split('|') or leads_inside(c.url, page_url):
                 continue
             if not group:
                 group.append(c)
@@ -474,7 +505,7 @@ class VideoCatcherGenericIE(GenericIE, plugin_name='videocatcher'):
             if ie.ie_key() != 'Generic' and ie.suitable(frame):
                 return self.url_result(smuggle_url(frame, {'referer': page_url}), ie)
         try:
-            response = super()._request_webpage(frame, info_dict.get('id'), note='Reading an embedded player', headers={'Referer': page_url})
+            response = self._vc_open(frame, page_url, info_dict.get('id'), note='Reading an embedded player', headers={'Referer': page_url})
             head = response.read(512)
             kind, ext = list_kind(head), magic_ext(head)
             if ext:
