@@ -27,10 +27,10 @@ func TestParseProgressLines(t *testing.T) {
 		t.Errorf("%+v", l)
 	}
 	// Titles may contain the separator.
-	if l := parseLine("VCITEM 2|10|abc|A | B"); l.Index != 2 || l.Count != 10 || l.Title != "A | B" {
+	if l := parseLine("VCITEM 2|10|abc|NA|A | B"); l.Index != 2 || l.Count != 10 || l.Title != "A | B" {
 		t.Errorf("%+v", l)
 	}
-	if l := parseLine("VCITEM NA|NA|abc|T"); l.Index != 0 || l.Count != 0 {
+	if l := parseLine("VCITEM NA|NA|abc|not_live|T"); l.Index != 0 || l.Count != 0 {
 		t.Errorf("single video: %+v", l)
 	}
 	if l := parseLine(`VCFILE C:\Videos\a b.mp4`); l.Kind != lineFile || l.Path != `C:\Videos\a b.mp4` {

@@ -53,7 +53,7 @@ func TestJobRunsAndFinishes(t *testing.T) {
 		}
 		os.WriteFile(filepath.Join(seenTemp, "x.part"), []byte("half"), 0o644) // ignore: the test checks it is gone
 		return []string{
-			"VCITEM NA|NA|abc|The real title",
+			"VCITEM NA|NA|abc|not_live|The real title",
 			"VCPROG downloading|500|1000|NA|100|5|NA|NA|137",
 			"WARNING: something minor",
 			"VCPROG finished|1000|1000|NA|NA|NA|NA|NA|137",
@@ -227,7 +227,7 @@ func TestSavedListHasNoCookies(t *testing.T) {
 // extension, yt-dlp's title is only the stream file's name (0.2.0).
 func TestOwnNameKeepsTitle(t *testing.T) {
 	r := &fakeRunner{lines: func([]string) []string {
-		return []string{"VCITEM NA|NA|index-f3-v1-a1|index-f3-v1-a1", "VCPROG finished|1000|1000|NA|NA|NA|NA|NA|0"}
+		return []string{"VCITEM NA|NA|index-f3-v1-a1|not_live|index-f3-v1-a1", "VCPROG finished|1000|1000|NA|NA|NA|NA|NA|0"}
 	}}
 	q, _ := newTestQueue(t, r)
 	o := testOptions(t)

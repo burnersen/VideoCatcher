@@ -143,3 +143,27 @@ func isCompanion(rest string) bool {
 	}
 	return false
 }
+
+// freeName is a name (without extension) that no file in dir has yet and
+// that is not in taken (lower case): the name itself, or "name (2)" and so
+// on. Two videos can have the same title; the second must not be taken for
+// the first.
+func freeName(dir, name string, taken map[string]bool) string {
+	used := map[string]bool{}
+	entries, err := os.ReadDir(dir)
+	if err == nil { // no folder yet: nothing is taken
+		for _, e := range entries {
+			_, base, _ := splitName(e.Name())
+			used[strings.ToLower(base)] = true
+		}
+	}
+	free := func(n string) bool { n = strings.ToLower(n); return !used[n] && !taken[n] }
+	if free(name) {
+		return name
+	}
+	for i := 2; ; i++ {
+		if n := fmt.Sprintf("%s (%d)", name, i); free(n) {
+			return n
+		}
+	}
+}

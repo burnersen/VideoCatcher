@@ -65,6 +65,17 @@ type intakeRequest struct {
 	// reading it is checked and written into files for yt-dlp.
 	List      string   `json:"list,omitempty"`
 	ListFiles []string `json:"-"`
+	// Lists are the player's copies of the lists behind URL (the first one)
+	// and of its qualities, only from the extension: a second way when the
+	// link no longer works (ways.go).
+	Lists     []knownList `json:"lists,omitempty"`
+	ListLater bool        `json:"-"`
+	// SoundURL is the sound of a video whose picture and sound are two
+	// files, which only the player joins.
+	SoundURL string `json:"soundUrl,omitempty"`
+	// Recording is the name of a recording the helper wrote (record.go);
+	// URL is then the page it was made on.
+	Recording string `json:"recording,omitempty"`
 	// Problem: the request was read, but cannot become a download (its list
 	// was refused). The window says why instead of staying silent after
 	// the browser said "sent".
@@ -161,6 +172,9 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 		req.Source = "protocol" // anything that does not say where it is from waits for the user
 	}
 	req.Title = clip(req.Title, maxTitleLen)
+	if req.Recording != "" && !recordingID.MatchString(req.Recording) {
+		return intakeRequest{}, fmt.Errorf("not a recording: %q", req.Recording)
+	}
 	if req.Cookies != "" {
 		if req.CookieFile, err = in.writeCookies(req.Cookies); err != nil {
 			in.logger.Warn("cookies not used", "err", err) // the link still goes, only without login
@@ -204,7 +218,18 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 			return req, nil
 		}
 		req.ListFiles = files
+	} else if len(req.Lists) > 0 {
+		files, lerr := writeKnownLists(req.Lists, in.writeSecret)
+		if lerr != nil {
+			in.logger.Info("player's lists not kept", "err", lerr) // only a second way: the link still goes
+			for _, f := range files {
+				os.Remove(f) // ignore: a leftover is removed at the next start (removeOrphans)
+			}
+			files = nil
+		}
+		req.ListFiles, req.ListLater = files, len(files) > 0
 	}
+	req.Lists = nil
 	return req, nil
 }
 

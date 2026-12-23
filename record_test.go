@@ -1,0 +1,294 @@
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeFFmpeg writes all its inputs one after the other into its output. The
+// real one is in e2e/.
+type fakeFFmpeg struct {
+	mu     sync.Mutex
+	calls  [][]string
+	refuse string // an output with this ending fails
+	ytdlp  func(ctx context.Context, args []string, onLine func(bool, string)) error
+}
+
+func (f *fakeFFmpeg) Run(ctx context.Context, exe string, args []string, onLine func(bool, string)) error {
+	if f.ytdlp != nil && !strings.Contains(exe, "ffmpeg") {
+		return f.ytdlp(ctx, args, onLine)
+	}
+	f.mu.Lock()
+	f.calls = append(f.calls, args)
+	f.mu.Unlock()
+	out := args[len(args)-1]
+	if f.refuse != "" && strings.HasSuffix(out, f.refuse) {
+		onLine(true, "cannot hold this")
+		return errors.New("exit status 1")
+	}
+	var all []byte
+	for i, a := range args {
+		if a == "-i" {
+			b, err := os.ReadFile(args[i+1])
+			if err != nil {
+				return err
+			}
+			all = append(all, b...)
+		}
+	}
+	return os.WriteFile(out, all, 0o600)
+}
+
+func writeRecording(t *testing.T, data, id string, lines []recordLine, bodies [][]byte) string {
+	t.Helper()
+	r, err := newRecorder(data, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, l := range lines {
+		if err := r.add(l, bodies[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.close(); err != nil {
+		t.Fatal(err)
+	}
+	return r.dir
+}
+
+var (
+	testRecID = strings.Repeat("ab", 16)
+	filler    = strings.Repeat("x", minKeepBytes)
+)
+
+func TestAssemble(t *testing.T) {
+	dir := t.TempDir()
+	video, sound := testStart(1000, "avc1"), testStart(1000, "mp4a")
+	rec := writeRecording(t, dir, testRecID, []recordLine{
+		{What: "track", Source: 1, Track: 1, Mime: "video/mp4"}, // an advert
+		{What: "data", Source: 1, Track: 1}, {What: "data", Source: 1, Track: 1},
+		{What: "track", Source: 2, Track: 1, Mime: "video/mp4"}, {What: "track", Source: 2, Track: 2, Mime: "audio/mp4"},
+		{What: "data", Source: 2, Track: 1}, {What: "data", Source: 2, Track: 2},
+		{What: "data", Source: 2, Track: 1}, {What: "data", Source: 2, Track: 1}, {What: "data", Source: 2, Track: 2},
+		{What: "track", Source: 3, Track: 1}, // a player that never got anything
+	}, [][]byte{
+		nil, video, testPiece(0, 5, 1000, "advert"),
+		nil, nil,
+		video, sound,
+		testPiece(30_000, 30, 1000, filler+"second"), testPiece(0, 30, 1000, "first"), testPiece(0, 60, 1000, "sound"),
+		nil,
+	})
+	// The PC went off in the middle of a line.
+	f, err := os.OpenFile(filepath.Join(rec, recordIndex), os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(`{"w":"da`)
+	f.Close()
+
+	r := &fakeFFmpeg{}
+	work, out := t.TempDir(), t.TempDir()
+	var steps []int64
+	a := &assembler{r: r, ffmpeg: "ffmpeg", work: work, logger: slog.New(slog.DiscardHandler), step: func(done, total int64) { steps = append(steps, done*100/total) }}
+	files, gaps, err := a.assemble(context.Background(), rec, out, "Film")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || filepath.Base(files[0]) != "Film.mp4" || gaps != 0 {
+		t.Fatalf("files %v, %d gaps (the advert has to stay out)", files, gaps)
+	}
+	got, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, second, snd := bytes.Index(got, []byte("first")), bytes.Index(got, []byte("second")), bytes.Index(got, []byte("sound"))
+	if first < 0 || first > second || second > snd || bytes.Contains(got, []byte("advert")) {
+		t.Errorf("order: %d %d %d", first, second, snd)
+	}
+	if len(steps) != 3 || steps[2] != 100 {
+		t.Errorf("steps %v", steps)
+	}
+
+	// Nothing usable in it.
+	empty := writeRecording(t, dir, strings.Repeat("cd", 16), []recordLine{{What: "track", Source: 1, Track: 1}}, [][]byte{nil})
+	a = &assembler{r: r, ffmpeg: "ffmpeg", work: work, logger: slog.New(slog.DiscardHandler)}
+	if _, _, err := a.assemble(context.Background(), empty, out, "Film"); !errors.Is(err, errEmptyRecording) {
+		t.Errorf("empty recording: %v", err)
+	}
+}
+
+// A change of quality has a new start in the middle: through MPEG-TS where
+// that can hold it, else through FFmpeg's list.
+func TestAssembleQualityChange(t *testing.T) {
+	for codec, want := range map[string]string{"avc1": ".ts", "vp09": ".mkv"} {
+		low, high := testStart(1000, codec+"low"), testStart(1000, codec+"high")
+		rec := writeRecording(t, t.TempDir(), testRecID, []recordLine{
+			{What: "data", Source: 1, Track: 1}, {What: "data", Source: 1, Track: 1}, {What: "data", Source: 1, Track: 1}, {What: "data", Source: 1, Track: 1},
+		}, [][]byte{low, testPiece(0, 4, 1000, filler), high, testPiece(4000, 4, 1000, filler)})
+		r := &fakeFFmpeg{}
+		a := &assembler{r: r, ffmpeg: "ffmpeg", work: t.TempDir(), logger: slog.New(slog.DiscardHandler)}
+		files, _, err := a.assemble(context.Background(), rec, t.TempDir(), "Film")
+		if codec == "vp09" && errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		last := r.calls[len(r.calls)-1]
+		if in := last[slices.Index(last, "-i")+1]; !strings.HasSuffix(in, want) {
+			t.Errorf("%s: joined through %s, %v, %v", codec, in, files, err)
+		}
+	}
+}
+
+func TestRecorderLimits(t *testing.T) {
+	r, err := newRecorder(t.TempDir(), testRecID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range []recordLine{{What: "data", Source: 0, Track: 1}, {What: "data", Source: 1, Track: -4}, {What: "data", Source: maxRecSource + 1, Track: 1}, {What: "track", Source: 1, Track: maxRecTrack + 1}} {
+		if err := r.add(l, []byte("x")); err == nil {
+			t.Errorf("%+v taken", l)
+		}
+	}
+	if err := r.add(recordLine{What: "data", Source: 1, Track: 1}, nil); err != nil || r.bytes != 0 {
+		t.Errorf("an empty piece: %v", err)
+	}
+	if err := r.drop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(r.dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("thrown away, but still there: %v", err)
+	}
+}
+
+// From the browser's messages to the finished file.
+func TestRecordingFromHelperToFile(t *testing.T) {
+	h, started := testHost(t)
+	r := &fakeFFmpeg{}
+	q, data := newTestQueue(t, r)
+	h.data, h.inbox = data, filepath.Join(data, "inbox")
+	var in []byte
+	for _, m := range []nativeMessage{
+		{Type: "record-data", Source: 1, Track: 1, Data: []byte("early")},
+		{Type: "record", URL: "https://example.org/watch", PageURL: "https://example.org/watch", Title: "A film", FileName: "A film"},
+		{Type: "record", URL: "https://example.org/watch"},
+		{Type: "record-track", Source: 1, Track: 1, Mime: "video/mp4"},
+		{Type: "record-data", Source: 1, Track: 1, Data: testStart(1000, "avc1")},
+		{Type: "record-data", Source: 1, Track: 1, Data: testPiece(0, 4, 1000, filler)},
+		{Type: "record-data", Source: 1, Track: 99, Data: []byte("x")},
+		{Type: "record-data", Source: 1, Track: 1, Data: testPiece(60_000, 4, 1000, "late")},
+	} {
+		in = append(in, message(t, m)...)
+	}
+	// No "record-end": the browser was closed. What is there counts.
+	var out bytes.Buffer
+	if err := h.serve(bytes.NewReader(in), &out); err != nil {
+		t.Fatal(err)
+	}
+	var ok string
+	for _, x := range replies(t, out.Bytes()) {
+		ok += map[bool]string{true: "+", false: "-"}[x.OK]
+	}
+	if ok != "-+-+++-+" || len(*started) != 1 {
+		t.Fatalf("replies %s, started %v", ok, *started)
+	}
+	req, err := (&intake{inbox: h.inbox, cookies: filepath.Join(data, "cookies"), logger: h.logger}).readRequest((*started)[0])
+	if err != nil || !recordingID.MatchString(req.Recording) {
+		t.Fatalf("request %+v, %v", req, err)
+	}
+	j, err := q.AddWith(req.URL, testOptions(t), req.Source, req.Referer, req.Title, req.CookieFile, jobExtras{PageURL: req.PageURL, Recording: req.Recording})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the film", func() bool { return isFinished(jobByID(q, j.ID).Status) })
+	got := jobByID(q, j.ID)
+	if got.Status != jobDone || len(got.Files) != 1 || !strings.HasPrefix(filepath.Base(got.Files[0]), "A") || got.Missing != 1 || !strings.HasPrefix(got.Error, recGapsMsg) {
+		t.Fatalf("%+v", got)
+	}
+	if left, err := os.ReadDir(recordingsDir(data)); err != nil || len(left) != 0 {
+		t.Errorf("the recording is still there: %v, %v", left, err)
+	}
+}
+
+func TestRecordingCancelAndEmpty(t *testing.T) {
+	h, started := testHost(t)
+	h.data = t.TempDir()
+	begin := nativeMessage{Type: "record", URL: "https://example.org/watch"}
+	data := nativeMessage{Type: "record-data", Source: 1, Track: 1, Data: []byte("x")}
+	for name, c := range map[string]struct {
+		in   []nativeMessage
+		want nativeReply
+	}{
+		"cancelled": {[]nativeMessage{begin, data, {Type: "record-cancel"}}, nativeReply{OK: true}},
+		"empty":     {[]nativeMessage{begin, {Type: "record-end"}}, nativeReply{Error: "nothing was recorded", Code: "empty"}},
+		"no link":   {[]nativeMessage{{Type: "record", URL: "file:///etc/passwd"}}, nativeReply{Code: "bad-link"}},
+	} {
+		var rep nativeReply
+		for _, m := range c.in {
+			rep = h.handle(m)
+		}
+		if rep.OK != c.want.OK || rep.Code != c.want.Code || h.rec != nil {
+			t.Errorf("%s: %+v", name, rep)
+		}
+	}
+	if left, _ := os.ReadDir(recordingsDir(h.data)); len(left) != 0 || len(*started) != 0 { // ignore the error: no folder is fine too
+		t.Errorf("left behind: %v, started %v", left, *started)
+	}
+}
+
+// A recording that cannot be made into a film stays, so "Try again" can.
+func TestRecordingStaysWhenItFails(t *testing.T) {
+	r := &fakeFFmpeg{refuse: ".mp4"}
+	q, data := newTestQueue(t, r)
+	dir := writeRecording(t, data, testRecID, []recordLine{{What: "data", Source: 1, Track: 1}, {What: "data", Source: 1, Track: 1}},
+		[][]byte{testStart(1000, "avc1"), testPiece(0, 4, 1000, filler)})
+	r.mu.Lock()
+	r.refuse = "" // set below: both containers
+	r.mu.Unlock()
+	broken := &assembler{r: refuseAll{}, ffmpeg: "ffmpeg", work: t.TempDir(), logger: slog.New(slog.DiscardHandler)}
+	if _, _, err := broken.assemble(context.Background(), dir, t.TempDir(), "Film"); err == nil {
+		t.Fatal("no error")
+	}
+	if _, err := os.Stat(filepath.Join(dir, recordIndex)); err != nil {
+		t.Fatalf("the recording is gone: %v", err)
+	}
+	j, err := q.AddWith("https://example.org/watch", testOptions(t), "extension", "", "Film", "", jobExtras{Recording: testRecID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the film", func() bool { return jobByID(q, j.ID).Status == jobDone })
+}
+
+type refuseAll struct{}
+
+func (refuseAll) Run(context.Context, string, []string, func(bool, string)) error {
+	return errors.New("exit status 1")
+}
+
+func TestRecordingWithoutJobGoes(t *testing.T) {
+	q, data := newTestQueue(t, &fakeRunner{})
+	old, young := strings.Repeat("0a", 16), strings.Repeat("0b", 16)
+	for _, id := range []string{old, young} {
+		writeRecording(t, data, id, []recordLine{{What: "data", Source: 1, Track: 1}}, [][]byte{[]byte("x")})
+	}
+	past := time.Now().Add(-keepRecords - time.Hour)
+	if err := os.Chtimes(filepath.Join(recordingsDir(data), old, recordIndex), past, past); err != nil {
+		t.Fatal(err)
+	}
+	q.removeOrphans()
+	left, err := os.ReadDir(recordingsDir(data))
+	if err != nil || len(left) != 1 || left[0].Name() != young {
+		t.Errorf("left %v, %v", left, err)
+	}
+}

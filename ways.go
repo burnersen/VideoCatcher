@@ -1,0 +1,147 @@
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+// The ways a download can go. A link that does not work as it is often works
+// another way: with yt-dlp answering like a browser, with the list the
+// player already had, with another quality, or from the page the video was
+// found on. After a failed run the queue asks nextWay what to try next. Each
+// way is tried once; what yt-dlp said before stays with the job, and the
+// message at the end takes all of it into account (explainEnd).
+//
+//	why the run failed                     what is tried next
+//	a part of the stream is gone (404)     the same, leaving that part out
+//	the site lets only browsers in (403)   the same, answering like a browser
+//	the link is used up or too old         the list the player had, as text
+//	the link is no good                    the page it was found on
+//	this quality cannot be loaded          the next quality that can
+//
+// Trouble on the way to the site (no connection) is another matter: the
+// same run is repeated after a pause (retryDelays in queue.go).
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+)
+
+// runResult is how one run of yt-dlp ended.
+type runResult struct {
+	err      error
+	errLines []string // yt-dlp's error lines
+	again    bool     // trouble on the way to the site: the same once more, later
+	gap      bool     // a part is missing on the server for good
+	missing  int      // parts that were left out
+	kept     []string // files made from what a stopped or broken live stream had so far
+	recorded bool     // a recording from the browser, no run of yt-dlp
+}
+
+// way is one more try: the words for the window and for the details.
+type way struct{ stage, follow string }
+
+// nextWay picks what a failed job tries next and notes it in the job, or
+// says there is nothing left. It may shorten r.errLines: a try that never
+// reached the site has nothing to say about it.
+func nextWay(j *Job, r *runResult) (way, bool) {
+	if r.gap && !j.SkipGaps {
+		j.SkipGaps = true
+		return way{"parts are missing on the server, going on without them", "without the missing parts"}, true
+	}
+	if j.AsBrowser && !j.NoBrowser && cannotImpersonate(r.errLines) {
+		// This yt-dlp has nothing to answer like a browser with. The try
+		// did not reach the site, so what the site said before counts.
+		j.NoBrowser = true
+		r.errLines = append([]string{}, j.before...)
+	}
+	if !j.AsBrowser && wantsBrowser(r.errLines) {
+		// The site lets browsers in and turned yt-dlp away: once more,
+		// answering like the browser the link comes from.
+		j.AsBrowser = true
+		return way{"site wants a browser, trying as one", "as a browser"}, true
+	}
+	dead := linkDead(r.errLines)
+	if dead && j.ListLater && !j.UseList && !j.ViaPage && len(j.ListNames) > 0 {
+		// A link that opens once, or not for long: the player's own copy
+		// of the list still names all parts.
+		j.UseList = true
+		return way{"link refused, trying the player's list", "the list the player had"}, true
+	}
+	hasPage := dead && !j.ViaPage && j.PageURL != ""
+	if hasPage && (linkRefused(r.errLines) || !dataRefused(r.errLines)) {
+		// A link with a token that is no longer good, or one that is no
+		// video at all: the page it was found on, with the same login.
+		j.ViaPage = true
+		return way{"link refused, trying the page instead", "the page the video was found on"}, true
+	}
+	if !j.CheckFormats && dataRefused(r.errLines) && !worthAnotherTry(r.errLines) {
+		j.CheckFormats = true
+		return way{"this quality does not load, looking for one that does", "another quality"}, true
+	}
+	if hasPage {
+		j.ViaPage = true
+		return way{"link refused, trying the page instead", "the page the video was found on"}, true
+	}
+	return way{}, false
+}
+
+// --- parts of a stream that are missing on the server ---
+
+const (
+	goneTries      = 3 // asked this often, a part that is "not found" stays that way
+	minMissing     = 2 // a short video may miss this many parts
+	maxMissingPart = 20
+)
+
+// maxMissing: more missing parts than this (one in maxMissingPart) are no
+// gaps any more, but a stream that is not there.
+func maxMissing(total int) int { return max(minMissing, total/maxMissingPart) }
+
+var (
+	partRetry = regexp.MustCompile(`Got error: HTTP Error (\d{3})\b.*Retrying fragment (\d+) \((\d+)/`)
+	partSkip  = regexp.MustCompile(`Skipping fragment (\d+)`)
+	partTotal = regexp.MustCompile(`^\[\w+\] Total fragments: (\d+)`)
+	partGone  = regexp.MustCompile(`fragment \d+ not found, unable to continue`)
+)
+
+// partsWatch reads what yt-dlp says about the parts of a stream while it
+// loads them. A run stops early when a part is gone for good: yt-dlp alone
+// would ask for it ten times, with longer and longer pauses.
+type partsWatch struct {
+	skipping bool // this run leaves missing parts out
+	total    int  // parts of the file being loaded
+	missing  int  // left out in this file
+	before   int  // left out in the files before (sound, other videos)
+	gone     bool // stop: a part is not there
+	tooMany  bool // stop: too many are not there
+}
+
+// line looks at one line and says whether the run should stop.
+func (w *partsWatch) line(s string) (stop bool) {
+	if m := partTotal.FindStringSubmatch(s); m != nil {
+		w.before, w.missing = w.before+w.missing, 0
+		w.total, _ = strconv.Atoi(m[1]) // ignore: the pattern allows only digits
+		return false
+	}
+	if w.skipping {
+		if partSkip.MatchString(s) {
+			w.missing++
+			w.tooMany = w.missing > maxMissing(w.total)
+		}
+		return w.tooMany
+	}
+	if m := partRetry.FindStringSubmatch(s); m != nil && (m[1] == "404" || m[1] == "410") {
+		if n, _ := strconv.Atoi(m[3]); n >= goneTries { // ignore: only digits
+			w.gone = true
+		}
+	}
+	return w.gone
+}
+
+func (w *partsWatch) all() int { return w.before + w.missing }
+
+// tooManyMissing is the error line for a stream that is not really there.
+func tooManyMissing(w *partsWatch) string {
+	return fmt.Sprintf("too many parts of the stream are missing (%d of %d)", w.missing, w.total)
+}

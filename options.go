@@ -288,6 +288,10 @@ type jobPaths struct {
 	// FileURLs lets yt-dlp read file links: the link is then a list this
 	// program wrote itself (memlist.go), never one from outside.
 	FileURLs bool
+	// SkipGaps leaves out parts of a stream the server does not have;
+	// CheckFormats asks for a quality that really loads (ways.go).
+	SkipGaps     bool
+	CheckFormats bool
 }
 
 // buildArgs turns the options into yt-dlp's argument list. The link comes
@@ -297,6 +301,7 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 		"--ignore-config", // a yt-dlp.conf somewhere on the PC must not change what the window shows
 		"--color", "never",
 		"--newline", "--progress", "--no-simulate",
+		"--no-quiet", // --print alone would hide what the queue listens to (partsWatch)
 		"--progress-template", "download:" + progressTemplate,
 		"--progress-template", "postprocess:" + postTemplate,
 		"--print", "before_dl:" + itemTemplate,
@@ -307,10 +312,20 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 		"-o", o.outputTemplate(),
 		"-N", strconv.Itoa(o.Fragments),
 		// A stream is hundreds of pieces. Wait a little longer before each
-		// new try, and never write a file with a piece missing: the job
-		// fails instead and picks up where it stopped on the next try.
+		// new try, and never leave one out in silence: a run stops at a
+		// missing piece, and only then goes on without it (ways.go).
 		"--retry-sleep", "fragment:exp=1:20",
-		"--abort-on-unavailable-fragments",
+	}
+	if jp.SkipGaps {
+		a = append(a, "--skip-unavailable-fragments", "--fragment-retries", "3")
+	} else {
+		a = append(a, "--abort-on-unavailable-fragments")
+	}
+	if jp.CheckFormats {
+		a = append(a, "--check-formats")
+	}
+	if ts.Plugins != "" {
+		a = append(a, "--plugin-dirs", ts.Plugins)
 	}
 	if runtime.GOOS == "windows" {
 		a = append(a, "--windows-filenames")

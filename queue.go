@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -97,6 +98,29 @@ type Job struct {
 	// this yt-dlp cannot do that, so it is not asked again.
 	AsBrowser bool `json:"asBrowser,omitempty"`
 	NoBrowser bool `json:"noBrowser,omitempty"`
+	// More ways a job can go (ways.go). ListLater: the files in ListNames
+	// are the player's copy of the list behind the link; they are used
+	// only when the link itself fails (UseList). SkipGaps: go on without
+	// parts the server does not have; Missing counts them. CheckFormats:
+	// take a quality that really loads.
+	ListLater    bool `json:"listLater,omitempty"`
+	UseList      bool `json:"useList,omitempty"`
+	SkipGaps     bool `json:"skipGaps,omitempty"`
+	CheckFormats bool `json:"checkFormats,omitempty"`
+	Missing      int  `json:"missing,omitempty"`
+	// Live: a live stream. It has no end to wait for; stopping it keeps
+	// what was recorded (keep.go).
+	Live bool `json:"live,omitempty"`
+	// RunName is the file name this job uses: Options.FileName, or that
+	// with a number when another file or job has it. It stays the same
+	// over all tries, so parts continue.
+	RunName string `json:"runName,omitempty"`
+	// SoundURL is the sound of a video whose picture and sound are two
+	// files (from the extension).
+	SoundURL string `json:"soundUrl,omitempty"`
+	// Recording is the name of a recording made in the browser (record.go):
+	// nothing is downloaded, the film is made of what is there.
+	Recording string `json:"recording,omitempty"`
 
 	follow string   // set for a try the job starts by itself: what it tries; the details of the tries before stay
 	before []string // yt-dlp's error lines of those tries, for the message at the end
@@ -112,6 +136,9 @@ type jobExtras struct {
 	UserAgent  string // the browser's own name for itself
 	HeaderFile string // request headers for yt-dlp, written by intake.go
 	ListFiles  []string
+	ListLater  bool // the list is the player's copy of what is behind the link
+	SoundURL   string
+	Recording  string
 }
 
 // Limits (05 K9).
@@ -133,6 +160,7 @@ type queue struct {
 	ts        toolSet
 	have      func(tool string) bool
 	tempRoot  string // parts of unfinished downloads
+	recRoot   string // recordings from the browser (nativehost.go writes them)
 	cookieDir string // cookie files from the extension (intake.go writes them)
 	file      string // queue.json
 	logger    *slog.Logger
@@ -155,7 +183,7 @@ type queue struct {
 
 func newQueue(r runner, ts toolSet, have func(string) bool, dataDir string, logger *slog.Logger) *queue {
 	return &queue{r: r, ts: ts, have: have, logger: logger, parallel: 2, delays: retryDelays,
-		tempRoot: filepath.Join(dataDir, "partial"), cookieDir: filepath.Join(dataDir, "cookies"),
+		tempRoot: filepath.Join(dataDir, "partial"), recRoot: recordingsDir(dataDir), cookieDir: filepath.Join(dataDir, "cookies"),
 		file: filepath.Join(dataDir, "queue.json"), cancel: map[string]context.CancelFunc{},
 		lastSent: map[string]time.Time{}, pausing: map[string]bool{}}
 }
@@ -280,6 +308,11 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 		Source: source, Referer: referer, Options: o, Status: jobWaiting, Stage: "waiting",
 		Added: time.Now(), Files: []string{}, Details: []string{}, ETA: -1, cookieFile: cookieFile,
 		headerFile: x.HeaderFile, UserAgent: x.UserAgent}
+	if recordingID.MatchString(x.Recording) {
+		j.Recording = x.Recording
+	} else if sound, serr := checkURL(x.SoundURL); serr == nil {
+		j.SoundURL = sound
+	}
 	if cookieFile != "" && filepath.Dir(cookieFile) == q.cookieDir {
 		j.CookieName = filepath.Base(cookieFile)
 	}
@@ -291,6 +324,7 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 			j.listFiles, j.ListNames = append(j.listFiles, f), append(j.ListNames, filepath.Base(f))
 		}
 	}
+	j.ListLater = x.ListLater && len(j.ListNames) > 0
 	if page, perr := checkURL(x.PageURL); perr == nil && page != u {
 		j.PageURL = page
 	}
@@ -340,8 +374,9 @@ func fileExists(p string) bool {
 // files older than a minute go.
 func (q *queue) removeOrphans() {
 	q.mu.Lock()
-	keepParts, keepCookies := map[string]bool{}, map[string]bool{}
+	keepParts, keepCookies, keepRecs := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, j := range q.jobs {
+		keepRecs[j.Recording] = true // also of a job that failed: it can try again
 		if !isFinished(j.Status) {
 			keepParts[j.ID] = true
 			for _, f := range append([]string{j.cookieFile, j.headerFile}, j.listFiles...) {
@@ -357,6 +392,16 @@ func (q *queue) removeOrphans() {
 			if e.IsDir() && !keepParts[e.Name()] {
 				os.RemoveAll(filepath.Join(q.tempRoot, e.Name())) // ignore: tried again next start
 			}
+		}
+	}
+	if entries, err := os.ReadDir(q.recRoot); err == nil {
+		for _, e := range entries {
+			// One that is being made right now has a young index.
+			info, err := os.Stat(filepath.Join(q.recRoot, e.Name(), recordIndex))
+			if keepRecs[e.Name()] || err == nil && time.Since(info.ModTime()) < keepRecords {
+				continue
+			}
+			os.RemoveAll(filepath.Join(q.recRoot, e.Name())) // ignore: tried again next start
 		}
 	}
 	if entries, err := os.ReadDir(q.cookieDir); err == nil {
@@ -468,7 +513,10 @@ func (q *queue) startLocked(j *Job) {
 		j.Details, j.before = []string{}, nil
 	}
 	j.Speed, j.ETA, j.Files, j.Next, j.RetryAt = 0, -1, []string{}, false, time.Time{}
-	j.Size, j.Skipped = 0, 0
+	j.Size, j.Skipped, j.Missing = 0, 0, 0
+	if j.Options.FileName != "" && j.Options.Playlist != "all" && j.RunName == "" {
+		j.RunName = freeName(j.Options.OutputDir, j.Options.FileName, q.namesInUseLocked(j))
+	}
 	if j.Resumable {
 		j.Stage = "continuing" // the numbers stay until yt-dlp reports its own
 	} else {
@@ -485,6 +533,10 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	defer q.wg.Done()
 	q.notify(j)
 	temp := filepath.Join(q.tempRoot, id)
+	if j.Recording != "" {
+		q.runRecording(ctx, id, temp, j)
+		return
+	}
 	var errLines []string
 	jp := jobPaths{Temp: temp}
 	var list string
@@ -492,27 +544,46 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	if q.proxy != nil {
 		jp.Proxy = q.proxy()
 	}
+	jp.SkipGaps, jp.CheckFormats = j.SkipGaps, j.CheckFormats
 	link, referer := j.URL, j.Referer
+	fromList := list != "" && (!j.ListLater || j.UseList) && !j.ViaPage
 	if j.ViaPage {
 		// The page instead of the link found on it: the login (cookies,
 		// browser) still counts, what belonged to the request of the link
 		// does not.
 		link, referer, jp.Headers = j.PageURL, "", ""
-	} else if list != "" {
-		// A list the player built in memory: yt-dlp reads the file made of
-		// it. The link of the job stays the player's page, for the list.
+	} else if fromList {
+		// A list the player built in memory, or its copy of the list
+		// behind the link: yt-dlp reads the file made of it. The link of
+		// the job stays what it is, for the window.
 		link, jp.FileURLs = fileURL(list), true
+	} else if j.SoundURL != "" {
+		link = pairLink(j.URL, j.SoundURL)
 	}
 	if j.AsBrowser && !j.NoBrowser {
 		jp.Impersonate = browserTarget(j.UserAgent)
 	}
+	if j.RunName != "" {
+		j.Options.FileName = j.RunName
+	}
 	args := buildArgs(j.Options, link, q.ts, q.have, jp, referer, j.UserAgent)
 	q.logger.Info("download started", "id", id, "host", hostOf(j.URL))
 
+	var res runResult
+	if j.Live && j.Resumable {
+		// VideoCatcher ended in the middle of a live stream: what it had
+		// becomes a file of its own before the stream goes on.
+		res.kept = q.keep(id, temp, j.Options)
+		os.RemoveAll(temp) // ignore: yt-dlp writes over what is left
+	}
+	parts := partsWatch{skipping: j.SkipGaps}
+	runCtx, stopRun := context.WithCancel(ctx) // stopRun ends this run, not the job
+	defer stopRun()
 	err := os.MkdirAll(temp, 0o700)
 	if err == nil {
+		go q.watchLive(runCtx, id, temp)
 		hide := secretOf(jp.Proxy)
-		err = q.r.Run(ctx, q.ts.YtDlp, args, func(_ bool, line string) {
+		err = q.r.Run(runCtx, q.ts.YtDlp, args, func(_ bool, line string) {
 			if hide != "" {
 				// yt-dlp may name its proxy in an error; the password stays here.
 				line = strings.ReplaceAll(line, hide, "***")
@@ -527,7 +598,10 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 				errLines = append(errLines, l.Text)
 			case lineOther:
 				if line != "" {
-					q.logger.Debug("yt-dlp", "id", id, "line", line)
+					q.logger.Debug("yt-dlp", "id", id, "line", linkQuery.ReplaceAllString(line, "$1?..."))
+				}
+				if parts.line(line) {
+					stopRun()
 				}
 				return
 			}
@@ -537,23 +611,237 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		err = fileError(err, "create the folder for unfinished parts", temp)
 	}
 
+	res.missing = parts.all()
+	if ctx.Err() == nil {
+		switch {
+		case parts.tooMany:
+			errLines = append(errLines, tooManyMissing(&parts))
+		case err != nil && !j.SkipGaps:
+			said := strings.Join(errLines, "\n")
+			res.gap = parts.gone || partGone.MatchString(said) && !linkRefused(errLines)
+		case err == nil:
+			if errLines = q.dropPages(id, errLines); len(errLines) > 0 && q.fileCount(id) == 0 {
+				err = errors.New("no video in what was downloaded")
+			}
+		}
+	}
+	res.err, res.errLines = err, errLines
+	if err != nil && q.wantsKept(id) {
+		res.kept = append(res.kept, q.keep(id, temp, j.Options)...)
+	}
+
 	// The parts stay for a later run when the job was paused, VideoCatcher
 	// ends, or the job tries again by itself; otherwise they go, however
 	// the job ended.
-	again := err != nil && ctx.Err() == nil && q.triesAgain(id, errLines)
+	res.again = err != nil && ctx.Err() == nil && len(res.kept) == 0 && !res.gap && q.triesAgain(id, errLines)
+	goesOn := res.again || res.gap && !j.SkipGaps
 	// Also after an error: a playlist of which one entry failed still has
 	// its other files, and they get their names like the rest. Not before
 	// another try: yt-dlp skips what is there by its own names.
-	if ctx.Err() == nil && !again && j.Options.CleanNames {
+	if ctx.Err() == nil && !goesOn && j.Options.CleanNames {
 		q.tidyFiles(id)
 	}
-	if !again && !q.keepsParts(id, ctx) {
+	if !goesOn && (len(res.kept) > 0 || !q.keepsParts(id, ctx)) {
 		if rerr := os.RemoveAll(temp); rerr != nil {
 			q.logger.Warn("cannot remove unfinished parts", "dir", temp, "err", rerr)
 		}
 	}
-	q.finish(id, ctx, err, errLines, again)
+	q.finish(id, ctx, res)
 }
+
+// runRecording makes the film of a recording. The recording itself stays
+// until that worked, so "Try again" can.
+func (q *queue) runRecording(ctx context.Context, id, temp string, j Job) {
+	dir := filepath.Join(q.recRoot, j.Recording)
+	q.setStage(id, "putting the recording together")
+	name := j.RunName
+	if name == "" {
+		name = safeFileName(j.Title)
+	}
+	if name == "" {
+		name = "recording " + j.Added.Format("2006-01-02 15.04")
+	}
+	a := &assembler{r: q.r, ffmpeg: q.ts.FFmpeg, work: temp, logger: q.logger}
+	a.step = func(done, total int64) {
+		q.mu.Lock()
+		if j := q.findLocked(id); j != nil && total > 0 {
+			j.Done, j.Total, j.Percent = done, total, float64(done)*90/float64(total)
+		}
+		q.mu.Unlock()
+	}
+	var files []string
+	var gaps int
+	var err error
+	if !q.have("ffmpeg") {
+		err = userError(errors.New("ffmpeg is missing"), "The recording needs FFmpeg", "Install it in the settings, then try again. The recording is kept until then.")
+	} else if err = os.MkdirAll(temp, 0o700); err != nil {
+		err = fileError(err, "create the folder for unfinished parts", temp)
+	} else {
+		files, gaps, err = a.assemble(ctx, dir, j.Options.OutputDir, name)
+	}
+	if rerr := os.RemoveAll(temp); rerr != nil {
+		q.logger.Warn("cannot remove unfinished parts", "dir", temp, "err", rerr)
+	}
+	if err == nil {
+		if j.Options.CleanNames {
+			for i, f := range files {
+				if n, terr := tidyFile(f); terr == nil { // ignore: the file keeps the name it has
+					files[i] = n
+				}
+			}
+		}
+		if rerr := os.RemoveAll(dir); rerr != nil {
+			q.logger.Warn("cannot remove the recording", "err", rerr)
+		}
+		q.mu.Lock()
+		if j := q.findLocked(id); j != nil {
+			j.Files = files
+			j.Recording = ""
+		}
+		q.mu.Unlock()
+	} else if ctx.Err() == nil {
+		var ue *UserError
+		switch {
+		case errors.Is(err, errEmptyRecording) || errors.Is(err, fs.ErrNotExist):
+			err = userError(err, "There is no video in the recording", "Record it again: start the video after the page has loaded, and let it play to the end.")
+		case !errors.As(err, &ue):
+			err = userError(err, "The recording could not be made into a video", "Try again. If it stays, record it once more, or open an issue with the log.")
+		}
+	}
+	q.finish(id, ctx, runResult{err: err, missing: gaps, recorded: true})
+}
+
+// namesInUseLocked are the file names other unfinished jobs use for the
+// same folder; q.mu is held.
+func (q *queue) namesInUseLocked(me *Job) map[string]bool {
+	used := map[string]bool{}
+	for _, j := range q.jobs {
+		if j != me && j.RunName != "" && !isFinished(j.Status) && j.Options.OutputDir == me.Options.OutputDir {
+			used[strings.ToLower(j.RunName)] = true
+		}
+	}
+	return used
+}
+
+func (q *queue) fileCount(id string) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if j := q.findLocked(id); j != nil {
+		return len(j.Files)
+	}
+	return 0
+}
+
+// dropPages deletes files that turned out to be a page or a list instead
+// of a video (a site can answer with one) and adds a line about it.
+func (q *queue) dropPages(id string, errLines []string) []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	j := q.findLocked(id)
+	if j == nil {
+		return errLines
+	}
+	good := []string{}
+	for _, f := range j.Files {
+		if !notMedia(f) {
+			good = append(good, f)
+			continue
+		}
+		if err := os.Remove(f); err != nil {
+			q.logger.Warn("cannot remove a file that is no video", "id", id, "err", err)
+		}
+		errLines = append(errLines, notVideoLine)
+		j.Details = append(j.Details, "Error: "+notVideoLine)
+	}
+	j.Files = good
+	return errLines
+}
+
+// wantsKept says whether what a job has so far is worth a file: a live
+// stream that was stopped, broke off, or ends because VideoCatcher does.
+func (q *queue) wantsKept(id string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	j := q.findLocked(id)
+	return j != nil && j.Live && q.have("ffmpeg")
+}
+
+// keep makes files of the recorded parts of a live stream. The way of the
+// job's own context is not used: that one is over when the user stops it.
+func (q *queue) keep(id, temp string, o DownloadOptions) []string {
+	outDir, tidy := o.OutputDir, o.CleanNames
+	q.setStage(id, "finishing the recording")
+	files, err := keepParts(context.Background(), q.r, q.ts.FFmpeg, temp, outDir)
+	if err != nil {
+		q.logger.Error("recording not saved", "id", id, "err", err)
+	}
+	if tidy {
+		for i, f := range files {
+			if n, err := tidyFile(f); err == nil { // ignore: the file keeps the name it has
+				files[i] = n
+			}
+		}
+	}
+	return files
+}
+
+func (q *queue) setStage(id, stage string) {
+	q.mu.Lock()
+	j := q.findLocked(id)
+	if j == nil {
+		q.mu.Unlock()
+		return
+	}
+	j.Stage = stage
+	c := copyJob(j)
+	q.mu.Unlock()
+	q.notify(c)
+}
+
+// watchLive shows how much of a live stream is recorded: yt-dlp leaves it
+// to FFmpeg and says nothing while it runs.
+func (q *queue) watchLive(ctx context.Context, id, temp string) {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		q.mu.Lock()
+		j := q.findLocked(id)
+		if j == nil || !j.Live || j.Status != jobRunning {
+			q.mu.Unlock()
+			continue
+		}
+		n := dirSize(temp)
+		if n > j.Done {
+			j.Speed = float64(n - j.Done)
+		}
+		j.Done, j.Total, j.Percent, j.ETA = n, 0, 0, -1
+		c := copyJob(j)
+		q.mu.Unlock()
+		q.notify(c)
+	}
+}
+
+func dirSize(dir string) int64 {
+	var n int64
+	filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error { // ignore: only a number to show
+		if err == nil && d.Type().IsRegular() {
+			if info, err := d.Info(); err == nil {
+				n += info.Size()
+			}
+		}
+		return nil
+	})
+	return n
+}
+
+// linkQuery: what comes after the "?" of a link is often a token; the log
+// does without it.
+var linkQuery = regexp.MustCompile(`(https?://[^\s?"']+)\?[^\s"']+`)
 
 // secretOf is the password in a proxy URL, or "".
 func secretOf(proxy string) string {
@@ -649,6 +937,9 @@ func (q *queue) update(id string, l ytdlpLine) {
 			j.Percent = min(100, float64(l.Fragment)*100/float64(l.Fragments))
 		}
 		j.Stage = "downloading"
+		if j.Live {
+			j.Stage = "recording the live stream"
+		}
 		if l.Status == "finished" {
 			j.Percent, important = 100, true
 		}
@@ -656,6 +947,9 @@ func (q *queue) update(id string, l ytdlpLine) {
 		j.Stage, important = postStepLabel(l.PostStep), true
 	case lineItem:
 		j.Item, j.Items, j.ItemTitle, important = l.Index, l.Count, l.Title, true
+		if j.Live = l.Live; j.Live {
+			j.Stage = "recording the live stream"
+		}
 		// A single video: its real title, unless the job has a name of its
 		// own. A stream from the extension has, and yt-dlp only knows the
 		// name of the stream file ("index-f3-v1-a1"); the page title is better.
@@ -687,7 +981,8 @@ func (q *queue) update(id string, l ytdlpLine) {
 	q.notify(c)
 }
 
-func (q *queue) finish(id string, ctx context.Context, err error, errLines []string, again bool) {
+func (q *queue) finish(id string, ctx context.Context, r runResult) {
+	err, errLines := r.err, r.errLines
 	q.mu.Lock()
 	delete(q.cancel, id)
 	delete(q.lastSent, id)
@@ -703,7 +998,7 @@ func (q *queue) finish(id string, ctx context.Context, err error, errLines []str
 	if !j.Started.IsZero() {
 		j.Elapsed += j.Ended.Sub(j.Started).Seconds()
 	}
-	if ctx.Err() != nil && (q.closing || paused) {
+	if ctx.Err() != nil && (q.closing || paused) && len(r.kept) == 0 {
 		// Parts and cookies stay for the next run.
 		j.Resumable = true
 		if q.closing {
@@ -719,7 +1014,7 @@ func (q *queue) finish(id string, ctx context.Context, err error, errLines []str
 		q.Schedule()
 		return
 	}
-	if again && j.Tries < len(q.delays) {
+	if r.again && j.Tries < len(q.delays) {
 		// Parts and cookies stay here too: the next try continues them.
 		wait := q.delays[j.Tries]
 		j.Tries++
@@ -733,47 +1028,36 @@ func (q *queue) finish(id string, ctx context.Context, err error, errLines []str
 		q.Schedule()
 		return
 	}
-	failed := err != nil && ctx.Err() == nil && len(j.Files) == 0
-	if failed && j.AsBrowser && !j.NoBrowser && cannotImpersonate(errLines) {
-		// This yt-dlp has nothing to answer like a browser with. The try
-		// did not reach the site, so what the site said before counts.
-		j.NoBrowser = true
-		q.logger.Warn("yt-dlp cannot act as a browser", "id", id, "ytdlp", firstLine(strings.Join(errLines, "\n")))
-		errLines = append([]string{}, j.before...)
-	}
-	if failed && !j.AsBrowser && wantsBrowser(errLines) {
-		// The site lets browsers in and turned yt-dlp away: once more,
-		// answering like the browser the link comes from. Same link, same
-		// login.
-		j.AsBrowser, j.Tries = true, 0
-		j.Status, j.Stage, j.Resumable = jobWaiting, "site wants a browser, trying as one", false
-		j.follow, j.before = "as a browser", append(j.before, errLines...)
-		q.logger.Warn("download tries as a browser", "id", id, "host", hostOf(j.URL), "ytdlp", firstLine(strings.Join(errLines, "\n")))
-		q.saveLocked()
-		c := copyJob(j)
-		q.mu.Unlock()
-		q.notify(c)
-		q.Schedule()
-		return
-	}
-	if failed && !j.ViaPage && j.PageURL != "" && linkRefused(errLines) {
-		// A link with a token that is no longer good (it waited too long,
-		// or it was made for the player alone): the page it was found on
-		// is tried instead, once, with the same login.
-		j.ViaPage, j.Tries = true, 0
-		j.Status, j.Stage, j.Resumable = jobWaiting, "link refused, trying the page instead", false
-		j.follow, j.before = "the page the video was found on", append(j.before, errLines...)
-		q.logger.Warn("download tries the page instead", "id", id, "host", hostOf(j.URL), "page", hostOf(j.PageURL), "ytdlp", firstLine(strings.Join(errLines, "\n")))
-		q.saveLocked()
-		c := copyJob(j)
-		q.mu.Unlock()
-		q.notify(c)
-		q.Schedule()
-		return
+	if err != nil && ctx.Err() == nil && len(j.Files) == 0 && len(r.kept) == 0 && j.Recording == "" {
+		w, ok := nextWay(j, &r)
+		errLines = r.errLines
+		if ok {
+			// The parts of a stream with gaps stay; every other way
+			// starts anew.
+			j.Tries, j.Resumable = 0, r.gap
+			j.Status, j.Stage, j.follow, j.before = jobWaiting, w.stage, w.follow, append(j.before, errLines...)
+			q.logger.Warn("download tries another way", "id", id, "host", hostOf(j.URL), "way", w.follow, "ytdlp", firstLine(strings.Join(errLines, "\n")))
+			q.saveLocked()
+			c := copyJob(j)
+			q.mu.Unlock()
+			q.notify(c)
+			q.Schedule()
+			return
+		}
 	}
 	q.dropCookiesLocked(j)
 	j.Resumable = false
+	j.Files = append(j.Files, r.kept...)
 	switch {
+	case err != nil && len(r.kept) > 0:
+		// A live stream: what was recorded until the user stopped it, the
+		// stream broke off or VideoCatcher ended is a download that is done.
+		j.Status, j.Stage, j.Percent, j.Tries = jobDone, "done, recorded until it was stopped", 100, 0
+		if ctx.Err() == nil {
+			j.Stage = "done, recorded until the stream broke off"
+		}
+		j.Size = sizeOf(j.Files)
+		q.logger.Info("live stream recorded", "id", id, "files", len(j.Files))
 	case ctx.Err() != nil:
 		j.Status, j.Stage = jobCancelled, "stopped"
 		q.logger.Info("download stopped", "id", id)
@@ -805,6 +1089,14 @@ func (q *queue) finish(id string, ctx context.Context, err error, errLines []str
 		j.Status, j.Stage, j.Percent, j.Tries = jobDone, "done", 100, 0
 		if len(j.Files) == 0 {
 			j.Stage = "done (the file was already there)"
+		}
+		if j.Missing = r.missing; j.Missing > 0 {
+			j.Stage = "done, with gaps"
+			j.Error = errorText(userError(errors.New("parts missing"), gapsMsg, gapsHint))
+			if r.recorded {
+				j.Error = errorText(userError(errors.New("parts missing"), recGapsMsg, recGapsHint))
+			}
+			q.logger.Warn("download done with gaps", "id", id, "missing", j.Missing)
 		}
 		j.Size = sizeOf(j.Files)
 		q.logger.Info("download done", "id", id, "files", len(j.Files))
@@ -850,6 +1142,18 @@ func (q *queue) dropPartsLocked(j *Job) {
 		q.logger.Warn("cannot remove unfinished parts", "id", j.ID, "err", err)
 	}
 	j.Resumable = false
+}
+
+// dropRecordingLocked deletes the recording of a job that leaves the list;
+// q.mu is held.
+func (q *queue) dropRecordingLocked(j *Job) {
+	if j.Recording == "" {
+		return
+	}
+	if err := os.RemoveAll(filepath.Join(q.recRoot, j.Recording)); err != nil {
+		q.logger.Warn("cannot remove a recording", "id", j.ID, "err", err)
+	}
+	j.Recording = ""
 }
 
 // Pause stops a running job and keeps its parts, or holds a waiting one.
@@ -959,7 +1263,8 @@ func (q *queue) Retry(id string) error {
 func (q *queue) againLocked(j *Job) {
 	j.Status, j.Stage, j.Error, j.Percent, j.Done, j.Total = jobWaiting, "waiting", "", 0, 0, 0
 	j.Tries, j.RetryAt, j.Elapsed, j.Size, j.Skipped = 0, time.Time{}, 0, 0, 0
-	j.follow, j.before = "", nil
+	j.follow, j.before, j.RunName, j.Live, j.Missing = "", nil, "", false, 0
+	j.UseList, j.SkipGaps, j.CheckFormats = false, false, false
 	q.dropPartsLocked(j) // a new try starts clean
 }
 
@@ -1076,6 +1381,7 @@ func (q *queue) Remove(ids ...string) {
 	for _, j := range q.jobs {
 		if drop[j.ID] {
 			q.dropCookiesLocked(j)
+			q.dropRecordingLocked(j)
 			if !isFinished(j.Status) {
 				q.dropPartsLocked(j)
 			}
