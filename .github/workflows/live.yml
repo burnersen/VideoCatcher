@@ -42,6 +42,15 @@ permissions:
   contents: read
 
 jobs:
+  # What the plugin changes in yt-dlp still fits the newest yt-dlp.
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install --quiet --user "yt-dlp[default]"
+      - run: python3 e2e/plugin_check.py
+      - run: python3 e2e/resume_check.py "$HOME/.local/bin/yt-dlp"
   live:
     runs-on: windows-latest
     steps:
