@@ -17,6 +17,7 @@ package main
 //	the link is used up or too old         the list the player had, as text
 //	the link is no good                    the page it was found on
 //	this quality cannot be loaded          the next quality that can
+//	the site still says no (403)           the same, answering like another browser
 //
 // Trouble on the way to the site (no connection) is another matter: the
 // same run is repeated after a pause (retryDelays in queue.go).
@@ -86,6 +87,10 @@ func nextWay(j *Job, r *runResult) (way, bool) {
 	if hasPage {
 		j.ViaPage = true
 		return way{"link refused, trying the page instead", "the page the video was found on"}, true
+	}
+	if j.AsBrowser && !j.NoBrowser && !j.OtherBrowser && wantsBrowser(r.errLines) {
+		j.OtherBrowser = true
+		return way{"still refused, trying as another browser", "as another browser"}, true
 	}
 	return way{}, false
 }

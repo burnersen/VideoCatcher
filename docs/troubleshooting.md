@@ -17,7 +17,7 @@ message, the link and the version, for a bug report.
 | The chosen quality or format is not available for this video | Choose "best" or another quality and try again. |
 | FFmpeg is missing for this download | Click "Check for updates" so VideoCatcher can install it, then try again. |
 | The site is limiting downloads right now | Wait a few minutes and try again, or download fewer videos at the same time. |
-| The site checks for a real browser and did not let Video-Catcher in | A bot wall (mostly Cloudflare) stands in front of the site. Open the page in your browser until it plays, then send the video again with the browser extension right away: it passes along the proof that you got in. If that fails too, tick "Send the site's login (cookies) along" there. Video-Catcher has tried once more answering like a browser before it says this; while it does, the download says "site wants a browser, trying as one". |
+| The site checks for a real browser and did not let Video-Catcher in | A bot wall (mostly Cloudflare) stands in front of the site. Open the page in your browser until it plays, then send the video again with the browser extension right away: it passes along the proof that you got in. If that fails too, tick "Send the site's login (cookies) along" there. Video-Catcher has tried once more answering like a browser before it says this; while it does, the download says "site wants a browser, trying as one", and at the end "still refused, trying as another browser". |
 | The site wants a real browser, and this yt-dlp cannot answer like one | Click "Check for updates" to get the newest yt-dlp, then try again. The yt-dlp for Windows on ARM may come without the part for this. |
 | The site refused the download | Click "Check for updates"; a new yt-dlp often fixes this. Cookies from your browser can help too. |
 | The site no longer accepts the link of this video | Such links are only good for a short time, and often only for the player in the browser. Open the page again, start the video and send it once more; tick "Send the site's login (cookies) along" if you are logged in there. Video-Catcher has tried the page the video was found on before it says this; while it does, the download says "link refused, trying the page instead". |
@@ -42,6 +42,7 @@ message, the link and the version, for a bug report.
 |---|---|
 | parts are missing on the server, going on without them | A few parts of the stream are gone there; the video is saved without them. |
 | site wants a browser, trying as one | The site turned yt-dlp away; it asks once more, answering like your browser. |
+| still refused, trying as another browser | The last try: yt-dlp answers like Firefox instead of Chrome (or the other way round). Some sites know only one of the two. |
 | link refused, trying the player's list | The link is used up; the copy of the list your browser had still names all parts. |
 | this quality does not load, looking for one that does | The site refuses the best quality; the next one that loads is taken. |
 | link refused, trying the page instead | The link is no good any more; the page the video was found on is asked for a new one. |

@@ -154,14 +154,14 @@ func TestRefusedLinkAndPageFail(t *testing.T) {
 }
 
 // No page to fall back on, the page itself, or another kind of error: the
-// page is not tried. A plain "no" gets its one run as a browser.
+// page is not tried. A plain "no" gets its two runs as a browser.
 func TestNoPageNoSecondRun(t *testing.T) {
 	for name, c := range map[string]struct {
 		link, page, line string
 		runs             int
 	}{
-		"no page":       {"https://cdn.example/a.mp4", "", "ERROR: HTTP Error 403: Forbidden", 2},
-		"the page":      {"https://paid.example/watch/1", "https://paid.example/watch/1", "ERROR: HTTP Error 403: Forbidden", 2},
+		"no page":       {"https://cdn.example/a.mp4", "", "ERROR: HTTP Error 403: Forbidden", 3},
+		"the page":      {"https://paid.example/watch/1", "https://paid.example/watch/1", "ERROR: HTTP Error 403: Forbidden", 3},
 		"other trouble": {"https://cdn.example/a.mp4", "https://paid.example/watch/1", "ERROR: This video is DRM protected", 1},
 	} {
 		r := &stepRunner{steps: []func([]string) ([]string, error){
@@ -247,6 +247,31 @@ func TestBotWallTriesAsABrowser(t *testing.T) {
 		if seen := stages.text(); !strings.Contains(seen, "waiting: site wants a browser, trying as one") || strings.Contains(seen, jobFailed) {
 			t.Errorf("stages:\n%s", seen)
 		}
+	}
+}
+
+// The browser the link comes from is not let in either: the last try is
+// another browser, and it does not use the name of the first.
+func TestAnotherBrowser(t *testing.T) {
+	var runs [][]string
+	shut := func(args []string) ([]string, error) {
+		runs = append(runs, args)
+		return []string{wallLine}, errors.New("exit code 1")
+	}
+	r := &stepRunner{steps: []func([]string) ([]string, error){shut, shut, func(args []string) ([]string, error) {
+		runs = append(runs, args)
+		return []string{"VCPROG finished|1000|1000|NA|NA|NA|NA|NA|137"}, nil
+	}}}
+	q, _ := newTestQueue(t, r)
+	const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36"
+	j, err := q.AddWith("https://cdn.example/a.m3u8", testOptions(t), "extension", "", "T", "", jobExtras{UserAgent: ua})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "done", func() bool { return jobByID(q, j.ID).Status == jobDone })
+	if len(runs) != 3 || argAfter(runs[1], "--impersonate") != "chrome" || !pair(runs[1], "--add-headers", "User-Agent:"+ua) ||
+		argAfter(runs[2], "--impersonate") != "firefox" || strings.Contains(strings.Join(runs[2], " "), "User-Agent:") {
+		t.Errorf("runs %v", runs)
 	}
 }
 

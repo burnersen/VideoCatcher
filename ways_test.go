@@ -31,7 +31,7 @@ func TestNextWayOrder(t *testing.T) {
 		}
 		got = append(got, w.follow)
 	}
-	want := []string{"as a browser", "the list the player had", "the page the video was found on"}
+	want := []string{"as a browser", "the list the player had", "the page the video was found on", "as another browser"}
 	if !slices.Equal(got, want) {
 		t.Errorf("ways %q", got)
 	}
@@ -45,11 +45,16 @@ func TestNextWayOrder(t *testing.T) {
 		}
 		got = append(got, w.follow)
 	}
-	if !slices.Contains(got, "another quality") || len(got) > 2 {
+	if !slices.Contains(got, "another quality") || len(got) != 3 || got[2] != "as another browser" {
 		t.Errorf("ways for refused data %q", got)
 	}
 	if w, ok := nextWay(&Job{URL: "https://site.net/x"}, &runResult{errLines: []string{"ERROR: [youtube] abc: Private video"}}); ok {
 		t.Errorf("a private video tries %q", w.follow)
+	}
+	for ua, want := range map[string]string{"": "firefox", "Mozilla/5.0 Chrome/150.0 Edg/150.0": "firefox", "Mozilla/5.0 (X11; rv:150.0) Gecko/20100101 Firefox/150.0": "chrome"} {
+		if got := otherTarget(ua); got != want {
+			t.Errorf("another browser than %q: %q", ua, got)
+		}
 	}
 	j = &Job{}
 	if w, ok := nextWay(j, &runResult{gap: true}); !ok || !j.SkipGaps || w.follow != "without the missing parts" {

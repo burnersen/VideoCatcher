@@ -605,12 +605,20 @@ func (a *App) Probe(link, playlist, cookies string) (MediaInfo, error) {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 3*time.Minute)
 	defer cancel()
-	info, err := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", false))
+	info, err := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", ""))
 	if err != nil && ctx.Err() == nil && wantsBrowser([]string{err.Error()}) {
-		// Once more, answering like a browser; the download finds out the
-		// same by itself. If that fails too, the first answer counts.
-		if again, err2 := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", true)); err2 == nil {
-			info, err = again, nil
+		// Once more, answering like a browser, then like another one; the
+		// download finds out the same by itself. If that fails too, the
+		// first answer counts.
+		for _, browser := range []string{browserTarget(""), otherTarget("")} {
+			again, err2 := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", browser))
+			if err2 == nil {
+				info, err = again, nil
+				break
+			}
+			if ctx.Err() != nil || !wantsBrowser([]string{err2.Error()}) {
+				break
+			}
 		}
 	}
 	if err != nil {

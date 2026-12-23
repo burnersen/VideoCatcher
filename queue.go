@@ -98,6 +98,9 @@ type Job struct {
 	// this yt-dlp cannot do that, so it is not asked again.
 	AsBrowser bool `json:"asBrowser,omitempty"`
 	NoBrowser bool `json:"noBrowser,omitempty"`
+	// OtherBrowser: not even that one was let in, so yt-dlp answers like
+	// another browser (otherTarget), without the name of the first.
+	OtherBrowser bool `json:"otherBrowser,omitempty"`
 	// More ways a job can go (ways.go). ListLater: the files in ListNames
 	// are the player's copy of the list behind the link; they are used
 	// only when the link itself fails (UseList). SkipGaps: go on without
@@ -562,13 +565,17 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	} else if j.SoundURL != "" {
 		link = pairLink(j.URL, j.SoundURL)
 	}
+	userAgent := j.UserAgent
 	if j.AsBrowser && !j.NoBrowser {
-		jp.Impersonate = browserTarget(j.UserAgent)
+		jp.Impersonate = browserTarget(userAgent)
+		if j.OtherBrowser {
+			jp.Impersonate, userAgent = otherTarget(userAgent), ""
+		}
 	}
 	if j.RunName != "" {
 		j.Options.FileName = j.RunName
 	}
-	args := buildArgs(j.Options, link, q.ts, q.have, jp, referer, j.UserAgent)
+	args := buildArgs(j.Options, link, q.ts, q.have, jp, referer, userAgent)
 	q.logger.Info("download started", "id", id, "host", hostOf(j.URL))
 
 	var res runResult
@@ -1375,7 +1382,7 @@ func (q *queue) againLocked(j *Job) {
 	j.Status, j.Stage, j.Error, j.Percent, j.Done, j.Total = jobWaiting, "waiting", "", 0, 0, 0
 	j.Tries, j.RetryAt, j.Elapsed, j.Size, j.Skipped = 0, time.Time{}, 0, 0, 0
 	j.follow, j.before, j.RunName, j.Live, j.Missing = "", nil, "", false, 0
-	j.UseList, j.SkipGaps, j.CheckFormats = false, false, false
+	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser = false, false, false, false
 	q.dropPartsLocked(j) // a new try starts clean
 }
 
