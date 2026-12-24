@@ -37,6 +37,9 @@ func (f *fakeFFmpeg) Run(ctx context.Context, exe string, args []string, onLine 
 	f.calls = append(f.calls, args)
 	f.mu.Unlock()
 	out := args[len(args)-1]
+	if out == "-" {
+		return nil // a look at the pictures (package order): nothing to say
+	}
 	if f.refuse != "" && strings.HasSuffix(out, f.refuse) {
 		onLine(true, "cannot hold this")
 		return errors.New("exit status 1")
