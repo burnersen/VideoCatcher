@@ -47,7 +47,7 @@ message, the link and the version, for a bug report.
 | this link does not work, trying the next one of the same video | The browser knew more than one link to this video; the next one is tried. |
 | this quality does not load, looking for one that does | The site refuses the best quality; the next one that loads is taken. |
 | link refused, trying the page instead | The link is no good any more; the page the video was found on is asked for a new one. |
-| putting the pictures in the right order | The film came with a fault: its pictures are stored without the right times, so it stutters in every player. It is repaired without converting it; the film stays as good as it was. |
+| repairing the video | The film came with a fault, for example its pictures are stored without the right times, so it stutters in every player. It is repaired without converting it; the film stays as good as it was. What was wrong is said in the details of the download. |
 | recording the live stream | "Stop and save" ends it and keeps what is there. |
 | done, recorded until the stream broke off | The live stream ended without a goodbye; what was there is saved. |
 

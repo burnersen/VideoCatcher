@@ -30,6 +30,9 @@ type fakeFFmpeg struct {
 }
 
 func (f *fakeFFmpeg) Run(ctx context.Context, exe string, args []string, onLine func(bool, string)) error {
+	if strings.Contains(exe, "ffprobe") {
+		return errors.New("not readable") // the films of these tests are no films
+	}
 	if f.ytdlp != nil && !strings.Contains(exe, "ffmpeg") {
 		return f.ytdlp(ctx, args, onLine)
 	}
@@ -38,7 +41,7 @@ func (f *fakeFFmpeg) Run(ctx context.Context, exe string, args []string, onLine 
 	f.mu.Unlock()
 	out := args[len(args)-1]
 	if out == "-" {
-		return nil // a look at the pictures (package order): nothing to say
+		return nil // a look at the pictures (package repair): nothing to say
 	}
 	if f.refuse != "" && strings.HasSuffix(out, f.refuse) {
 		onLine(true, "cannot hold this")

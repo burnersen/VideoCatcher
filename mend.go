@@ -4,27 +4,60 @@
 
 package main
 
-// Repairs films that arrive with a fault of their own: the order of their
-// pictures is lost, so they stutter in every player (package order). Only a
-// film that is proved to have the fault is touched, and the download counts
-// also when the repair does not work.
+// Repairs films that arrive with a fault of their own (package repair): the
+// order of their pictures is lost, they run too fast, stutter because their
+// times are blurred, show no picture on an iPhone and so on. Only a fault
+// that is proved is put right, without encoding, and the download counts
+// also when the repair does not work. Films that are on the disk already:
+// repairs.go.
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/burnersen/VideoCatcher/order"
+	"github.com/burnersen/VideoCatcher/repair"
 )
 
-const (
-	mendTime = 2 * time.Hour // a large film on a slow disk
-	mendNote = "The pictures of this film were in the wrong order (it would stutter everywhere); repaired without converting it"
-)
+const mendTime = 2 * time.Hour // a large film on a slow disk
+
+// mendNotes: what the details of a job say about a repaired fault.
+var mendNotes = map[repair.Fault]string{
+	repair.Order:  "The pictures of this film were in the wrong order (it would stutter everywhere)",
+	repair.Speed:  "The picture of this film ran at the wrong speed, away from the sound",
+	repair.Uneven: "The pictures of this film came at uneven times (it would stutter)",
+	repair.Tag:    "This film would show no picture on an iPhone, iPad or Mac",
+	repair.Sounds: "This film had several sound tracks switched on at once (silent on Apple devices)",
+	repair.Length: "This film did not say how long it is (players could not jump in it)",
+}
+
+// filmTools are FFmpeg and ffprobe for the package repair.
+func filmTools(r runner, ts toolSet) repair.Tools {
+	run := func(exe string) repair.Runner {
+		return func(ctx context.Context, args []string, line func(bool, string)) error {
+			return r.Run(ctx, exe, args, line)
+		}
+	}
+	return repair.Tools{FFmpeg: run(ts.FFmpeg), FFprobe: run(ts.FFprobe)}
+}
+
+// lookAtFilm reads a film on the disk. pictures: also decode a little of it
+// (repair.Film.Pictures).
+func lookAtFilm(ctx context.Context, t repair.Tools, file string, pictures bool) (repair.Report, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return repair.Report{}, err
+	}
+	defer f.Close() // read only
+	fi, err := f.Stat()
+	if err != nil {
+		return repair.Report{}, err
+	}
+	return repair.Look(ctx, t, repair.Film{Src: file, Name: filepath.Base(file), Data: f, Size: fi.Size(), Pictures: pictures})
+}
 
 // mendFiles looks at the films a job has downloaded and repairs those that
 // need it. temp is the job's folder for unfinished parts.
@@ -38,35 +71,40 @@ func (q *queue) mendFiles(ctx context.Context, id, temp string) {
 		files = append(files, j.Files...)
 	}
 	q.mu.Unlock()
-	run := func(ctx context.Context, args []string, line func(string)) error {
-		return q.r.Run(ctx, q.ts.FFmpeg, args, func(stderr bool, l string) {
-			if !stderr {
-				line(l)
-			}
-		})
-	}
+	t := filmTools(q.r, q.ts)
 	for _, f := range files {
 		if ctx.Err() != nil {
 			return
 		}
-		if !order.MayBe(filepath.Base(f)) || !order.Lost(ctx, run, f) {
+		if !repair.Known(f) {
 			continue
 		}
-		q.setStage(id, "putting the pictures in the right order")
-		if err := q.mend(ctx, run, f, temp); err != nil {
+		report, err := lookAtFilm(ctx, t, f, false)
+		if err != nil {
+			q.logger.Warn("film not looked at", "id", id, "err", err)
+			continue
+		}
+		faults := report.Proved()
+		if len(faults) == 0 {
+			continue
+		}
+		q.setStage(id, "repairing the video")
+		if err := mend(ctx, t, report, faults, f, temp); err != nil {
 			// The film stays as the site gave it.
-			q.logger.Error("pictures not put in order", "id", id, "err", err)
-			q.addDetail(id, "Warning: the pictures of this film are in the wrong order, and it could not be repaired: "+err.Error())
+			q.logger.Error("film not repaired", "id", id, "faults", faults, "err", err)
+			q.addDetail(id, fmt.Sprintf("Warning: %s, and it could not be repaired: %v", mendNotes[faults[0]], err))
 			continue
 		}
-		q.logger.Info("pictures put in order", "id", id)
-		q.addDetail(id, mendNote)
+		q.logger.Info("film repaired", "id", id, "faults", faults)
+		for _, x := range faults {
+			q.addDetail(id, mendNotes[x]+"; repaired without converting it")
+		}
 	}
 }
 
 // mend repairs one film. The repaired copy takes its place only when it is
 // whole; until then the film stays as it is.
-func (q *queue) mend(ctx context.Context, run order.Runner, file, temp string) error {
+func mend(ctx context.Context, t repair.Tools, report repair.Report, faults []repair.Fault, file, temp string) error {
 	ctx, cancel := context.WithTimeout(ctx, mendTime)
 	defer cancel()
 	before, err := os.Stat(file)
@@ -78,22 +116,8 @@ func (q *queue) mend(ctx context.Context, run order.Runner, file, temp string) e
 	}
 	work := filepath.Join(temp, "mended"+strings.ToLower(filepath.Ext(file)))
 	defer os.Remove(work) // ignore: it was moved, or goes with the folder of the job
-	if err := run(ctx, order.RepairArgs(file, work), func(string) {}); err != nil {
-		return fmt.Errorf("ffmpeg: %w", err)
-	}
-	after, err := os.Stat(work)
-	if err != nil {
+	if err := repair.Repair(ctx, t, report, faults, file, work, nil); err != nil {
 		return err
-	}
-	// The same pictures and the same sound: about the same size.
-	if after.Size() < before.Size()/10*9 {
-		return fmt.Errorf("only %d of %d bytes", after.Size(), before.Size())
-	}
-	if order.Lost(ctx, run, work) {
-		return errors.New("still in the wrong order")
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
 	}
 	// First next to the film, then in its place in one step: there is no
 	// moment without a whole film.
@@ -102,9 +126,7 @@ func (q *queue) mend(ctx context.Context, run order.Runner, file, temp string) e
 	if err := moveFile(work, beside); err != nil {
 		return err
 	}
-	if err := os.Chtimes(beside, time.Time{}, before.ModTime()); err != nil {
-		q.logger.Warn("repaired film has today's date", "err", err)
-	}
+	_ = os.Chtimes(beside, time.Time{}, before.ModTime()) // ignore: then the film has today's date
 	if err := os.Rename(beside, file); err != nil {
 		os.Remove(beside) // ignore: cleanup after the error that is returned
 		return err

@@ -14,7 +14,8 @@ package main
 //     reports with events: "tools" (the tools panel), "job" (one download
 //     changed), "log" (a line for the activity log), "speed" (the speed
 //     slider and what flows), "afterall" (when all downloads are done),
-//     "update" (a newer VideoCatcher is out)
+//     "update" (a newer VideoCatcher is out), "repair" (one video of the
+//     window "Repair videos" changed)
 
 import (
 	"context"
@@ -49,6 +50,7 @@ type App struct {
 	news   *trayNews // what the tray icon tells while the window is away
 	awake  *awake    // keeps the PC from sleeping while downloads run
 	client *http.Client
+	films  *repairs // the videos of the window "Repair videos"
 
 	quitting  atomic.Bool // Quit was chosen: the close button must not keep the window
 	toldTray  atomic.Bool // the balloon "goes on here" was shown in this run
@@ -102,6 +104,7 @@ func NewApp(paths appPaths, logger *slog.Logger) *App {
 	a.intake = newIntake(paths.DataDir, logger)
 	a.cfg = defaultConfig()
 	a.after = newFinishWatch(a.afterAllDone)
+	a.films = newRepairs(filmTools(a.run, ts), logger, func(f RepairItem) { a.emit("repair", f); a.workChanged() })
 	return a
 }
 
@@ -164,6 +167,7 @@ func (a *App) refreshNativeHost() {
 }
 
 func (a *App) shutdown(context.Context) {
+	a.films.Stop()  // nothing half done stays beside a video
 	a.queue.Close() // running downloads keep their parts and continue at the next start
 	a.awake.Set(false)
 	if a.speed != nil {
@@ -193,7 +197,7 @@ func (a *App) beforeClose(ctx context.Context) (prevent bool) {
 	a.mu.Lock()
 	mode := a.cfg.CloseAction
 	a.mu.Unlock()
-	if mode == "quit" || (mode == "tray-if-running" && a.queue.Active() == 0) {
+	if mode == "quit" || (mode == "tray-if-running" && a.working() == 0) {
 		return false
 	}
 	if err := a.tray.Show(a.trayTip(), !a.toldTray.Load()); err != nil {
@@ -266,14 +270,25 @@ func (a *App) trayTip() string {
 	return strings.ReplaceAll(a.tray.Texts().Running, "{n}", fmt.Sprint(n))
 }
 
+// working is the number of downloads that run or wait, and of videos that
+// are still to be repaired.
+func (a *App) working() int { return a.queue.Active() + a.films.Left() }
+
+// workChanged: "when all are done" and keeping the PC awake look at the
+// number.
+func (a *App) workChanged() {
+	n := a.working()
+	a.after.Update(n)
+	a.awake.Set(n > 0)
+}
+
 // jobChanged: a download changed. The window gets it; the tray icon, the
 // window title, "when all are done" and keeping the PC awake look at the
 // numbers.
 func (a *App) jobChanged(j Job) {
 	a.emit("job", j)
 	active := a.queue.Active()
-	a.after.Update(active)
-	a.awake.Set(active > 0)
+	a.workChanged()
 	a.showTitle()
 	if a.tray != nil && a.tray.Visible() {
 		a.tray.SetTip(a.trayTip())
@@ -891,6 +906,92 @@ func (a *App) ChooseFolder(current string) (string, error) {
 	return dir, nil
 }
 
+// RepairFiles asks for videos on the disk and looks for faults in them; the
+// answer is the whole list, what is found comes with the event "repair".
+func (a *App) RepairFiles() ([]RepairItem, error) {
+	files, err := wailsruntime.OpenMultipleFilesDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Choose videos", DefaultDirectory: a.downloadsIfThere(),
+		Filters: []wailsruntime.FileFilter{{DisplayName: "Videos", Pattern: "*.mp4;*.m4v;*.mov;*.mkv;*.webm;*.ts;*.m2ts;*.flv;*.avi;*.wmv;*.mpg;*.mpeg"}}})
+	if err != nil {
+		return nil, a.uiError(userError(err, "The file dialog did not open", "Please try again."))
+	}
+	return a.repairAdd(files)
+}
+
+// RepairFolder does the same for a folder with everything below it.
+func (a *App) RepairFolder() ([]RepairItem, error) {
+	dir, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: "Choose a folder", DefaultDirectory: a.downloadsIfThere()})
+	if err != nil {
+		return nil, a.uiError(userError(err, "The folder dialog did not open", "Please try again."))
+	}
+	if dir == "" {
+		return a.films.List(), nil // cancelled
+	}
+	return a.repairAdd([]string{dir})
+}
+
+func (a *App) repairAdd(paths []string) ([]RepairItem, error) {
+	if len(paths) > 0 {
+		if !a.tools.Ready("ffmpeg") {
+			return a.films.List(), a.uiError(userError(errors.New("ffmpeg not ready"), "FFmpeg is not ready yet", "Wait until it is marked as ready at the top, then try again."))
+		}
+		if err := a.films.Add(paths); err != nil {
+			return a.films.List(), a.uiError(err)
+		}
+	}
+	return a.films.List(), nil
+}
+
+// downloadsIfThere is the folder the dialogs begin in: Windows opens none
+// for a folder that does not exist.
+func (a *App) downloadsIfThere() string {
+	a.mu.Lock()
+	dir := a.downloadDirLocked()
+	a.mu.Unlock()
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		return ""
+	}
+	return dir
+}
+
+// RepairList is what the window "Repair videos" shows.
+func (a *App) RepairList() []RepairItem { return a.films.List() }
+
+// RepairStart repairs these videos of the list, each into a new file beside
+// it. word is the page's word for "repaired" in the new name.
+func (a *App) RepairStart(ids []string, word string) []RepairItem {
+	a.films.Start(ids, word)
+	return a.films.List()
+}
+
+// RepairStop ends what runs; the videos stay as they are.
+func (a *App) RepairStop() []RepairItem {
+	a.films.Stop()
+	a.workChanged()
+	return a.films.List()
+}
+
+// RepairClear empties the list.
+func (a *App) RepairClear() []RepairItem {
+	a.films.Stop()
+	a.films.Clear()
+	a.workChanged()
+	return a.films.List()
+}
+
+// RepairShow opens Explorer at a video of the list, at the repaired one if
+// there is one.
+func (a *App) RepairShow(id string) error {
+	path, err := a.films.File(id)
+	if err != nil {
+		return a.uiError(err)
+	}
+	if err := showInFolder(path); err != nil {
+		return a.uiError(userError(err, "Cannot open Explorer", "Open the folder yourself."))
+	}
+	return nil
+}
+
 // SaveSettings stores the settings and uses them from now on.
 func (a *App) SaveSettings(s Settings) error {
 	c := config{Defaults: s.Defaults, DownloadDir: s.DownloadDir, Parallel: s.Parallel,
@@ -932,7 +1033,7 @@ func (a *App) SetAfterAll(action string) (AfterAllState, error) {
 	if goruntime.GOOS != "windows" && action != "none" && action != "quit" {
 		return a.after.State(), a.uiError(userError(errors.New("after all: "+action), "This is not possible on this system yet", ""))
 	}
-	if err := a.after.Set(action, a.queue.Active()); err != nil {
+	if err := a.after.Set(action, a.working()); err != nil {
 		return a.after.State(), a.uiError(err)
 	}
 	a.logger.Info("after all downloads", "action", action)

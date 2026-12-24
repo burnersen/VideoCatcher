@@ -19,6 +19,7 @@
 - **More than one way to a video:** a link that is refused is not the end. Video-Catcher answers like a browser, uses the player's own copy of the stream list, takes the next link of the same video when the browser knew more than one, looks for another quality, or goes to the page the video was found on, one after the other, and says what it is trying.
 - **Streams with a hole:** when a few parts of a stream are gone on the server, the video is saved without them and the window says so.
 - **Live streams:** **Stop and save** keeps what was recorded so far as a finished file, also when the stream breaks off.
+- **Repairs videos, without converting them:** a download that comes with a fault, for example pictures in the wrong order (it stutters on every device), a wrong speed (picture and sound drift apart) or marks an iPhone shows no picture for, is repaired by itself. [**Repair videos**](#-repair-videos) at the top does the same for videos you already have, single ones or whole folders: it says what is wrong with each, and writes the repaired one as a new file beside it. Nothing of the quality is lost, and yours stays as it is.
 - **Tries again by itself:** when the connection drops, a download waits half a minute, then two minutes, and goes on with what it has, instead of failing at once. Trouble with the video itself (login, DRM, deleted) is not tried again.
 - **Playlists that are not perfect:** when single videos of a playlist cannot be loaded (private, deleted, blocked), the playlist is still done, says how many are missing and why.
 - **Stays awake:** while downloads run or wait, Windows does not go to sleep by itself. You can still send the PC to sleep.
@@ -88,6 +89,24 @@ It finds them in several ways, because sites hide their videos differently: by t
 **What it may do, and why:** see the requests of the pages and look into the pages themselves (to find videos; it reads and changes nothing on them), keep a list per tab in the browser's memory until the tab or browser closes, add a right-click menu, read a site's cookies only when you tick "Send the site's login along" (without the tick, only the cookies of a bot check like Cloudflare's, which say "this browser was let in" and are no login), remember for a listed video the headers its request had (they leave the browser only with that video, when you click or it is checked), hand what a player gets to Video-Catcher while you record a tab, and talk to Video-Catcher on this PC. The extension itself sends nothing to the internet. Before you click **Download**, only the check described above goes to Video-Catcher on this PC (when you open the extension's window, and not with the tick off). Firefox lists at the installation what the extension passes on (login information, browsing activity, website content): that is the link, the headers and, if ticked, the cookies of a video you send, and they go to Video-Catcher on this PC only. If you moved `VideoCatcher.exe`, start it once from its new place; it updates what the browsers know. After installing or updating the extension, reload the pages that were already open.
 
 The extension cannot get around DRM, and it cannot download what a site keeps from you.
+
+## 🩹 Repair videos
+
+**Repair videos** at the top of the window looks for faults in videos you already have. Choose videos or a folder (with everything below it), look at the list, tick, **Repair**. The repaired video is a new file beside yours, called `Name (repaired).mp4`; yours is never changed. Nothing is converted: picture and sound are copied as they are, only what the file says about them is put right. So it takes seconds to a few minutes, and no quality is lost.
+
+| What it finds | What you notice | Can it be repaired? |
+|---|---|---|
+| Pictures in the wrong order | Stutters on every device, back and forth | Yes |
+| Wrong speed (for example 25 instead of 23.976 pictures a second) | Picture and sound drift apart | Yes |
+| Pictures at uneven times | Judders, although no picture is missing | Yes |
+| H.265 with a mark Apple does not take | Sound, but no picture on iPhone, iPad and Mac | Yes |
+| Several sound tracks switched on at once | Silent on Apple devices | Yes |
+| No length in the file (a recording that broke off) | Players cannot jump in it | Yes |
+| Index at the end of the file | Starts late over a network | Yes, but not ticked by itself: the video is fine otherwise |
+| Every fifth, sixth or 25th picture twice | A small jerk again and again | Only by converting, with [ShrinkForge](https://github.com/burnersen/ShrinkForge) or [CryptBridge-v2](https://github.com/burnersen/cryptbridge-v2) |
+| Pictures are missing | Stops and jumps all the time | No, they are gone. Another copy of the video helps |
+
+Only what is proved is ticked by itself. "Probably" stands where the video itself does not say what is right: try it, your file stays. Every repaired video is looked at again before it gets its name; when something is wrong with it, it is thrown away and the list says so.
 
 ## 🔧 Settings
 

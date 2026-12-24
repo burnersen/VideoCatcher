@@ -61,6 +61,11 @@ jobs:
       - name: go test
         run: go test -race -count=1 ./...
 
+      # The package repair is in three programs, each with its own copy: a
+      # newer one elsewhere is said, never an error (repair/compare.sh).
+      - name: the package repair against its copies
+        run: bash repair/compare.sh || true
+
       # Built with the toolchain from go.mod: an older govulncheck cannot
       # read newer sources.
       - name: govulncheck
