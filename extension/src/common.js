@@ -740,10 +740,23 @@
     return withCookies ? withLogin(m, tab, item, others) : withPass(m, tab, item, others);
   }
 
+  // The speed of a recording: how many times faster than the film it may go
+  // at most; 1 plays it as it is, 0 is as fast as it loads. recordFast is
+  // the tick versions before 0.12.0 had for it.
+  function recordLimit(settings) {
+    const n = Number(settings.recordLimit);
+    if (settings.recordLimit !== undefined && Number.isFinite(n) && n >= 0) return n === 0 ? 0 : Math.min(16, Math.max(1, n));
+    return settings.recordFast === false ? 1 : 0;
+  }
+
+  // The slider goes from 0 to 100: 1 to 16 times, and no limit at the end.
+  const limitAt = (place) => (place >= 97 ? 0 : place <= 2 ? 1 : 16 ** (place / 96));
+  const placeOf = (limit) => (limit === 0 ? 100 : Math.log(Math.max(1, limit)) / Math.log(16) * 96);
+
   globalThis.vc = {
     api, nativeHost, maxItemsPerTab, classify, totalSize, header, netscapeCookies, hostOf, shortPath,
     formatSize, formatDuration, addItem, rank, kindOfUrl, pageItems, sendToApp, cookiesFor, withLogin, buildMessage,
     sentHeaders, browserHeaders, withPass, brief, traceLine, pageNotes, reportText, maxTrace, maxNotes,
-    tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, checkKey, recKey, browserKey, minFileBytes,
+    tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, checkKey, recKey, browserKey, minFileBytes, recordLimit, limitAt, placeOf,
   };
 })();

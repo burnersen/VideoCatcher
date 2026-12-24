@@ -28,10 +28,11 @@
   </section>
 
   <section class="record">
+    <button id="record-more" type="button" class="primary" data-i18n="recordMore" hidden></button>
     <button id="record" type="button" class="primary" data-i18n="record"></button>
     <p id="record-state" class="result" hidden></p>
     <p id="record-hint" class="hint" data-i18n="recordHint"></p>
-    <label class="check small"><input id="record-fast" type="checkbox"> <span data-i18n="recordFast"></span></label>
+    <label class="speed"><span id="record-speed-text"></span><input id="record-speed" type="range" min="0" max="100" step="any"></label>
   </section>
 
   <section class="found">

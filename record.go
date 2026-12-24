@@ -17,7 +17,10 @@ package main
 // Several players in one page (an advert, then the film) are several
 // sources; each becomes a file, except the short ones beside a long one. A
 // player that lets go of its film for an advert and takes it up again makes
-// a new source for the same film: those are one (sameVideo).
+// a new source for the same film: those are one (sameVideo). The same when
+// the page is loaded anew in the middle, or the user records the rest later:
+// a recording that lacks a part (partial) is kept for a day after its film
+// is made, and can be gone on with (continueRecorder).
 // Films with copy protection never get here: the extension refuses them.
 
 import (
@@ -28,6 +31,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"math"
 	"os"
@@ -73,7 +77,18 @@ type recorder struct {
 	id    string
 	index *os.File
 	bytes int64
+	// Going on with an earlier recording: its name, how many players it had,
+	// and how many bytes were there.
+	from  string
+	base  int
+	begun int64
 }
+
+// recordReady is a file in the folder of a recording that lacks a part and
+// whose film is made: it can be gone on with.
+const recordReady = "ready"
+
+var errRecordBusy = errors.New("the film of the first part is not made yet")
 
 func newRecorder(dataDir, id string) (*recorder, error) {
 	dir := filepath.Join(recordingsDir(dataDir), id)
@@ -87,8 +102,58 @@ func newRecorder(dataDir, id string) (*recorder, error) {
 	return &recorder{dir: dir, id: id, index: f}, nil
 }
 
+// continueRecorder goes on with a recording that lacks a part. It gets a
+// new name first: of two that want to go on with it, only one can.
+func continueRecorder(dataDir, from, id string) (*recorder, error) {
+	if !recordingID.MatchString(from) {
+		return nil, fmt.Errorf("not a recording: %q: %w", from, fs.ErrNotExist)
+	}
+	old, dir := filepath.Join(recordingsDir(dataDir), from), filepath.Join(recordingsDir(dataDir), id)
+	if _, err := os.Stat(filepath.Join(old, recordIndex)); err != nil {
+		return nil, fmt.Errorf("go on with the recording: %w", err)
+	}
+	if _, err := os.Stat(filepath.Join(old, recordReady)); err != nil {
+		return nil, errRecordBusy
+	}
+	if err := os.Rename(old, dir); err != nil {
+		return nil, fmt.Errorf("go on with the recording: %w", err)
+	}
+	r := &recorder{dir: dir, id: id, from: from}
+	tracks, err := readIndex(dir)
+	if err == nil {
+		for _, t := range tracks {
+			r.base, r.begun = max(r.base, t.source), r.begun+t.size
+		}
+		r.bytes = r.begun
+		r.index, err = os.OpenFile(filepath.Join(dir, recordIndex), os.O_WRONLY|os.O_APPEND, 0o600)
+	}
+	if err == nil {
+		// The PC may have gone off in the middle of the last line.
+		_, err = r.index.Write([]byte{'\n'})
+	}
+	if err == nil {
+		err = os.Remove(filepath.Join(dir, recordReady))
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("go on with the recording: %w", err), r.giveBack())
+	}
+	return r, nil
+}
+
+// giveBack leaves a recording as it was before going on with it.
+func (r *recorder) giveBack() error {
+	if r.index != nil {
+		r.index.Close() // ignore: nothing was added
+	}
+	if err := os.WriteFile(filepath.Join(r.dir, recordReady), nil, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(r.dir, filepath.Join(filepath.Dir(r.dir), r.from))
+}
+
 func (r *recorder) add(l recordLine, data []byte) error {
-	if l.Source < 1 || l.Source > maxRecSource || l.Track < 1 || l.Track > maxRecTrack {
+	l.Source += r.base
+	if l.Source <= r.base || l.Source > maxRecSource || l.Track < 1 || l.Track > maxRecTrack {
 		return fmt.Errorf("no such track: %d/%d", l.Source, l.Track)
 	}
 	l.Mime = clip(l.Mime, 200)
@@ -451,6 +516,9 @@ func (t *recTrack) add(again *recTrack) {
 	}
 	if len(again.pieces) > 0 {
 		again.pieces[0].Cut = true // the browser began reading anew
+	}
+	for i := range again.pieces {
+		again.pieces[i].Again = len(t.more) + 1
 	}
 	t.pieces = append(t.pieces, again.pieces...)
 	t.size += again.size

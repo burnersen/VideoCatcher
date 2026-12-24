@@ -52,7 +52,9 @@ button:disabled { opacity: 0.6; cursor: default; }
 .found > .check { margin-top: 7px; font-size: 12px; }
 .item .result { grid-column: 1 / -1; }
 .record { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
-.record .check { margin-top: 6px; font-size: 12px; }
+.record .speed { display: block; margin-top: 6px; font-size: 12px; }
+.record .speed input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--signal); }
+#record-more:not([hidden]) { margin-bottom: 6px; }
 .record button { width: 100%; }
 button.recording { background: #b3261e; border-color: #b3261e; color: #fff; }
 .foot { padding: 8px 14px 12px; border-top: 1px solid var(--line); }

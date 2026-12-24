@@ -62,7 +62,9 @@ export async function startChromium({ chromium, ext, profile }) {
           return window.evaluate(`(async (args) => { const api = chrome, w = window; ${popupFor} ${script} })(${JSON.stringify([id, ...more])})`);
         },
         picture: (file) => window.screenshot({ path: file, fullPage: true }),
-        record: (fast) => worker.evaluate(([id, fast]) => globalThis.vcRecord(id, { fast }), [id, fast]),
+        record: (options) => worker.evaluate(([id, options]) => globalThis.vcRecord(id, options), [id, options]),
+        endRecord: () => worker.evaluate((id) => globalThis.vcRecorder.stop(id), id),
+        recording: () => worker.evaluate(async (k) => (await chrome.storage.session.get(k))[k], "rec:" + id),
         close: async () => { if (window) await window.close(); await tab.close(); },
       };
     },
@@ -178,7 +180,9 @@ async function driveFirefox({ port, ext, app, gone }) {
         // One page for all tabs here: everything a test does in it is one script.
         popup: (script, ...more) => alone(() => run(`const w = window.wrappedJSObject || window; ${popupFor} ${script}`, [id, ...more])),
         picture: async () => {},
-        record: (fast) => alone(() => run(`${background} return bg.vcRecord(tab.id, { fast: args[1] });`, [id, fast])),
+        record: (options) => alone(() => run(`${background} return bg.vcRecord(tab.id, bg.JSON.parse(args[1]));`, [id, JSON.stringify(options)])),
+        endRecord: () => alone(() => run(`${background} return bg.vcRecorder.stop(tab.id);`, [id])),
+        recording: () => alone(() => run(`const k = "rec:" + args[0]; return (await api.storage.session.get(k))[k] || null;`, [id])),
         close: () => alone(async () => {
           await ask("WebDriver:SwitchToWindow", { handle, focus: false });
           await ask("WebDriver:CloseWindow");

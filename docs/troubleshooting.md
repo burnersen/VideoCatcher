@@ -25,7 +25,7 @@ message, the link and the version, for a bug report.
 | The site sent a page instead of the video | Open the page in your browser, start the video and send it with the browser extension. What came was a page or a list in words, not a video, so the file was removed. |
 | Some parts of this video are missing on the site's server | The download is done, but the picture may jump where a part is missing: the server does not have those parts, for the browser neither. Video-Catcher asks three times for a part before it goes on without it. If the download failed with this message, try again later. |
 | Most of this stream is not on the server (any more) | Reload the page, start the video and send it again. If it stops playing there too, the site no longer has it. |
-| The recording has gaps | The video is saved, but the player never loaded parts of it, so they are not in it. Record it again without jumping yourself. If it happens again, turn off "As fast as it loads" in the extension's window: then the film plays from start to end in real time. |
+| The recording has gaps | The video is saved, but the player never loaded parts of it, so they are not in it. Record it again without jumping yourself. If it happens again, move the slider for the speed to the left. |
 | There is no video in the recording | Record it again: start the video after the page has loaded, and let it play to the end. |
 | The recording needs FFmpeg | Install it in the settings ("Check for updates"), then click "Try again". The recording is kept until then. |
 | The recording could not be made into a video | Click "Try again". If it stays, record it once more, or open an issue with the log. |
@@ -61,6 +61,9 @@ message, the link and the version, for a bug report.
 | No answer at all, no **Check** button | Video-Catcher is older than 0.11.0 or not connected, or the tab is being recorded. |
 | This needs a newer Video-Catcher | The extension is newer than the program. Update Video-Catcher. |
 | Nothing was recorded | No player fed a video to the browser after the page loaded anew. Start the video, and try the normal list first: a plain video file does not need a recording. |
+| 43 of 90 min are recorded ... The rest is missing | The recording ended before the film did (stopped, or the player kept hanging). **Record the rest** goes on at that place. |
+| Video-Catcher has not made the file of the first part yet | It is still putting the first part together, or that failed (FFmpeg missing, disk full): its window says which. Then try again. |
+| The first part is not there any more | It is kept for one day, and only while its download stays in the list. Record the video from the start. |
 | The recording could not be written | The disk of Video-Catcher's data folder is full, or it may not write there. What came before is saved. |
 
 ## Programs

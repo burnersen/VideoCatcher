@@ -48,6 +48,17 @@ makeMedia(media);
 const site = await startSite(media);
 execFileSync("node", [path.join(root, "extension", "build.js"), "0.0.1", path.join(run, "extension")], { stdio: "ignore" });
 const ext = (kind) => path.join(run, "extension", kind);
+// Nobody waits a minute and a half here for a player that hangs.
+for (const kind of ["chromium", "firefox"]) {
+  const file = path.join(ext(kind), "ahead.js");
+  let text = fs.readFileSync(file, "utf8");
+  for (const [name, ms] of [["hangs", 9000], ["pauses", 4000], ["starts", 2000]]) {
+    const line = new RegExp(`const ${name} = \\d+;`);
+    if (!line.test(text)) throw new Error("ahead.js has no " + name);
+    text = text.replace(line, `const ${name} = ${ms};`);
+  }
+  fs.writeFileSync(file, text);
+}
 const browser = await (firefox ? startFirefox({ exe: firefox, ext: ext("firefox"), profile, home: program.browserHome }) : startChromium({ chromium, ext: ext("chromium"), profile }));
 
 function look(file, order) {
@@ -92,6 +103,25 @@ async function throughPopup(tab, c) {
   return sent === "result ok" ? "" : "not sent: " + sent;
 }
 
+// inTwoParts ends a recording in the middle, waits for the film of the first
+// part and records the rest.
+async function inTwoParts(tab, c, newJob) {
+  const until = async (what, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const got = await what(); if (got) return got; } return null; };
+  if (!await until(async () => ((await tab.recording()) || {}).at >= c.stopAt, 40000)) return "the first part does not come: " + JSON.stringify(await tab.recording());
+  await tab.endRecord();
+  const rec = await tab.recording();
+  if (!rec || rec.state !== "done" || !rec.recording || !(rec.at < rec.of - 6)) return "nothing to go on with: " + JSON.stringify(rec);
+  const first = await until(() => { const j = newJob(); return j && j.status === "done" ? j : null; }, 30000);
+  if (!first) return "no film of the first part: " + JSON.stringify(newJob());
+  const seconds = look(first.files[0]).seconds;
+  if (seconds < c.stopAt - 5 || seconds > c.min - 5) return `the first part has ${seconds} s`;
+  const more = await until(async () => { const r = await tab.record({ more: true, limit: c.limit || 0 }); return r.ok || r.code !== "busy" ? r : null; }, 10000);
+  if (!more || !more.ok) return "going on refused: " + JSON.stringify(more);
+  if (!await until(() => { const j = newJob(); return j && j.id !== first.id; }, 60000)) return "the rest does not come: " + JSON.stringify(await tab.recording());
+  if (fs.readdirSync(path.dirname(first.files[0])).filter((f) => f.startsWith(path.basename(first.files[0]).replace(/\.[^.]+$/, ""))).length !== 1) return "more than one film";
+  return "";
+}
+
 async function one(c) {
   if (Date.now() > lastCall) return { name: c.name, ok: false, why: "no time left" };
   const began = Date.now();
@@ -121,8 +151,12 @@ async function one(c) {
     } else if (c.send === "record") {
       const real = items.filter((x) => x.kind !== "embed");
       if (real.length > 0) return fail("found something, nothing to record: " + JSON.stringify(real.map((x) => x.url)));
-      const got = await tab.record(c.fast !== false);
+      const got = await tab.record({ limit: c.limit || 0 });
       if (!got || !got.ok) return fail("recording refused: " + JSON.stringify(got));
+      if (c.stopAt) {
+        const wrong = await inTwoParts(tab, c, newJob);
+        if (wrong) return fail(wrong);
+      }
     } else {
       if (items.length === 0) return fail("the extension found nothing");
       if (items[0].kind === "embed") return fail("only a player, no video: " + items[0].url);
@@ -130,7 +164,7 @@ async function one(c) {
       if (!reply.ok) return fail("the helper said no: " + JSON.stringify(reply));
     }
   }
-  const end = Math.min(lastCall, Date.now() + 90000);
+  const end = Math.min(lastCall, Date.now() + 130000); // "within" says what is too slow
   let j, stopped = false;
   for (;;) {
     j = newJob();
@@ -153,6 +187,10 @@ async function one(c) {
       .split("\n").map(parseFloat).filter((t) => t >= 0);
     const back = at.filter((t, i) => i > 0 && t < at[i - 1]).length;
     if (at.length < 500 || back > 2) wrong.push(`${back} of ${at.length} pictures in the wrong order`);
+  }
+  if (c.even) {
+    const kinds = new Set(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=height", "-of", "csv=p=0", j.files[0]], { encoding: "utf8" }).split("\n").map((l) => parseInt(l, 10)).filter(Boolean));
+    if (kinds.size !== 1) wrong.push("pictures of " + [...kinds].join(" and ") + " lines");
   }
   if (c.file && !c.file.test(path.basename(j.files[0]))) wrong.push("wrong name");
   const took = Math.round((Date.now() - began) / 1000);

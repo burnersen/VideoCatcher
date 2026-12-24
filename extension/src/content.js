@@ -20,7 +20,8 @@
 // page.js copies.
 //
 // It reads the page and changes nothing on it, with one exception the user
-// asks for: a recording can play the video faster, without sound.
+// asks for: a recording can play the video faster, without sound, and
+// starts it again when the site has paused it.
 (() => {
   "use strict";
 
@@ -237,7 +238,11 @@
   }
 
   const step = 1536 * 1024; // what one message to Video-Catcher may hold
-  function record(channel, fast) {
+  // about: fast, limit (how many times faster than the film at most; 0: as
+  // fast as it loads), films (what was there before the page was loaded
+  // anew) and reloads.
+  function record(channel, about) {
+    const fast = about.fast === true;
     const out = api.runtime.connect({ name: "vc-record" });
     let open = true;
     let best = null; // the longest video of this frame: the film, not an advert
@@ -247,7 +252,12 @@
     let held = null; // the player says it is done, but a part was left out
     let heldAt = 0;
     let hurried = null; // the video that plays faster because of us
-    const ahead = globalThis.vcAhead.make();
+    let arrived = 0; // bytes the player has fed
+    let touched = 0; // when the user last did something here
+    const back = Array.isArray(about.films) && about.films.length > 0;
+    const ahead = globalThis.vcAhead.make(about.films, fast ? about.limit : 1);
+    const pace = globalThis.vcAhead.pace(about.limit);
+    const care = globalThis.vcAhead.care(about.reloads, back);
     out.onDisconnect.addListener(() => {
       open = false;
       channel.postMessage({ record: false });
@@ -265,7 +275,7 @@
         fed = true;
         raw = raw || !/^(video|audio)\/(mp4|webm)\b/i.test(m.mime);
       }
-      if (fast && m.what === "end" && m.file !== true && best && Math.abs(m.seconds - best.duration) < 6 && !ahead.whole(best.duration)) {
+      if ((fast || back) && m.what === "end" && m.file !== true && best && Math.abs(m.seconds - best.duration) < 6 && !ahead.whole(best.duration)) {
         held = m;
         heldAt = Date.now();
         return;
@@ -275,6 +285,7 @@
         return;
       }
       late += bytes.length;
+      arrived += bytes.length;
       for (let i = 0; i < bytes.length; i += step) {
         out.postMessage({ what: "data", source: m.source, track: m.track, cut: m.cut === true && i === 0, offset: m.offset, length: m.length,
           wait: m.wait === true && i + step >= bytes.length, data: toText(bytes.subarray(i, i + step)) });
@@ -282,40 +293,94 @@
     };
     channel.postMessage({ record: true });
 
-    // faster gets through the film as fast as it loads (ahead.js); what is
-    // too short for that, or does not go along, plays 4 times as fast.
-    function faster() {
+    const rangesOf = (v) => {
+      const out = [];
+      for (let i = 0; i < v.buffered.length; i++) out.push([v.buffered.start(i), v.buffered.end(i)]);
+      return out;
+    };
+    // readyOf is how many seconds are loaded ahead of the picture.
+    const readyOf = (v) => {
+      const here = rangesOf(v).find((r) => r[0] <= v.currentTime + 0.1 && r[1] >= v.currentTime);
+      return here ? here[1] - v.currentTime : 0;
+    };
+
+    // onward gets through the film as fast as it loads (ahead.js); what is
+    // too short for that, or does not go along, only plays faster. A
+    // recording that plays as it is only goes back to its place after the
+    // page was loaded anew.
+    function onward() {
       const v = best;
       if (!v || !open) return;
       const now = Date.now();
       let act = null;
       if (fed && !/^https?:/i.test(v.currentSrc)) {
-        const ranges = [];
-        for (let i = 0; i < v.buffered.length; i++) ranges.push([v.buffered.start(i), v.buffered.end(i)]);
-        act = ahead.next(now, { at: v.currentTime, length: v.duration, height: v.videoHeight, paused: v.paused, seeking: v.seeking, ranges, raw }, late);
+        const ranges = rangesOf(v);
+        if (fast || ahead.returns(v.duration)) act = ahead.next(now, { at: v.currentTime, length: v.duration, height: fast ? v.videoHeight : 0, paused: v.paused, seeking: v.seeking, ranges, raw }, late);
+        else ahead.saw(v.duration, ranges);
       } else if (/^https?:/i.test(v.currentSrc) && Number.isFinite(v.duration)) {
         act = { play: true }; // a file: an advert, mostly
       } // else a player that knows the length before it has a part of the film
+      if (!fast) {
+        if (act && "to" in act) v.currentTime = act.to;
+        return letGo(v, now);
+      }
       if (act && act.drop) return void channel.postMessage({ drop: act.drop, length: v.duration });
       if (act && !v.paused) v.muted = true;
-      if (act && act.play && !v.paused && v.playbackRate < 4) {
-        v.playbackRate = 4;
+      if (act && act.play && !v.paused) {
+        const rate = pace(now, { src: v.currentSrc, height: v.videoHeight, ready: readyOf(v), left: v.duration - v.currentTime });
+        if (v.playbackRate !== rate) v.playbackRate = rate;
         hurried = v;
       } else if (!(act && act.play) && hurried === v) {
         // Faster would only use up what the player has loaded.
-        if (v.playbackRate === 4) v.playbackRate = 1;
+        v.playbackRate = 1;
         hurried = null;
       }
       if (act && "to" in act) v.currentTime = act.to;
+      letGo(v, now);
+    }
+
+    // letGo passes on that the player is done, once nothing lacks.
+    function letGo(v, now) {
       if (held && (ahead.whole(v.duration) || now - heldAt > 60000)) {
         out.postMessage({ what: "end", source: held.source, seconds: held.seconds, file: false });
         held = null;
       }
     }
-    if (fast) {
-      setInterval(faster, 250);
-      // In a tab in the background timers are slow, the events of a video are not.
-      for (const name of ["timeupdate", "progress", "seeked"]) document.addEventListener(name, (e) => { if (e.target === best) faster(); }, true);
+    setInterval(onward, 250);
+    // In a tab in the background timers are slow, the events of a video are not.
+    for (const name of ["timeupdate", "progress", "seeked"]) document.addEventListener(name, (e) => { if (e.target === best) onward(); }, true);
+    for (const name of ["pointerdown", "keydown"]) window.addEventListener(name, (e) => { if (e.isTrusted) touched = Date.now(); }, true);
+
+    // lookAfter keeps a recording going nobody watches: a video the site has
+    // paused plays on, and a player that hangs gets its page loaded anew.
+    function lookAfter(all) {
+      const v = best;
+      const act = care(Date.now(), { fed: arrived, paused: v.paused, ended: v.ended, failed: !!v.error, ready: readyOf(v), touched,
+        whole: fed && ahead.loaded(v.duration) > 0 && ahead.whole(v.duration), other: all.some((o) => o !== v && !o.paused && !o.ended && o.currentTime > 0) });
+      if (act === "reload") {
+        if (fed && !raw) out.postMessage({ what: "hangs" });
+      } else if (act) {
+        if (fast) v.muted = true;
+        const pressed = act === "click" && press(v);
+        if (!pressed) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); // not without a click: "click" is next
+      }
+    }
+
+    // press clicks what a user would: "Continue watching", or the player.
+    const goOn = /^(yes, |ja, )?(i(['\u2019]| a)m still (here|watching)|(still|continue|keep|resume) (watching|playing|playback|video)|continue|resume|(ich )?(schaue|bin) noch( da| zu)?|weiter ?(schauen|sehen|ansehen|gucken|abspielen|machen)?|fortsetzen|wiedergabe fortsetzen)[.!]?$/i;
+    function press(v) {
+      const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      for (const el of document.querySelectorAll("button, [role=button], input[type=button]")) {
+        if (goOn.test((el.innerText || el.value || el.getAttribute("aria-label") || "").trim()) && seen(el)) {
+          el.click();
+          return true;
+        }
+      }
+      const r = v.getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!el || !seen(v) || el.closest("a[href], iframe") || el === document.body || el === document.documentElement) return false;
+      el.click();
+      return true;
     }
 
     // Where the video is, for the popup.
@@ -329,7 +394,9 @@
       best = null;
       for (const v of all) if (!best || (v.duration || 0) > (best.duration || 0)) best = v;
       if (!best || !open) return;
-      out.postMessage({ what: "time", at: (fast && ahead.loaded(best.duration)) || best.currentTime || 0, of: Number.isFinite(best.duration) ? best.duration : 0 });
+      out.postMessage({ what: "time", at: ahead.loaded(best.duration) || best.currentTime || 0, of: Number.isFinite(best.duration) ? best.duration : 0,
+        films: fed && !raw ? ahead.memory() : [] });
+      lookAfter(all);
     }, fast ? 1000 : 2000);
   }
 
@@ -337,7 +404,7 @@
     const { port1, port2 } = new MessageChannel();
     window.postMessage({ vc: "port" }, "*", [port2]);
     Promise.resolve(api.runtime.sendMessage({ type: "vc-recording" })).then((answer) => {
-      if (answer && answer.record === true) record(port1, answer.fast === true);
+      if (answer && answer.record === true) record(port1, answer);
       else port1.postMessage({ record: false });
     }).catch(() => port1.postMessage({ record: false })); // the extension was updated in between
   } catch (e) {

@@ -307,7 +307,7 @@ function fakePage(answers, more) {
     // A player that loads 30 seconds ahead of the picture, 4 at a time.
     const play = (o) => {
       const opts = { length: 600, at: 0, height: () => 1080, seek: (v, to) => to, broken: () => false, goal: 30, load: 0, ...o };
-      const ahead = ctx.vcAhead.make();
+      const ahead = ctx.vcAhead.make(opts.known, opts.limit);
       const have = new Set(), v = { at: opts.at, length: opts.length, height: 0, paused: false, seeking: false, raw: opts.raw === true };
       const ranges = () => { const out = []; for (const n of [...have].sort((a, b) => a - b)) { const l = out[out.length - 1]; if (l && l[1] === n * 4) l[1] += 4; else out.push([n * 4, n * 4 + 4]); } return out; };
       const jumps = [], dropped = [];
@@ -354,6 +354,48 @@ function fakePage(answers, more) {
     check("nothing goes ahead while the disk is behind", behind.jumps.length > 0 && behind.jumps[0].now >= 60000 && behind.all, behind.jumps[0]);
     const raw = play({ at: 40, raw: true, height: (at) => (at < 60 ? 360 : 1080) });
     check("pieces without times are never loaded twice or in another order", raw.dropped.length === 0 && raw.jumps.every((j) => j.to > 40), raw);
+    // The page was loaded anew in the middle: back to the place, not before
+    // the good picture is there, and nothing is loaded that is there already.
+    const known = [{ length: 600, height: 1080, loaded: [[0, 300]] }];
+    const gone = play({ known });
+    check("after the page was loaded anew it goes on at its place", gone.whole && gone.jumps[0].to > 285 && gone.jumps[0].to < 300 && gone.jumps[0].now >= 8000, gone.jumps[0]);
+    let turn = 0;
+    const small = play({ known, height: () => (++turn < 80 ? 360 : 1080) });
+    check("it waits for the good picture first, and drops nothing", small.whole && small.jumps[0].now >= 20000 && small.dropped.length === 0, small.jumps[0]);
+    const never = play({ known, height: () => 360 });
+    check("but not for ever", never.whole && never.jumps[0].now >= 30000 && never.jumps[0].now < 45000, never.jumps[0]);
+    const three = play({ limit: 3 });
+    check("not faster than the user wants it", three.all && three.seconds > 600 / 3 - 15 && three.seconds < 600 / 3 + 40, three.seconds);
+    const twice = play({ limit: 3, known });
+    check("the same after the page was loaded anew", twice.whole && twice.seconds > 85 && twice.seconds < 140 && twice.jumps[0].to > 285, [twice.seconds, twice.jumps[0]]);
+    const seen = ctx.vcAhead.make();
+    seen.saw(600, [[0, 40]]); seen.saw(600, [[100, 130]]); seen.saw(30, [[0, 30]]); seen.saw(Infinity, [[0, 9]]);
+    check("what plays as it is is noted too", seen.loaded(600) === 70 && !seen.whole(600) && seen.memory().length === 1 && JSON.stringify(seen.memory()[0].loaded) === "[[0,40],[100,130]]", seen.memory());
+    check("a memory goes on where it was", ctx.vcAhead.make(seen.memory()).loaded(600) === 70 && ctx.vcAhead.make(seen.memory()).returns(600) && !seen.returns(600));
+
+    // pace: slower when it does not keep up, faster when all is well.
+    const runs = (limit, v, seconds) => { const p = ctx.vcAhead.pace(limit); let r = 0; for (let t = 1000; t <= seconds * 1000; t += 250) r = p(t, { src: "a", height: 720, ready: 60, left: 999, ...(typeof v === "function" ? v(t) : v) }); return r; };
+    check("it begins as before", runs(0, {}, 2) === 4 && runs(2, {}, 2) === 2 && runs(1, {}, 60) === 1);
+    check("faster when all goes well, up to the limit", runs(0, {}, 200) === 16 && runs(6, {}, 200) === 6);
+    check("slower when the player does not keep up", runs(0, { ready: 0.2 }, 30) === 1);
+    check("the end of a video is no want of parts", runs(4, { ready: 0.3, left: 0.3 }, 5) === 4);
+    const worsePicture = runs(0, (t) => ({ height: t < 40000 ? 1080 : 720 }), 200);
+    check("a worse picture: slower, and it stays so", worsePicture < 8 && worsePicture > 1, worsePicture);
+
+    // care: what nobody is there for.
+    const cares = (before, back, v, seconds) => { const c = ctx.vcAhead.care(before, back), out = []; for (let t = 1000; t <= seconds * 1000; t += 1000) { const act = c(t, { fed: 1, paused: false, ended: false, failed: false, ready: 0, whole: false, other: false, touched: 0, ...v(t / 1000, out) }); if (act) out.push(act + "@" + Math.round(t / 1000)); } return out.join(" "); };
+    check("a player that hangs gets its page loaded anew, once", cares(0, false, () => ({}), 400) === "reload@92", cares(0, false, () => ({}), 400));
+    check("a slow one does not", cares(0, false, (t) => ({ fed: Math.floor(t / 80) }), 400) === "");
+    check("nor one that still has something to play", cares(0, false, () => ({ ready: 5 }), 400) === "");
+    check("nor one that is done, or that the user has paused", cares(0, false, () => ({ whole: true }), 400) === "" && cares(0, false, () => ({ ended: true }), 400) === "" && cares(0, false, (t) => ({ ready: 9, paused: t > 10, touched: 9500 }), 400) === "");
+    check("one that says it cannot go on, sooner", cares(0, false, () => ({ failed: true, ready: 9 }), 400) === "reload@17", cares(0, false, () => ({ failed: true, ready: 9 }), 400));
+    check("in vain before: it waits longer", cares(1, true, () => ({}), 400) === "reload@182", cares(1, true, () => ({}), 400));
+    const asks = cares(0, false, (t, out) => ({ ready: 9, paused: t > 10 && !out.some((o) => /click/.test(o)) }), 400);
+    check("paused by the site: play, then what a user would click", asks === "play@56 click@61", asks);
+    check("not during an advert", cares(0, false, (t) => ({ ready: 9, paused: t > 10, other: t < 100 }), 130) === "", cares(0, false, (t) => ({ ready: 9, paused: t > 10, other: t < 100 }), 130));
+    check("the first start is the user's, after a new page it is not", cares(0, false, () => ({ ready: 9, paused: true }), 400) === "" && /^play@6 click@11/.test(cares(0, true, () => ({ ready: 9, paused: true }), 60)), cares(0, true, () => ({ ready: 9, paused: true }), 60));
+    check("it does not go on for ever", cares(0, true, () => ({ ready: 9, paused: true }), 4000).split(" ").length === 6);
+
     const say = (v) => ctx.vcAhead.make().next(0, { at: 1, height: 1080, paused: false, seeking: false, ranges: [[0, 10]], ...v }, 0);
     check("a live stream is left alone, an advert plays faster", say({ length: Infinity }) === null && say({ length: NaN }) === null && say({ length: 30 }).play === true);
   }
@@ -361,7 +403,7 @@ function fakePage(answers, more) {
   // --- recorder.js: from the page to the helper ---
   {
     const run = async (answers) => {
-      const sent = [];
+      const sent = [], reloads = [];
       const states = {};
       let onConnect = null;
       let nativeMessage = null;
@@ -369,7 +411,9 @@ function fakePage(answers, more) {
       const native = { postMessage: (m) => { sent.push(m); const r = (answers && answers(m)) || { ok: true }; setTimeout(() => nativeMessage(r), 0); }, disconnect: () => { native.closed = true; },
         onMessage: { addListener: (fn) => { nativeMessage = fn; } }, onDisconnect: { addListener: (fn) => { nativeGone = fn; } } };
       const api = { runtime: { id: "me", connectNative: (name) => { native.name = name; return native; }, onConnect: { addListener: (fn) => { onConnect = fn; } } },
+        tabs: { get: async () => ({ url: at.url }), reload: async (id) => { reloads.push(id); } },
         storage: { session: { set: async (o) => { Object.assign(states, o); } } } };
+      const at = { url: "https://site.example/watch" };
       const ctx = vm.createContext({ URL, console, chrome: api, setTimeout: (fn, ms) => setTimeout(fn, ms / 100), clearTimeout });
       vm.runInContext(read("common.js"), ctx);
       vm.runInContext(read("recorder.js"), ctx);
@@ -380,7 +424,7 @@ function fakePage(answers, more) {
         onConnect(port);
         return { port, say: (m) => say(m) };
       };
-      return { rec: ctx.vcRecorder, sent, states, native, tab, connect, gone: () => nativeGone() };
+      return { rec: ctx.vcRecorder, sent, reloads, at, states, native, tab, connect, gone: () => nativeGone() };
     };
     const a = await run();
     const reply = await a.rec.start(a.tab, {});
@@ -434,6 +478,60 @@ function fakePage(answers, more) {
     g.say({ what: "locked" });
     await settle();
     check("copy protection: thrown away, and said", c.sent.at(-1).type === "record-cancel" && !c.rec.has(7) && c.states["rec:7"].code === "locked", c.sent.at(-1));
+
+    // The page is loaded anew in the middle.
+    const films = [{ length: 3000, height: 720, loaded: [[0, 1200], ["x", 1], 7] }, { length: "x" }];
+    const go = async (more) => {
+      const r = await run((m) => ({ ok: true, ...(m.type === "record-end" && m.partial ? { recording: "ab" } : {}) }));
+      await r.rec.start(r.tab, more || {});
+      r.rec.newPage(7, "r1", r.tab.url);
+      r.frame = r.connect(0);
+      r.frame.say({ what: "track", source: 1, track: 1, mime: "video/mp4" });
+      r.frame.say({ what: "data", source: 1, track: 1, data: "AAAA" });
+      r.frame.say({ what: "time", at: 1200, of: 3000, films });
+      await settle();
+      return r;
+    };
+    const d = await go({ limit: 3 });
+    d.rec.newPage(7, "r2", d.tab.url + "#t=1");
+    const told = d.rec.about(7);
+    check("the same page anew: the recording goes on, and the page hears where", d.rec.has(7) && d.states["rec:7"].state === "again" && told.record && told.fast && told.limit === 3 && JSON.stringify(told.films) === '[{"length":3000,"height":720,"loaded":[[0,1200],[0,1]]}]', [told, d.states]);
+    d.connect(0).say({ what: "data", source: 1, track: 1, data: "AAAA" });
+    await settle();
+    check("the new player is another one for the program", d.sent.at(-1).source === 2, d.sent.at(-1));
+    d.rec.newPage(7, "r3", "https://site.example/next");
+    await settle();
+    check("another page ends it: a part is there, the rest can follow", !d.rec.has(7) && d.sent.at(-1).partial === true && d.states["rec:7"].state === "done" && d.states["rec:7"].recording === "ab" && d.states["rec:7"].films.length === 1 && d.states["rec:7"].page === d.tab.url, d.states);
+    const e = await go({ limit: 1, earlier: d.states["rec:7"] });
+    check("the rest: which recording, and what is there", e.sent[0].continue === "ab" && e.rec.about(7).fast === false && e.states["rec:7"].at === 1200, e.sent[0]);
+    e.frame.say({ what: "time", at: 2998, of: 3000, films });
+    await e.rec.stop(7);
+    check("whole now: nothing to go on with", e.sent.at(-1).partial === false && !e.states["rec:7"].recording, e.states);
+    const h = await go();
+    h.at.url = "https://site.example/watch?film=2"; // the site changed it while the film plays
+    h.frame.say({ what: "time", at: 1200, of: 3000, films });
+    await settle();
+    h.rec.newPage(7, "r2", h.at.url);
+    check("an address the site changed is the same page", h.rec.has(7));
+    for (let i = 0; i < 4; i++) h.connect(0).say({ what: "hangs" });
+    check("a player that hangs: loaded anew", h.reloads.length === 4 && h.rec.has(7) && h.rec.about(7).reloads === 4, h.reloads);
+    h.connect(0).say({ what: "hangs" });
+    await settle();
+    check("but not for ever: what is there is kept", h.reloads.length === 4 && !h.rec.has(7) && h.states["rec:7"].recording === "ab", h.states);
+    const line = await go();
+    line.rec.newPage(7, "r2", line.tab.url);
+    await settle(600);
+    check("no page comes back (the line is gone): tried again", line.reloads.length === 1 && line.rec.has(7), line.reloads);
+    line.rec.newPage(7, "r3", line.tab.url);
+    line.connect(0);
+    await settle(1000);
+    check("not when it is there", line.reloads.length === 1 && line.rec.has(7), line.reloads);
+    await line.rec.stop(7);
+    const files = await go();
+    files.connect(0).say({ what: "track", source: 1, track: 1, mime: "video/mp4", file: true });
+    files.rec.newPage(7, "r2", files.tab.url);
+    await settle();
+    check("a film in one file cannot go on in the middle", !files.rec.has(7) && files.sent.at(-1).partial === false);
 
     const old = await run(() => ({ ok: false, code: "bad-message" }));
     check("an older Video-Catcher: said as such", (await old.rec.start(old.tab, {})).code === "old-app" && !old.rec.has(7));

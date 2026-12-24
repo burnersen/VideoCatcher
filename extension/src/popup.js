@@ -8,7 +8,7 @@
 // as text (textContent), never as markup.
 "use strict";
 
-const { api, sendToApp, messageFor, tabKey, textKey, checkKey, recKey, hostOf, shortPath, formatSize, formatDuration } = globalThis.vc;
+const { api, sendToApp, messageFor, tabKey, textKey, checkKey, recKey, hostOf, shortPath, formatSize, formatDuration, recordLimit, limitAt, placeOf } = globalThis.vc;
 const { videos: videosOf, wanted, choose, toCheck } = globalThis.vcQuality;
 
 const msg = (key, ...subs) => api.i18n.getMessage(key, subs.map(String)) || key;
@@ -55,6 +55,8 @@ const popup = {
       case "locked": return msg("lockedVideo");
       case "old-app": return msg("errOldApp");
       case "empty": return msg("recordEmpty");
+      case "busy": return msg("recordBusy");
+      case "gone": return msg("recordGone");
       case "disk": return msg("recordDisk", reply.error || "");
     }
     return msg("errOther", reply.error || reply.code || "?");
@@ -226,7 +228,7 @@ const popup = {
     const button = $("best");
     this.bestVideo = this.locked ? null : best || null;
     $("best-part").hidden = !this.bestVideo;
-    $("record").className = this.recording ? "recording" : this.bestVideo ? "" : "primary";
+    this.showRank();
     if (!this.bestVideo) return;
     const says = this.summary(best);
     button.textContent = says ? msg("best", says) : msg("bestPlain");
@@ -284,32 +286,57 @@ const popup = {
     return !!this.tab && /^https?:/i.test(this.tab.url || "");
   },
 
+  // showRank gives the one button that is most likely wanted its color.
+  showRank() {
+    $("record").className = this.recording ? "recording" : this.bestVideo || !$("record-more").hidden ? "" : "primary";
+  },
+
   // showRecording says how the recording of this tab goes (recorder.js).
   async showRecording() {
     if (!this.tab) return;
     const key = recKey(this.tab.id);
     const rec = (await api.storage.session.get(key))[key];
-    const running = !!rec && (rec.state === "waiting" || rec.state === "running");
+    const running = !!rec && ["waiting", "running", "again"].includes(rec.state);
     this.recording = running;
     const button = $("record");
     button.textContent = msg(running ? "recordStop" : "record");
-    button.className = running ? "recording" : this.bestVideo ? "" : "primary";
     $("record-hint").hidden = running;
-    $("record-fast").disabled = running; // it counts when the page loads anew
+    $("record-speed").disabled = running; // it counts when the page loads anew
+    // The rest of a film, on the page it was recorded from.
+    const page = (u) => String(u || "").split("#")[0];
+    const more = !!rec && rec.state === "done" && !!rec.recording && page(rec.page) === page(this.tab.url) && !this.locked;
+    $("record-more").hidden = !more;
+    this.showRank();
     const out = $("record-state");
     out.hidden = !rec;
     if (!rec) return;
     out.className = "result" + (rec.state === "done" ? " ok" : rec.state === "failed" ? " bad" : "");
     if (rec.state === "waiting") out.textContent = msg("recordWaiting");
-    else if (rec.state === "running") out.textContent = msg("recordRunning", formatSize(rec.bytes), formatDuration(rec.at) || "0:00", rec.of ? formatDuration(rec.of) : "?");
+    else if (rec.state === "running") out.textContent = msg("recordRunning", formatSize(rec.bytes), ...this.howFar(rec));
+    else if (rec.state === "again") out.textContent = msg("recordAgain", ...this.howFar(rec));
+    else if (rec.state === "done" && rec.recording) out.textContent = msg("recordPart", formatSize(rec.bytes), ...this.howFar(rec));
     else if (rec.state === "done") out.textContent = msg("recordDone", formatSize(rec.bytes));
     else out.textContent = this.explain({ code: rec.code, error: rec.error });
   },
 
-  async toggleRecording() {
-    const button = $("record");
+  // howFar is how much of a film is there: "43", "90 min"; short ones in
+  // minutes and seconds.
+  howFar(rec) {
+    if (rec.of >= 600) return [Math.floor(rec.at / 60), msg("minutes", Math.round(rec.of / 60))];
+    return [formatDuration(rec.at) || "0:00", rec.of ? formatDuration(rec.of) : "?"];
+  },
+
+  // showSpeed says in words what the slider means.
+  showSpeed() {
+    const limit = limitAt(Number($("record-speed").value));
+    $("record-speed-text").textContent = limit === 0 ? msg("speedFull") : limit === 1 ? msg("speedReal")
+      : msg("speedLimit", limit.toLocaleString(api.i18n.getUILanguage(), { maximumFractionDigits: 1 }));
+  },
+
+  async toggleRecording(more) {
+    const button = $(more ? "record-more" : "record");
     button.disabled = true;
-    const reply = await api.runtime.sendMessage({ type: "vc-record", tabId: this.tab.id, stop: this.recording === true });
+    const reply = await api.runtime.sendMessage({ type: "vc-record", tabId: this.tab.id, stop: !more && this.recording === true, more: more === true });
     button.disabled = false;
     if (reply && !reply.ok && !(this.recording && reply.code === "not-running")) {
       const out = $("record-state");
@@ -343,10 +370,13 @@ const popup = {
   async start() {
     this.texts();
     this.tab = await this.currentTab();
-    const settings = await api.storage.local.get(["withCookies", "recordFast", "checkFound"]);
-    $("record-fast").checked = settings.recordFast !== false;
-    $("record-fast").addEventListener("change", (e) => api.storage.local.set({ recordFast: e.target.checked }));
+    const settings = await api.storage.local.get(["withCookies", "recordLimit", "recordFast", "checkFound"]);
+    $("record-speed").value = placeOf(recordLimit(settings));
+    this.showSpeed();
+    $("record-speed").addEventListener("input", () => this.showSpeed());
+    $("record-speed").addEventListener("change", (e) => api.storage.local.set({ recordLimit: limitAt(Number(e.target.value)) }));
     $("record").addEventListener("click", () => this.toggleRecording());
+    $("record-more").addEventListener("click", () => this.toggleRecording(true));
     $("with-cookies").checked = !!settings.withCookies;
     $("with-cookies").addEventListener("change", (e) => {
       api.storage.local.set({ withCookies: e.target.checked });

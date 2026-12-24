@@ -174,3 +174,51 @@ func TestReadTrackRubbish(t *testing.T) {
 		t.Errorf("without times: %+v", p)
 	}
 }
+
+func tallStart(scale, lines uint32) []byte {
+	return append(mp4Box("ftyp", []byte("isom"), be32(0)), mp4Box("moov", mp4Box("trak",
+		mp4Box("tkhd", be32(0, 0, 0, 1), make([]byte, 60), be32(640<<16, lines<<16)), mp4Box("mdia", mp4Box("mdhd", be32(0, 0, 0, scale)))))...)
+}
+
+// After the page was loaded anew a player begins with a small picture: the
+// start in the good one stays. Within one player the later piece counts.
+func TestBetterPictureCountsAfterANewPage(t *testing.T) {
+	high, low := tallStart(1000, 1080), tallStart(1000, 360)
+	at := func(sec uint64, name string) []byte { return testPiece(sec*1000, 4, 1000, name) }
+	read := func(again int, first, second []byte) string {
+		var all []byte
+		var pieces []recPiece
+		for i, c := range [][]byte{first, at(0, "a"), at(4, "b"), second, at(0, "x"), at(4, "y"), at(8, "z")} {
+			n := 0
+			if i > 2 {
+				n = again
+			}
+			all = append(all, c...)
+			pieces = append(pieces, recPiece{Size: int64(len(c)), Again: n})
+		}
+		m, err := readTrack(bytes.NewReader(all), int64(len(all)), pieces)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := m.inOrder()
+		return words(all, got)
+	}
+	for _, c := range []struct {
+		again         int
+		first, second []byte
+		want          string
+	}{{1, high, low, "abz"}, {1, low, high, "xyz"}, {0, high, low, "xyz"}, {1, high, high, "xyz"}} {
+		if got := read(c.again, c.first, c.second); got != c.want {
+			t.Errorf("again %d: %q, not %q", c.again, got, c.want)
+		}
+	}
+	size := append(webmElement(0xB0, []byte{7, 128}, false), webmElement(ebmlHeight, []byte{4, 56}, false)...)
+	track := webmElement(ebmlTrack, webmElement(ebmlVideo, size, false), false)
+	webm := append(webmElement(ebmlHead, []byte{1}, false), webmElement(ebmlSegment, webmElement(ebmlTracks, track, false), true)...)
+	if h := webmHeight(webm, 0); h != 1080 {
+		t.Errorf("WebM: %d lines", h)
+	}
+	if h := webmHeight(webmElement(ebmlHead, []byte{1}, false), 0); h != 0 {
+		t.Errorf("nothing: %d lines", h)
+	}
+}

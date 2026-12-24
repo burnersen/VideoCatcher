@@ -26,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -127,6 +128,12 @@ type Job struct {
 	// Recording is the name of a recording made in the browser (record.go):
 	// nothing is downloaded, the film is made of what is there.
 	Recording string `json:"recording,omitempty"`
+	// Partial says that the recording lacks a part. It is kept for a day
+	// after its film is made, under the name in Kept; a job that goes on
+	// with it (Continues) puts its longer film in the place of that one.
+	Partial   bool   `json:"partial,omitempty"`
+	Kept      string `json:"kept,omitempty"`
+	Continues string `json:"continues,omitempty"`
 	// Others are more links of the same video, the best first (from the
 	// extension); OtherAt says which one is being tried, 0 for the job's own
 	// link (ways.go).
@@ -169,6 +176,8 @@ type jobExtras struct {
 	ListLater  bool // the list is the player's copy of what is behind the link
 	SoundURL   string
 	Recording  string
+	Partial    bool
+	Continues  string
 	Others     []otherLink
 }
 
@@ -349,7 +358,7 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 		Added: time.Now(), Files: []string{}, Details: []string{}, ETA: -1, cookieFile: cookieFile,
 		headerFile: x.HeaderFile, UserAgent: x.UserAgent, Language: x.Language}
 	if recordingID.MatchString(x.Recording) {
-		j.Recording = x.Recording
+		j.Recording, j.Partial, j.Continues = x.Recording, x.Partial, x.Continues
 	} else if sound, serr := checkURL(x.SoundURL); serr == nil {
 		j.SoundURL = sound
 	}
@@ -441,9 +450,8 @@ func fileExists(p string) bool {
 // files older than a minute go.
 func (q *queue) removeOrphans() {
 	q.mu.Lock()
-	keepParts, keepCookies, keepRecs := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	keepParts, keepCookies := map[string]bool{}, map[string]bool{}
 	for _, j := range q.jobs {
-		keepRecs[j.Recording] = true // also of a job that failed: it can try again
 		if !isFinished(j.Status) {
 			keepParts[j.ID] = true
 			for _, f := range j.secrets() {
@@ -461,16 +469,7 @@ func (q *queue) removeOrphans() {
 			}
 		}
 	}
-	if entries, err := os.ReadDir(q.recRoot); err == nil {
-		for _, e := range entries {
-			// One that is being made right now has a young index.
-			info, err := os.Stat(filepath.Join(q.recRoot, e.Name(), recordIndex))
-			if keepRecs[e.Name()] || err == nil && time.Since(info.ModTime()) < keepRecords {
-				continue
-			}
-			os.RemoveAll(filepath.Join(q.recRoot, e.Name())) // ignore: tried again next start
-		}
-	}
+	q.removeOldRecordings()
 	if entries, err := os.ReadDir(q.cookieDir); err == nil {
 		for _, e := range entries {
 			info, err := e.Info()
@@ -479,6 +478,29 @@ func (q *queue) removeOrphans() {
 			}
 			os.Remove(filepath.Join(q.cookieDir, e.Name())) // ignore: tried again next start
 		}
+	}
+}
+
+// removeOldRecordings deletes recordings no job needs any more. One that is
+// being made right now has a young index, and one that lacks a part stays
+// for a day, so the user can go on with it.
+func (q *queue) removeOldRecordings() {
+	q.mu.Lock()
+	keep := map[string]bool{}
+	for _, j := range q.jobs {
+		keep[j.Recording] = true // also of a job that failed: it can try again
+	}
+	q.mu.Unlock()
+	entries, err := os.ReadDir(q.recRoot)
+	if err != nil {
+		return // there was no recording yet
+	}
+	for _, e := range entries {
+		info, err := os.Stat(filepath.Join(q.recRoot, e.Name(), recordIndex))
+		if keep[e.Name()] || err == nil && time.Since(info.ModTime()) < keepRecords {
+			continue
+		}
+		os.RemoveAll(filepath.Join(q.recRoot, e.Name())) // ignore: tried again next start
 	}
 }
 
@@ -762,15 +784,27 @@ func (q *queue) runRecording(ctx context.Context, id, temp string, j Job) {
 				}
 			}
 		}
-		if rerr := os.RemoveAll(dir); rerr != nil {
-			q.logger.Warn("cannot remove the recording", "err", rerr)
+		if j.Continues != "" && len(files) == 1 {
+			files[0] = q.takePlace(files[0], j.Continues)
+		}
+		kept := ""
+		if j.Partial {
+			if werr := os.WriteFile(filepath.Join(dir, recordReady), nil, 0o600); werr == nil { // ignore: then it cannot be gone on with
+				kept = j.Recording
+			}
+		}
+		if kept == "" {
+			if rerr := os.RemoveAll(dir); rerr != nil {
+				q.logger.Warn("cannot remove the recording", "err", rerr)
+			}
 		}
 		q.mu.Lock()
 		if j := q.findLocked(id); j != nil {
 			j.Files = files
-			j.Recording = ""
+			j.Recording, j.Kept = "", kept
 		}
 		q.mu.Unlock()
+		q.removeOldRecordings()
 	} else if ctx.Err() == nil {
 		var ue *UserError
 		switch {
@@ -781,6 +815,32 @@ func (q *queue) runRecording(ctx context.Context, id, temp string, j Job) {
 		}
 	}
 	q.finish(id, ctx, runResult{err: err, missing: gaps, recorded: true})
+}
+
+// takePlace puts the film of a recording that was gone on with in the place
+// of the shorter one made before, and takes that job out of the list. What
+// the user has moved or renamed meanwhile stays; then both are there.
+func (q *queue) takePlace(file, continues string) string {
+	q.mu.Lock()
+	old := ""
+	for _, j := range q.jobs {
+		if j.Kept == continues && j.Status == jobDone && len(j.Files) == 1 {
+			old = j.Files[0]
+		}
+	}
+	q.mu.Unlock()
+	if old == "" || !fileExists(old) || !strings.EqualFold(filepath.Ext(old), filepath.Ext(file)) {
+		return file
+	}
+	if err := os.Rename(file, old); err != nil {
+		q.logger.Warn("the shorter film stays, too", "err", err) // it is open in a player, or on another disk
+		return file
+	}
+	q.mu.Lock()
+	q.jobs = slices.DeleteFunc(q.jobs, func(j *Job) bool { return j.Kept == continues })
+	q.saveLocked()
+	q.mu.Unlock()
+	return old
 }
 
 // nameTaken is asked before every video, with the file yt-dlp will write.
@@ -1317,13 +1377,15 @@ func (q *queue) dropPartsLocked(j *Job) {
 // dropRecordingLocked deletes the recording of a job that leaves the list;
 // q.mu is held.
 func (q *queue) dropRecordingLocked(j *Job) {
-	if j.Recording == "" {
-		return
+	for _, name := range []string{j.Recording, j.Kept} {
+		if name == "" {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(q.recRoot, name)); err != nil {
+			q.logger.Warn("cannot remove a recording", "id", j.ID, "err", err)
+		}
 	}
-	if err := os.RemoveAll(filepath.Join(q.recRoot, j.Recording)); err != nil {
-		q.logger.Warn("cannot remove a recording", "id", j.ID, "err", err)
-	}
-	j.Recording = ""
+	j.Recording, j.Kept = "", ""
 }
 
 // Pause stops a running job and keeps its parts, or holds a waiting one.
