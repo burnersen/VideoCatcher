@@ -278,6 +278,38 @@ func loadConfig(path string) (configLoad, error) {
 		return res, fileError(err, "read the settings file", path)
 	}
 
+	seen := res.read(path, data)
+
+	var missing []setting
+	for _, s := range settings {
+		if !seen[s.key] {
+			missing = append(missing, s)
+		}
+	}
+	if len(missing) > 0 {
+		if err := appendMissing(path, data, missing); err != nil {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("Cannot add new settings to %s (%v). Their defaults are used.", path, err))
+		} else {
+			for _, s := range missing {
+				res.Added = append(res.Added, s.key)
+			}
+		}
+	}
+	return res, nil
+}
+
+// peekConfig reads the settings without touching the file, for the browser's
+// helper: the window may be writing it. Without one, the defaults count.
+func peekConfig(path string) config {
+	res := configLoad{Config: defaultConfig()}
+	if data, err := os.ReadFile(path); err == nil {
+		res.read(path, data)
+	}
+	return res.Config
+}
+
+// read applies the lines of a settings file and says which settings it has.
+func (res *configLoad) read(path string, data []byte) map[string]bool {
 	text := strings.TrimPrefix(string(data), "\ufeff") // Windows editors like to add a BOM
 	seen := map[string]bool{}
 	for i, line := range strings.Split(text, "\n") {
@@ -301,23 +333,7 @@ func loadConfig(path string) (configLoad, error) {
 			}
 		}
 	}
-
-	var missing []setting
-	for _, s := range settings {
-		if !seen[s.key] {
-			missing = append(missing, s)
-		}
-	}
-	if len(missing) > 0 {
-		if err := appendMissing(path, data, missing); err != nil {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("Cannot add new settings to %s (%v). Their defaults are used.", path, err))
-		} else {
-			for _, s := range missing {
-				res.Added = append(res.Added, s.key)
-			}
-		}
-	}
-	return res, nil
+	return seen
 }
 
 func defaultConfig() config {

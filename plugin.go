@@ -17,9 +17,11 @@ import (
 // installPlugin writes the plugin below dataDir and returns the folder for
 // --plugin-dirs.
 func installPlugin(dataDir string) (string, error) {
-	dir := filepath.Join(dataDir, "plugin")
+	dir := pluginDir(dataDir)
 	return dir, plugin.Install(dir)
 }
+
+func pluginDir(dataDir string) string { return filepath.Join(dataDir, "plugin") }
 
 // pairLink is the link the plugin understands as "this picture and this
 // sound belong together". It is made here only: checkURL lets no such link

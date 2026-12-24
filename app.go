@@ -477,8 +477,11 @@ func (a *App) accept(req intakeRequest) {
 		// ("index-v1-a1"); the page's title is the better name.
 		o.FileName = safeFileName(req.FileName)
 	}
+	if req.Height > 0 {
+		o.Quality, o.FormatID = qualityFor(req.Height), ""
+	}
 	dropLogin := func() {
-		for _, f := range append([]string{req.CookieFile, req.HeaderFile}, req.ListFiles...) {
+		for _, f := range req.secrets() {
 			if f != "" {
 				os.Remove(f) // ignore: a leftover is removed at the next start (removeOrphans)
 			}
@@ -486,14 +489,14 @@ func (a *App) accept(req intakeRequest) {
 	}
 	// The same link again while it still waits or runs (a second click in
 	// the browser): the one in the list is enough.
-	if k, ok := a.queue.Known(req.URL); ok && !isFinished(k.Status) && req.Recording == "" {
+	if k, ok := a.queue.Known(req.URL); ok && !isFinished(k.Status) && req.Recording == "" && k.Options.Quality == o.Quality {
 		dropLogin() // the job in the list has its own
 		a.uiLogKey("info", "log.duplicate", "This link is already in the list: "+k.URL, map[string]string{"url": k.URL})
 		return
 	}
 	j, err := a.queue.AddWith(req.URL, o, req.Source, req.Referer, req.Title, req.CookieFile,
 		jobExtras{PageURL: req.PageURL, UserAgent: req.UserAgent, Language: req.Language, HeaderFile: req.HeaderFile, ListFiles: req.ListFiles, ListLater: req.ListLater,
-			SoundURL: req.SoundURL, Recording: req.Recording})
+			SoundURL: req.SoundURL, Recording: req.Recording, Others: req.OtherLinks})
 	if err != nil {
 		dropLogin() // the job that would have used it does not exist
 		a.logError(err)

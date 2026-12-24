@@ -44,6 +44,7 @@ message, the link and the version, for a bug report.
 | site wants a browser, trying as one | The site turned yt-dlp away; it asks once more, answering like your browser. |
 | still refused, trying as another browser | The last try: yt-dlp answers like Firefox instead of Chrome (or the other way round). Some sites know only one of the two. |
 | link refused, trying the player's list | The link is used up; the copy of the list your browser had still names all parts. |
+| this link does not work, trying the next one of the same video | The browser knew more than one link to this video; the next one is tried. |
 | this quality does not load, looking for one that does | The site refuses the best quality; the next one that loads is taken. |
 | link refused, trying the page instead | The link is no good any more; the page the video was found on is asked for a new one. |
 | putting the pictures in the right order | The film came with a fault: its pictures are stored without the right times, so it stutters in every player. It is repaired without converting it; the film stays as good as it was. |
@@ -55,6 +56,9 @@ message, the link and the version, for a bug report.
 | Message | What to do |
 |---|---|
 | This video is copy protected (DRM ...) | Such videos are not downloaded and not recorded. |
+| Works / Does not work / Not clear | What Video-Catcher found out when it loaded the first piece of the video. "Not clear" says nothing about the video: the site did not answer in time, wants a break or cannot be reached. **Check again** asks once more. |
+| **Check** instead of an answer | Nobody has opened this link yet, and some links are good for one time only. A click on **Check** opens it; **Download** works without the check. |
+| No answer at all, no **Check** button | Video-Catcher is older than 0.11.0 or not connected, or the tab is being recorded. |
 | This needs a newer Video-Catcher | The extension is newer than the program. Update Video-Catcher. |
 | Nothing was recorded | No player fed a video to the browser after the page loaded anew. Start the video, and try the normal list first: a plain video file does not need a recording. |
 | The recording could not be written | The disk of Video-Catcher's data folder is full, or it may not write there. What came before is saved. |

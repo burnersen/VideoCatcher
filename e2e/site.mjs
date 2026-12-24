@@ -100,7 +100,7 @@ function pack(js) {
 
 // The cases. "send" says what the test sends: "best" (the first entry of the
 // extension's list), "page" (the page itself, as pasted into the window),
-// "record" (nothing was found, the player is recorded). "min" is how long
+// "record" (nothing was found, the player is recorded), "popup" (through the window of the extension: "says" is what the check has to say, "pick" the quality chosen there). "min" is how long
 // the result has to be, "height" how high; "max" where it is longer than 40 seconds; "within" how many seconds it may take; "fast: false" a recording that plays as it is; "first" the link that must come to
 // the top of the list before it is sent (Firefox slows down the timers of tabs in the background).
 export function cases(A, B) {
@@ -288,6 +288,16 @@ export function cases(A, B) {
           await append(sb, new Uint8Array(await bytes("/x/locked")).map((b) => b ^ 0x5a));
           ms.endOfStream();
         });`) },
+    // Through the window of the extension: what it says about a video before
+    // the click, and the quality chosen there.
+    { name: "check-pick", what: "the check says yes, a smaller quality is chosen", send: "popup", says: "yes", qualities: [360, 180], pick: 180, min: 22, height: 180,
+      html: () => player(`go(() => playHLS(video(), "/ref/fmp4/master.m3u8"));`) },
+    { name: "check-no", what: "a file only the player gets: the check says no, and why", send: "popup", says: "no", why: "expired",
+      html: (id) => player(`go(async () => { video().src = "/first/${id}/movie.mp4"; });`) },
+    { name: "check-once", what: "links nobody opened: not touched before the click", send: "popup", says: "", untouched: /^GET \/once\/c/, ...full,
+      html: (id) => `<button>Play</button><script>var setup = { sources: [{ file: "/once/c${id}/master.m3u8" }] };</script>` },
+    { name: "next-link", what: "the best link of a video is dead, the next one of the same video is taken", send: "popup", says: "", qualities: [720, 360], links: 2, ...full,
+      html: () => `<button>Play</button><script>var setup = { sources: [{ label: "720p", file: "/dead/film.mp4" }, { label: "360p", file: "/m/movie.mp4?q=360" }] };</script>` },
     { name: "live", what: "a live stream, stopped by the user", send: "best", live: true, min: 6, height: 360, sound: true,
       html: () => player(`fetch("/live/index.m3u8").then((r) => r.text()); video().src = "/m/small.mp4";`) },
   ].map((c) => ({ ...c, url: `${A}/case/${c.name}` }));
@@ -339,6 +349,10 @@ export async function startSite(media) {
     if (p === "/signed/movie.mp4") {
       if (!/CloudFront-Signature=abc123/.test(req.headers.cookie || "")) return text(res, "text/plain", "no signature", 403);
       return sendFile(req, res, path.join(media, "movie.mp4"));
+    }
+    // A file only a player in a browser gets; for all others it is gone.
+    if ((m = /^\/first\/(\w+)\/movie\.mp4$/.exec(p))) {
+      return req.headers["sec-fetch-dest"] !== "video" ? text(res, "text/plain", "gone", 404) : sendFile(req, res, path.join(media, "movie.mp4"));
     }
     if (p === "/go/movie.mp4") return void res.writeHead(302, { Location: "/m/movie.mp4?token=" + Math.random().toString(36).slice(2) }).end();
     // Everything below /ref wants a Referer of the page or the embedded player.

@@ -10,7 +10,7 @@
 //                "key" that fixes the extension's ID (nativehost.go allows
 //                exactly that ID). Without browser_specific_settings, which
 //                Chrome would warn about.
-// dist/firefox   Firefox: background as a page with both scripts, the gecko
+// dist/firefox   Firefox: background as a page with all its scripts, the gecko
 //                ID, without "key", which Firefox would warn about.
 //
 // The version comes from the command line (the release's version), so the
@@ -44,5 +44,5 @@ variant("chromium", (m) => {
 });
 variant("firefox", (m) => {
   delete m.key;
-  m.background = { scripts: ["common.js", "recorder.js", "background.js"] };
+  m.background = { scripts: ["common.js", "quality.js", "recorder.js", "check.js", "background.js"] };
 });

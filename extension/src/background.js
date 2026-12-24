@@ -12,17 +12,18 @@
 // storage and is gone when the browser closes.
 //
 // Chrome and Edge run this as a service worker (common.js comes with
-// importScripts); Firefox as a background page with both scripts listed in
+// importScripts); Firefox as a background page with all scripts listed in
 // the manifest. A service worker may be stopped at any time, so the lists
 // live in storage.session, not in variables.
 "use strict";
 
 if (typeof globalThis.vc === "undefined" && typeof importScripts === "function") {
-  importScripts("common.js", "recorder.js");
+  importScripts("common.js", "quality.js", "recorder.js", "check.js");
 }
 const { api, classify, addItem, pageItems, sendToApp, withLogin, withPass, messageFor, totalSize, header, sentHeaders, browserHeaders,
-  traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, recKey, browserKey } = globalThis.vc;
+  traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, checkKey, recKey, browserKey } = globalThis.vc;
 const recorder = globalThis.vcRecorder;
+const checks = globalThis.vcChecks;
 
 // What a request was sent with, by request id, until its answer comes: the
 // Referer, and the headers a site may want to see again with the download
@@ -170,16 +171,24 @@ function onPageMessage(message, sender, sendResponse) {
   if (!message || sender.id !== api.runtime.id) return;
   if (message.type === "vc-report" && !sender.tab && Number.isInteger(message.tabId)) {
     // The popup asks for the report of its tab.
-    readTab(message.tabId).then((tab) => {
+    Promise.all([readTab(message.tabId), api.storage.session.get(checkKey(message.tabId))]).then(([tab, got]) => {
       const t = traces.get(message.tabId) || { requests: [], notes: [] };
       sendResponse({ text: reportText({ version: api.runtime.getManifest().version, browser: globalThis.navigator && globalThis.navigator.userAgent,
-        pageUrl: message.pageUrl, blob: tab.blob === true, locked: tab.locked === true, items: tab.items, notes: t.notes, requests: t.requests }) });
+        pageUrl: message.pageUrl, blob: tab.blob === true, locked: tab.locked === true, items: tab.items, checks: got[checkKey(message.tabId)], notes: t.notes, requests: t.requests }) });
     }, () => sendResponse({ text: "" }));
     return true; // the answer comes later
   }
   if (message.type === "vc-record" && !sender.tab && Number.isInteger(message.tabId)) {
     // The popup starts or ends a recording.
     (message.stop ? recorder.stop(message.tabId) : startRecording(message.tabId)).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
+    return true;
+  }
+  if (message.type === "vc-check" && String(sender.url || "").startsWith(api.runtime.getURL("popup.html")) && Number.isInteger(message.tabId) && Array.isArray(message.urls)) {
+    // The popup wants to know whether these can be loaded. Not beside a
+    // recording, which needs the line for itself.
+    if (recorder.has(message.tabId)) return;
+    readTab(message.tabId).then((tab) => checks.start(message.tabId, tab.items.filter((x) => message.urls.includes(x.url)), message.cookies === true))
+      .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
     return true;
   }
   if (message.type === "vc-recording" && sender.tab) {
@@ -233,6 +242,7 @@ async function startRecording(tabId, options) {
   const tab = await api.tabs.get(tabId);
   const state = await readTab(tabId);
   if (state.locked) return { ok: false, code: "locked" };
+  checks.stop(tabId);
   const reply = await recorder.start(tab, { fast: options && "fast" in options ? options.fast === true : (await api.storage.local.get("recordFast")).recordFast !== false });
   if (reply.ok) await api.tabs.reload(tabId);
   return reply;
@@ -245,8 +255,9 @@ function onBeforeRequest(details) {
   traces.delete(details.tabId);
   frameSites.delete(details.tabId);
   recorder.newPage(details.tabId, details.requestId);
+  checks.stop(details.tabId);
   withTab(details.tabId, async () => {
-    await api.storage.session.remove([tabKey(details.tabId), textKey(details.tabId)]);
+    await api.storage.session.remove([tabKey(details.tabId), textKey(details.tabId), checkKey(details.tabId)]);
     await api.storage.session.set({ [tabKey(details.tabId)]: { items: [], page: details.url } });
     showCount(details.tabId, 0);
   });
@@ -290,7 +301,8 @@ api.tabs.onRemoved.addListener((tabId) => {
   traces.delete(tabId);
   frameSites.delete(tabId);
   recorder.stop(tabId);
-  api.storage.session.remove([tabKey(tabId), textKey(tabId), recKey(tabId)]).catch(() => {}); // already gone is fine
+  checks.stop(tabId);
+  api.storage.session.remove([tabKey(tabId), textKey(tabId), checkKey(tabId), recKey(tabId)]).catch(() => {}); // already gone is fine
 });
 
 // --- right-click menu ---

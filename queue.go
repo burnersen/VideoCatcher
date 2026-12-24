@@ -127,6 +127,11 @@ type Job struct {
 	// Recording is the name of a recording made in the browser (record.go):
 	// nothing is downloaded, the film is made of what is there.
 	Recording string `json:"recording,omitempty"`
+	// Others are more links of the same video, the best first (from the
+	// extension); OtherAt says which one is being tried, 0 for the job's own
+	// link (ways.go).
+	Others  []otherLink `json:"others,omitempty"`
+	OtherAt int         `json:"otherAt,omitempty"`
 
 	writes string // the file yt-dlp loads right now, as it names it (nameTaken)
 
@@ -135,6 +140,22 @@ type Job struct {
 
 	cookieFile string // from the browser extension; deleted when the job ends
 	headerFile string // the same, for the request headers
+	listFiles  []string
+}
+
+// otherLink is one more link of a job's video, with what belongs to its
+// request. The names are those of files in the cookie folder, as in Job.
+type otherLink struct {
+	URL        string   `json:"url"`
+	Referer    string   `json:"referer,omitempty"`
+	UserAgent  string   `json:"userAgent,omitempty"`
+	Language   string   `json:"language,omitempty"`
+	SoundURL   string   `json:"soundUrl,omitempty"`
+	HeaderName string   `json:"headerName,omitempty"`
+	ListNames  []string `json:"listNames,omitempty"`
+	ListLater  bool     `json:"listLater,omitempty"`
+
+	headerFile string
 	listFiles  []string
 }
 
@@ -148,6 +169,7 @@ type jobExtras struct {
 	ListLater  bool // the list is the player's copy of what is behind the link
 	SoundURL   string
 	Recording  string
+	Others     []otherLink
 }
 
 // Limits (05 K9).
@@ -242,6 +264,14 @@ func (q *queue) load() error {
 			for _, n := range j.ListNames {
 				j.listFiles = append(j.listFiles, q.loginFile(n))
 			}
+			for i := range j.Others {
+				o := &j.Others[i]
+				o.headerFile = q.loginFile(o.HeaderName)
+				for _, n := range o.ListNames {
+					o.listFiles = append(o.listFiles, q.loginFile(n))
+				}
+			}
+			j.OtherAt = min(max(j.OtherAt, 0), len(j.Others)) // the file may have been edited
 		}
 		q.jobs = append(q.jobs, j)
 	}
@@ -287,6 +317,7 @@ func copyJob(j *Job) Job {
 	c := *j
 	c.Files = append([]string{}, j.Files...)
 	c.Details = append([]string{}, j.Details...)
+	c.Others = append([]otherLink(nil), j.Others...)
 	return c
 }
 
@@ -334,6 +365,16 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 		}
 	}
 	j.ListLater = x.ListLater && len(j.ListNames) > 0
+	for _, o := range x.Others {
+		if link, oerr := checkURL(o.URL); oerr == nil {
+			o.URL = link
+			o.HeaderName, o.ListNames = q.secretName(o.headerFile), nil
+			for _, f := range o.listFiles {
+				o.ListNames = append(o.ListNames, q.secretName(f))
+			}
+			j.Others = append(j.Others, o)
+		}
+	}
 	if page, perr := checkURL(x.PageURL); perr == nil && page != u {
 		j.PageURL = page
 	}
@@ -349,6 +390,23 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 	q.notify(c)
 	q.Schedule()
 	return c, nil
+}
+
+// secretName is the name a job keeps for a file in the cookie folder, or "".
+func (q *queue) secretName(file string) string {
+	if file == "" || filepath.Dir(file) != q.cookieDir {
+		return ""
+	}
+	return filepath.Base(file)
+}
+
+// secrets are the files with logins and lists a job has in the cookie folder.
+func (j *Job) secrets() []string {
+	files := append([]string{j.cookieFile, j.headerFile}, j.listFiles...)
+	for _, o := range j.Others {
+		files = append(append(files, o.headerFile), o.listFiles...)
+	}
+	return files
 }
 
 // trimLocked drops the oldest finished jobs beyond maxHistory.
@@ -388,7 +446,7 @@ func (q *queue) removeOrphans() {
 		keepRecs[j.Recording] = true // also of a job that failed: it can try again
 		if !isFinished(j.Status) {
 			keepParts[j.ID] = true
-			for _, f := range append([]string{j.cookieFile, j.headerFile}, j.listFiles...) {
+			for _, f := range j.secrets() {
 				if f != "" {
 					keepCookies[filepath.Base(f)] = true
 				}
@@ -553,30 +611,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	if q.proxy != nil {
 		jp.Proxy = q.proxy()
 	}
-	jp.SkipGaps, jp.CheckFormats = j.SkipGaps, j.CheckFormats
-	link, referer := j.URL, j.Referer
-	fromList := list != "" && (!j.ListLater || j.UseList) && !j.ViaPage
-	if j.ViaPage {
-		// The page instead of the link found on it: the login (cookies,
-		// browser) still counts, what belonged to the request of the link
-		// does not.
-		link, referer, jp.Headers = j.PageURL, "", ""
-	} else if fromList {
-		// A list the player built in memory, or its copy of the list
-		// behind the link: yt-dlp reads the file made of it. The link of
-		// the job stays what it is, for the window.
-		link, jp.FileURLs = fileURL(list), true
-	} else if j.SoundURL != "" {
-		link = pairLink(j.URL, j.SoundURL)
-	}
-	jp.Language = j.Language
-	userAgent := j.UserAgent
-	if j.AsBrowser && !j.NoBrowser {
-		jp.Impersonate = browserTarget(userAgent)
-		if j.OtherBrowser {
-			jp.Impersonate, userAgent = otherTarget(userAgent), ""
-		}
-	}
+	link, referer, userAgent, jp := j.plan(jp, list)
 	if j.RunName != "" {
 		j.Options.FileName = j.RunName
 	}
@@ -1023,10 +1058,15 @@ func (q *queue) loginFilesOf(id string) (cookies, headers, list string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if j := q.findLocked(id); j != nil {
-		if len(j.listFiles) > 0 {
-			list = j.listFiles[0]
+		headers, files := j.headerFile, j.listFiles
+		if j.OtherAt > 0 {
+			o := j.Others[j.OtherAt-1]
+			headers, files = o.headerFile, o.listFiles
 		}
-		return j.cookieFile, j.headerFile, list
+		if len(files) > 0 {
+			list = files[0]
+		}
+		return j.cookieFile, headers, list
 	}
 	return "", "", ""
 }
@@ -1249,7 +1289,7 @@ func sizeOf(files []string) int64 {
 // dropCookiesLocked deletes the logins of a job, its cookie file and its
 // file with request headers; q.mu is held.
 func (q *queue) dropCookiesLocked(j *Job) {
-	for _, f := range append([]string{j.cookieFile, j.headerFile}, j.listFiles...) {
+	for _, f := range j.secrets() {
 		if f == "" {
 			continue
 		}
@@ -1259,6 +1299,10 @@ func (q *queue) dropCookiesLocked(j *Job) {
 	}
 	j.cookieFile, j.headerFile, j.CookieName, j.HeaderName = "", "", "", ""
 	j.listFiles, j.ListNames = nil, nil
+	for i := range j.Others { // the links stay, for "Try again"
+		o := &j.Others[i]
+		o.headerFile, o.HeaderName, o.listFiles, o.ListNames = "", "", nil, nil
+	}
 }
 
 // dropPartsLocked deletes the kept parts of a job that will not continue;
@@ -1390,7 +1434,7 @@ func (q *queue) againLocked(j *Job) {
 	j.Status, j.Stage, j.Error, j.Percent, j.Done, j.Total = jobWaiting, "waiting", "", 0, 0, 0
 	j.Tries, j.RetryAt, j.Elapsed, j.Size, j.Skipped = 0, time.Time{}, 0, 0, 0
 	j.follow, j.before, j.RunName, j.Live, j.Missing = "", nil, "", false, 0
-	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser = false, false, false, false
+	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser, j.OtherAt = false, false, false, false, 0
 	q.dropPartsLocked(j) // a new try starts clean
 }
 

@@ -21,6 +21,9 @@ type errorRule struct {
 	// again: the trouble is on the way to the site, not with the video.
 	// The queue tries such a download again by itself (queue.go).
 	again bool
+	// why is the same in one word, for the browser extension: it has its own
+	// texts for what a check of a video says (check.go).
+	why string
 }
 
 const loginHint = "Log in to the site in your browser, then choose it at \"Logins from browser\" (More options) and try again. " +
@@ -29,65 +32,65 @@ const loginHint = "Log in to the site in your browser, then choose it at \"Login
 // The first matching rule wins, so the specific ones come first. The texts
 // are taken from yt-dlp's source and from real error reports.
 var errorRules = []errorRule{
-	{any: []string{"cookie database", "failed to decrypt", "dpapi", "app-bound", "could not find chrome cookies", "could not find firefox cookies", "could not copy"},
+	{why: "cookies", any: []string{"cookie database", "failed to decrypt", "dpapi", "app-bound", "could not find chrome cookies", "could not find firefox cookies", "could not copy"},
 		msg:  "The cookies of the chosen browser could not be read",
 		hint: "Close that browser completely and try again. Chrome and Edge often block this on Windows; Firefox works best."},
-	{any: []string{"sign in to confirm", "not a bot", "login required", "http error 401", "unauthorized", "requires authentication", "only available for registered users", "you need to log in", "this video is private", "private video", "members-only", "join this channel", "premium", "subscriber", "purchase", "paid"},
+	{why: "login", any: []string{"sign in to confirm", "not a bot", "login required", "http error 401", "unauthorized", "requires authentication", "only available for registered users", "you need to log in", "this video is private", "private video", "members-only", "join this channel", "premium", "subscriber", "purchase", "paid"},
 		msg:  "The site only shows this video to logged-in users",
 		hint: loginHint},
-	{any: []string{"confirm your age", "age-restricted", "age restricted", "inappropriate for some users"},
+	{why: "age", any: []string{"confirm your age", "age-restricted", "age restricted", "inappropriate for some users"},
 		msg:  "The video has an age check",
 		hint: loginHint},
-	{any: []string{"drm"},
+	{why: "drm", any: []string{"drm"},
 		msg:  "The video is protected against copying (DRM)",
 		hint: "yt-dlp cannot download protected videos."},
-	{any: []string{"not available in your country", "geo restrict", "geo-restrict", "blocked it in your country"},
+	{why: "country", any: []string{"not available in your country", "geo restrict", "geo-restrict", "blocked it in your country"},
 		msg:  "The video is not available in your country",
 		hint: "The site decides this by the location of your internet connection."},
-	{any: []string{"premieres in", "live event will begin", "this live event", "is upcoming"},
+	{why: "early", any: []string{"premieres in", "live event will begin", "this live event", "is upcoming"},
 		msg:  "The video has not started yet",
 		hint: "Try again when it is live or has been published."},
-	{any: []string{"unsupported url"},
+	{why: "page", any: []string{"unsupported url"},
 		msg: "yt-dlp does not know this site and found no video on this page",
 		hint: "A page or a player of a site yt-dlp has no reader for cannot be downloaded by its address. " +
 			"In the browser extension, send a stream from its list (HLS, DASH) instead of the page or the player. " +
 			"If the list shows none, the site keeps its stream out of sight."},
-	{any: []string{"requested format is not available", "no video formats found", "requested formats are incompatible"},
+	{why: "quality", any: []string{"requested format is not available", "no video formats found", "requested formats are incompatible"},
 		msg:  "The chosen quality or format is not available for this video",
 		hint: `Choose "best" or another quality and try again.`},
-	{any: []string{"ffmpeg is not installed", "ffmpeg not found", "ffprobe not found", "ffprobe and ffmpeg not found"},
+	{why: "tools", any: []string{"ffmpeg is not installed", "ffmpeg not found", "ffprobe not found", "ffprobe and ffmpeg not found"},
 		msg:  "FFmpeg is missing for this download",
 		hint: "Click \"Check for updates\" so VideoCatcher can install it, then try again."},
-	{any: []string{"impersonate target", "impersonation dependency", "missing dependencies"},
+	{why: "tools", any: []string{"impersonate target", "impersonation dependency", "missing dependencies"},
 		msg:  "The site wants a real browser, and this yt-dlp cannot answer like one",
 		hint: "Click \"Check for updates\" to get the newest yt-dlp, then try again."},
-	{any: wallWords,
+	{why: "wall", any: wallWords,
 		msg: wallMsg, hint: wallHint},
-	{any: []string{"http error 429", "too many requests", "rate-limit", "rate limit"},
+	{why: "busy", any: []string{"http error 429", "too many requests", "rate-limit", "rate limit"},
 		msg:  "The site is limiting downloads right now",
 		hint: "Wait a few minutes and try again, or download fewer videos at the same time."},
-	{any: []string{"http error 403", "forbidden"},
+	{why: "refused", any: []string{"http error 403", "forbidden"},
 		msg:  "The site refused the download",
 		hint: "Click \"Check for updates\"; a new yt-dlp often fixes this. Cookies from your browser can help too."},
-	{any: []string{"video unavailable", "is unavailable", "is not available", "has been removed", "http error 404", "does not exist", "no longer available", "account associated with this video has been terminated"},
+	{why: "gone", any: []string{"video unavailable", "is unavailable", "is not available", "has been removed", "http error 404", "does not exist", "no longer available", "account associated with this video has been terminated"},
 		msg:  "The video is not available",
 		hint: "It may have been deleted or made private. Check the link in your browser."},
-	{any: []string{notVideoLine},
+	{why: "nopicture", any: []string{notVideoLine},
 		msg:  "The site sent a page instead of the video",
 		hint: "Open the page in your browser, start the video and send it with the browser extension."},
-	{any: []string{"parts of the stream are missing"},
+	{why: "parts", any: []string{"parts of the stream are missing"},
 		msg:  "Most of this stream is not on the server (any more)",
 		hint: "Reload the page, start the video and send it again. If it stops playing there too, the site no longer has it."},
-	{any: []string{"not found, unable to continue"},
+	{why: "parts", any: []string{"not found, unable to continue"},
 		msg:  gapsMsg,
 		hint: "Try again later. If the video plays in your browser, send it once more with the browser extension."},
-	{any: []string{"no space left", "errno 28", "disk full"},
+	{why: "disk", any: []string{"no space left", "errno 28", "disk full"},
 		msg:  "The disk is full",
 		hint: "Free some space or choose another download folder."},
-	{any: []string{"permission denied", "errno 13", "access is denied"},
+	{why: "disk", any: []string{"permission denied", "errno 13", "access is denied"},
 		msg:  "VideoCatcher may not write into the download folder",
 		hint: "Choose another folder, or check that no other program has the file open."},
-	{any: []string{"unable to download webpage", "getaddrinfo failed", "name or service not known", "timed out", "connection reset", "connection refused", "network is unreachable", "temporary failure in name resolution", "ssl", "tunnel connection failed"},
+	{why: "connection", any: []string{"unable to download webpage", "getaddrinfo failed", "name or service not known", "timed out", "connection reset", "connection refused", "network is unreachable", "temporary failure in name resolution", "ssl", "tunnel connection failed"},
 		msg:  "The site could not be reached",
 		hint: "Check the internet connection and try again.", again: true},
 }
@@ -194,12 +197,17 @@ func linkRefused(errorLines []string) bool {
 // site turned the link down, or what is behind it is not a video. Not so
 // for a login, a country, copy protection or this PC: they stay the same.
 func linkDead(errorLines []string) bool {
-	if hasAny(errorLines, []string{"drm", "sign in", "login required", "private video", "geo restrict", "in your country", "no space left", "permission denied", "ffmpeg not found"}) {
+	if sameEverywhere(errorLines) {
 		return false
 	}
 	return linkRefused(errorLines) || hasAny(errorLines, []string{"http error 404", "http error 400", "http error 406", "http error 416",
 		"unsupported url", "no video formats", "invalid data found", "unable to extract", "no m3u header", notVideoLine,
 		"parts of the stream are missing", "not found, unable to continue", "did not get any data blocks", "file is empty"})
+}
+
+// sameEverywhere: this stays the same with every other link of the video.
+func sameEverywhere(errorLines []string) bool {
+	return hasAny(errorLines, []string{"drm", "sign in", "login required", "private video", "geo restrict", "in your country", "no space left", "permission denied", "ffmpeg not found"})
 }
 
 // dataRefused says whether yt-dlp found the video, but the chosen quality
@@ -243,7 +251,10 @@ func explainEnd(before, errorLines []string, exitErr error, viaPage, noBrowser b
 		return explainYtDlp(errorLines, exitErr)
 	}
 	last := strings.ToLower(strings.Join(errorLines, "\n"))
-	if r := ruleFor(last); r != nil && !wantsBrowser(errorLines) && !linkRefused(errorLines) && !strings.Contains(last, "unsupported url") {
+	// The page was only the last way: that it names no video says nothing
+	// about why the link did not work.
+	nothing := strings.Contains(last, "unsupported url") || viaPage && (strings.Contains(last, "no video formats found") || strings.Contains(last, "requested format is not available"))
+	if r := ruleFor(last); r != nil && !wantsBrowser(errorLines) && !linkRefused(errorLines) && !nothing {
 		return userError(errors.New(cause), r.msg, r.hint)
 	}
 	switch {

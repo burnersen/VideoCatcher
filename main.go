@@ -20,6 +20,7 @@
 //	mediaparts.go  the pieces of a recording (MP4, WebM), brought into order
 //	queue.go     the download manager: jobs, parallel runs, queue.json
 //	ways.go      what a download tries next when a link does not work
+//	check.go     can this video be loaded, and in which quality (asked by the extension)
 //	keep.go      a finished file from parts that were left behind (live streams)
 //	mend.go      repairs films whose pictures lost their order (package order)
 //	plugin.go    Video-Catcher's own part of yt-dlp (plugin/)

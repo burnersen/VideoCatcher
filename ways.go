@@ -15,7 +15,8 @@ package main
 //	a part of the stream is gone (404)     the same, leaving that part out
 //	the site lets only browsers in (403)   the same, answering like a browser
 //	the link is used up or too old         the list the player had, as text
-//	the link is no good                    the page it was found on
+//	the link is no good                    the next link of the same video, then
+//	                                       the page it was found on
 //	this quality cannot be loaded          the next quality that can
 //	the site still says no (403)           the same, answering like another browser
 //
@@ -43,6 +44,57 @@ type runResult struct {
 // way is one more try: the words for the window and for the details.
 type way struct{ stage, follow string }
 
+// plan says what yt-dlp gets for the next run of a job: the link, the page
+// it comes from, the browser, and in jp how it asks. list is the job's file
+// of a list, or "". A check of a video (check.go) goes the same way.
+func (j *Job) plan(jp jobPaths, list string) (link, referer, userAgent string, _ jobPaths) {
+	at := j.link()
+	jp.SkipGaps, jp.CheckFormats, jp.Language = j.SkipGaps, j.CheckFormats, at.Language
+	link, referer, userAgent = at.URL, at.Referer, at.UserAgent
+	switch {
+	case j.ViaPage:
+		// The page instead of the link found on it: the login (cookies,
+		// browser) still counts, what belonged to the request of the link
+		// does not.
+		link, referer, jp.Headers = j.PageURL, "", ""
+	case list != "" && (!at.ListLater || j.UseList):
+		// A list the player built in memory, or its copy of the list
+		// behind the link: yt-dlp reads the file made of it. The link of
+		// the job stays what it is, for the window.
+		link, jp.FileURLs = fileURL(list), true
+	case at.SoundURL != "":
+		link = pairLink(at.URL, at.SoundURL)
+	}
+	if j.AsBrowser && !j.NoBrowser {
+		jp.Impersonate = browserTarget(userAgent)
+		if j.OtherBrowser {
+			jp.Impersonate, userAgent = otherTarget(userAgent), ""
+		}
+	}
+	return link, referer, userAgent, jp
+}
+
+// link is the link a job tries now: its own, or one of the others.
+func (j *Job) link() otherLink {
+	if j.OtherAt > 0 && j.OtherAt <= len(j.Others) {
+		return j.Others[j.OtherAt-1]
+	}
+	return otherLink{URL: j.URL, Referer: j.Referer, UserAgent: j.UserAgent, Language: j.Language, SoundURL: j.SoundURL,
+		ListNames: j.ListNames, ListLater: j.ListLater}
+}
+
+// nextLink goes on to the next link of the same video, if there is one. What
+// was tried with the last link starts anew; a site that wants a browser
+// wants one for this link too.
+func (j *Job) nextLink() bool {
+	if j.ViaPage || j.OtherAt >= len(j.Others) {
+		return false
+	}
+	j.OtherAt++
+	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser = false, false, false, false
+	return true
+}
+
 // nextWay picks what a failed job tries next and notes it in the job, or
 // says there is nothing left. It may shorten r.errLines: a try that never
 // reached the site has nothing to say about it.
@@ -67,11 +119,15 @@ func nextWay(j *Job, r *runResult) (way, bool) {
 		return way{"site wants a browser, trying as one", "as a browser"}, true
 	}
 	dead := linkDead(r.errLines)
-	if dead && j.ListLater && !j.UseList && !j.ViaPage && len(j.ListNames) > 0 {
+	if at := j.link(); dead && at.ListLater && !j.UseList && !j.ViaPage && len(at.ListNames) > 0 {
 		// A link that opens once, or not for long: the player's own copy
 		// of the list still names all parts.
 		j.UseList = true
 		return way{"link refused, trying the player's list", "the list the player had"}, true
+	}
+	nextLink := way{"this link does not work, trying the next one of the same video", "the next link of the same video"}
+	if dead && (linkRefused(r.errLines) || !dataRefused(r.errLines)) && j.nextLink() {
+		return nextLink, true
 	}
 	hasPage := dead && !j.ViaPage && j.PageURL != ""
 	if hasPage && (linkRefused(r.errLines) || !dataRefused(r.errLines)) {
@@ -83,6 +139,9 @@ func nextWay(j *Job, r *runResult) (way, bool) {
 	if !j.CheckFormats && dataRefused(r.errLines) && !worthAnotherTry(r.errLines) {
 		j.CheckFormats = true
 		return way{"this quality does not load, looking for one that does", "another quality"}, true
+	}
+	if !sameEverywhere(r.errLines) && j.nextLink() {
+		return nextLink, true
 	}
 	if hasPage {
 		j.ViaPage = true

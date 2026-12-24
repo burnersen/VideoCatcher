@@ -25,6 +25,7 @@ package main
 //	Firefox:       VideoCatcher.exe <path of the manifest> videocatcher@burnersen.de
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
@@ -71,7 +72,7 @@ func isNativeHostStart(args []string) bool {
 
 // nativeMessage is what the extension sends.
 type nativeMessage struct {
-	Type     string `json:"type"` // ping, add; record, record-track, record-data, record-end, record-cancel
+	Type     string `json:"type"` // ping, add, check; record, record-track, record-data, record-end, record-cancel
 	URL      string `json:"url"`
 	PageURL  string `json:"pageUrl"`
 	Title    string `json:"title"`
@@ -88,6 +89,10 @@ type nativeMessage struct {
 	Lists []knownList `json:"lists"`
 	// SoundURL is the sound of a video whose picture and sound are two files.
 	SoundURL string `json:"soundUrl"`
+	// Height is the quality chosen for this video, Others are more links of
+	// the same one (intake.go).
+	Height int         `json:"height"`
+	Others []videoLink `json:"others"`
 	// A recording: which player and which of its tracks, what the browser
 	// called it, and the bytes (base64 in JSON).
 	Source int     `json:"source"`
@@ -106,7 +111,17 @@ type nativeReply struct {
 	Version string `json:"version,omitempty"`
 	Error   string `json:"error,omitempty"` // in English; the extension has its own words for the common cases
 	Code    string `json:"code,omitempty"`  // bad-message, bad-link, inbox, start, disk, empty
+	// Can says what this version knows beyond the first one, so a newer
+	// extension asks an older program for nothing it cannot do; Quality is
+	// the one from the settings, which counts when the user chooses none.
+	Can     []string     `json:"can,omitempty"`
+	Quality string       `json:"quality,omitempty"`
+	Check   *checkResult `json:"check,omitempty"`
 }
+
+// hostCan is what "ping" answers in Can: check a video before it is sent,
+// take a height for one video, take more links of the same video.
+var hostCan = []string{"check", "height", "others"}
 
 type nativeHost struct {
 	inbox  string
@@ -114,7 +129,16 @@ type nativeHost struct {
 	rec    *recorder
 	recReq nativeMessage                  // the message a recording began with
 	start  func(requestName string) error // starts VideoCatcher.exe --request <name>
+	checks *checker                       // nil: cannot check
+	config func() DownloadOptions         // the settings of the window; nil: the defaults
 	logger *slog.Logger
+}
+
+func (h *nativeHost) options() DownloadOptions {
+	if h.config == nil {
+		return defaultOptions()
+	}
+	return h.config()
 }
 
 // serve answers messages until the browser closes stdin.
@@ -134,6 +158,17 @@ func (h *nativeHost) serve(r io.Reader, w io.Writer) error {
 		reply := nativeReply{}
 		if err := json.Unmarshal(data, &m); err != nil {
 			reply = nativeReply{Error: "the message is not JSON", Code: "bad-message"}
+		} else if m.Type == "check" {
+			// It takes a while, and nobody waits for it any more when the
+			// browser closes the pipe (the tab or the browser is gone).
+			ctx, cancel := context.WithCancel(context.Background())
+			go func() {
+				io.Copy(io.Discard, r) // ignore: only its end counts
+				cancel()
+			}()
+			err := writeNativeMessage(w, h.checkReply(ctx, m))
+			cancel()
+			return err // one check per start
 		} else {
 			reply = h.handle(m)
 		}
@@ -150,7 +185,7 @@ func (h *nativeHost) serve(r io.Reader, w io.Writer) error {
 func (h *nativeHost) handle(m nativeMessage) nativeReply {
 	switch m.Type {
 	case "ping":
-		return nativeReply{OK: true, Version: version}
+		return nativeReply{OK: true, Version: version, Can: hostCan, Quality: h.options().Quality}
 	case "add":
 		name, err := h.add(m)
 		if err != nil {
@@ -262,12 +297,8 @@ func (h *nativeHost) request(m nativeMessage, recording string) (string, error) 
 	if err != nil {
 		return "", nativeError{"bad-link", err}
 	}
-	req := intakeRequest{
-		V: requestVersion, URL: link, Source: "extension",
-		PageURL: optionalURL(m.PageURL), Referer: optionalURL(m.Referer),
-		Title: clip(m.Title, maxTitleLen), FileName: clip(m.FileName, maxFileNameLen), Cookies: m.Cookies,
-		Headers: m.Headers, List: m.List, Lists: m.Lists, SoundURL: optionalURL(m.SoundURL), Recording: recording,
-	}
+	req := m.asRequest(link)
+	req.Recording = recording
 	data, err := json.Marshal(req)
 	if err != nil {
 		return "", fmt.Errorf("encode request: %w", err)
@@ -293,6 +324,17 @@ func (h *nativeHost) request(m nativeMessage, recording string) (string, error) 
 		return "", nativeError{"start", fmt.Errorf("start %s: %w", appName, err)}
 	}
 	return name, nil
+}
+
+// asRequest is a message as a request; link is its checked URL.
+func (m nativeMessage) asRequest(link string) intakeRequest {
+	return intakeRequest{
+		V: requestVersion, URL: link, Source: "extension",
+		PageURL: optionalURL(m.PageURL), Referer: optionalURL(m.Referer),
+		Title: clip(m.Title, maxTitleLen), FileName: clip(m.FileName, maxFileNameLen), Cookies: m.Cookies,
+		Headers: m.Headers, List: m.List, Lists: m.Lists, SoundURL: optionalURL(m.SoundURL),
+		Height: max(m.Height, 0), Others: m.Others,
+	}
 }
 
 // randomName is a name nobody can guess, 32 letters and digits.
@@ -421,7 +463,18 @@ func runNativeHost(paths appPaths, stdin io.Reader, stdout io.Writer) int {
 		writeNativeMessage(stdout, nativeReply{Error: "cannot find " + appName + " itself", Code: "start"}) // ignore: nothing else to tell
 		return 1
 	}
+	ts := newToolSet(paths.DataDir)
+	// The window writes the plugin at every start; a check only uses it.
+	if p := pluginDir(paths.DataDir); fileExists(p) {
+		ts.Plugins = p
+	} else if p, err = installPlugin(paths.DataDir); err == nil {
+		ts.Plugins = p
+	} else {
+		logger.Warn("checks run without the plugin", "err", err)
+	}
 	h := &nativeHost{
+		checks: newChecker(execRunner{}, ts, func(tool string) bool { return fileExists(filepath.Join(ts.Dir, exeName(tool))) }, paths.DataDir, logger),
+		config: func() DownloadOptions { return peekConfig(paths.ConfigFile).Defaults },
 		inbox:  newIntake(paths.DataDir, logger).inbox,
 		data:   paths.DataDir,
 		start:  func(name string) error { return startDetached(exe, "--request", name) },

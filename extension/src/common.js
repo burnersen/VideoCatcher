@@ -315,6 +315,9 @@
       frameUrl: strong.frameUrl || weak.frameUrl || "",
       tracks: strong.tracks || weak.tracks,
       height: strong.height || weak.height,
+      width: strong.height ? strong.width : weak.width,
+      qualities: strong.qualities || weak.qualities,
+      set: strong.set || weak.set,
       live: strong.live || weak.live,
       time: item.time,
       ...(strong.list ? { list: strong.list, base: strong.base } : {}),
@@ -345,6 +348,15 @@
 
   const isWeb = (url) => typeof url === "string" && url.length <= 4096 && /^https?:\/\//i.test(url);
 
+  // What a page says about the size and the length of a video, if it can be
+  // true; 0 for anything else.
+  const lines = (n) => (Number.isInteger(n) && n >= 64 && n <= 8640 ? n : 0);
+  const length = (d) => (Number.isFinite(Number(d)) && Number(d) > 0 && Number(d) < 1e6 ? Math.round(Number(d)) : 0);
+  function withSize(item, f) {
+    if (lines(f.height)) Object.assign(item, { height: f.height, width: lines(f.width) });
+    if (length(f.duration)) item.duration = length(f.duration);
+  }
+
   // A list from memory, as the page passes it: as long as memlist.go takes.
   const maxListChars = 1536 * 1024;
 
@@ -371,8 +383,10 @@
         item.kind = f.kind;
         if (f.kind === "hls") item.master = f.master === true;
         if (f.live === true) item.live = true;
-        const d = Number(f.duration);
-        item.duration = Number.isFinite(d) && d > 0 && d < 1e6 ? Math.round(d) : 0;
+        item.duration = length(f.duration);
+        const sizes = (Array.isArray(f.qualities) ? f.qualities.slice(0, 40) : []).filter((q) => Array.isArray(q) && lines(q[1]))
+          .map((q) => ({ w: lines(q[0]), h: q[1], rate: Number.isFinite(q[2]) && q[2] > 0 ? Math.round(q[2] / 1000) : 0 }));
+        if (sizes.length > 0) item.qualities = sizes;
       } else if (f.via === "sniff" && f.kind === "file") {
         // A video file, known by its first bytes. How big it is only the
         // request shows (background.js): the start of a stream is one too.
@@ -381,15 +395,18 @@
         item.tracks = ["v", "a", "va"].includes(f.tracks) ? f.tracks : "";
         item.kind = f.tracks === "a" ? "audio" : "video";
         item.file = true;
+        withSize(item, f);
       } else if (f.via === "named" && ["hls", "dash", "video"].includes(f.kind)) {
         if (junkHost.test(hostOf(f.url))) continue;
         item.via = "named";
         item.kind = f.kind;
         const h = Number(f.height);
         if (Number.isInteger(h) && h >= 100 && h <= 4320) item.height = h;
+        if (item.height && isWeb(f.set)) item.set = f.set;
       } else if (f.via === "dom") {
         item.via = "dom";
         item.kind = kindOfUrl(f.url) || (f.kind === "audio" ? "audio" : "video");
+        withSize(item, f);
       } else {
         continue;
       }
@@ -399,10 +416,9 @@
     // of its own for the list of the tab; what is sent is the text.
     for (const l of Array.isArray(message.lists) ? message.lists.slice(-1) : []) {
       if (!l || typeof l.text !== "string" || l.text.length > maxListChars || !/^\uFEFF?\s*#EXTM3U/.test(l.text) || !frame) continue;
-      const d = Number(l.duration);
       out.push({
         url: "memory://" + hostOf(frame) + "/" + textMark(l.text), kind: "hls", via: "memory", master: l.master === true,
-        duration: Number.isFinite(d) && d > 0 && d < 1e6 ? Math.round(d) : 0, size: 0, referer: frame, frameUrl, base: frame, list: l.text, time: now,
+        duration: length(l.duration), size: 0, referer: frame, frameUrl, base: frame, list: l.text, time: now,
       });
     }
     // A player inside a frame: the frame's own address is something yt-dlp
@@ -542,12 +558,15 @@
     return all.length > 0 ? netscapeCookies(inOrder(all, tab)) : "";
   }
 
+  const linksOf = (items) => (items || []).flatMap((x) => [x.url, x.frameUrl, x.referer]);
+  const maxMessage = 3 * 1024 * 1024; // the helper takes 4 MB, cookies come on top
+
   // withLogin adds the site's login to a message: the cookies of the
   // video, the page and, for a found video, of the frame it plays in; and
   // the browser's name, because a login is often only good for the browser
   // it was made in.
-  async function withLogin(message, tab, item) {
-    const urls = [message.url, tab && tab.url, item && item.frameUrl, item && item.referer];
+  async function withLogin(message, tab, item, others) {
+    const urls = [message.url, tab && tab.url, item && item.frameUrl, item && item.referer, ...linksOf(others)];
     message.cookies = await cookiesFor(urls, tab);
     const ua = globalThis.navigator && globalThis.navigator.userAgent;
     const has = Object.keys(message.headers || {}).some((k) => k.toLowerCase() === "user-agent");
@@ -565,8 +584,8 @@
   // withPass adds that proof to a message, and the browser's name, because
   // the proof is only good for the browser it was given to. It is what goes
   // along when the user did not ask for the login; logins stay behind.
-  async function withPass(message, tab, item) {
-    const urls = [message.url, tab && tab.url, item && item.frameUrl, item && item.referer];
+  async function withPass(message, tab, item, others) {
+    const urls = [message.url, tab && tab.url, item && item.frameUrl, item && item.referer, ...linksOf(others)];
     const text = await cookiesFor(urls, tab, (c) => passCookie.test(c.name));
     if (!text) return message;
     message.cookies = text;
@@ -623,12 +642,13 @@
 
   // reportText is what "Copy a report" puts on the clipboard.
   function reportText(info) {
+    const checks = info.checks || {};
     const lines = ["Video-Catcher extension report", "extension " + (info.version || "?") + ", " + (info.browser || "?"),
       "page " + brief(info.pageUrl || ""), "video from memory: " + (info.blob ? "yes" : "no"),
       "copy protection: " + (info.locked ? "yes" : "no"), "", "found (" + (info.items || []).length + "):"];
     for (const x of info.items || []) {
       lines.push("  " + [x.kind, x.via || "net", x.master === true ? "master" : x.master === false ? "one" : "", brief(x.url),
-        x.frameUrl ? "in " + brief(x.frameUrl) : ""].filter(Boolean).join(" "));
+        x.frameUrl ? "in " + brief(x.frameUrl) : "", checks[x.url] ? "check " + [checks[x.url].state, checks[x.url].why].filter(Boolean).join(" ") : ""].filter(Boolean).join(" "));
     }
     lines.push("", "the player (" + (info.notes || []).length + "):");
     for (const n of info.notes || []) lines.push("  " + n);
@@ -692,24 +712,38 @@
   // under a name of its own the lists, which can be long.
   const tabKey = (id) => "tab:" + id;
   const textKey = (id) => "texts:" + id;
+  const checkKey = (id) => "checks:" + id; // what Video-Catcher says about them (check.js)
   const recKey = (id) => "rec:" + id; // how a recording of the tab goes (recorder.js), for the popup
 
   const browserKey = "browser"; // its name and languages (background.js)
 
   // messageFor makes the whole message for a found video (or the page): with
-  // what the tab knows about it, and the login or the pass.
-  async function messageFor(tab, item, withCookies) {
+  // what the tab knows about it, and the login or the pass. "more" is for a
+  // Video-Catcher that knows it (Can in nativehost.go): the lines chosen for
+  // this video, and other links of the same one, for when this one fails.
+  async function messageFor(tab, item, withCookies, more) {
     const got = tab && tab.id !== undefined ? await api.storage.session.get([tabKey(tab.id), textKey(tab.id), browserKey]) : {};
     const state = got[tabKey(tab.id)] || {};
     const m = buildMessage(tab, item, { items: state.items || [], texts: got[textKey(tab.id)] || [] });
     if (item && item.kind !== "embed") withBrowser(m, got[browserKey]);
-    return withCookies ? withLogin(m, tab, item) : withPass(m, tab, item);
+    if (more && more.height) m.height = more.height;
+    const others = (more && more.others) || [];
+    for (const other of others) {
+      const o = buildMessage(tab, other, { items: state.items || [], texts: got[textKey(tab.id)] || [] });
+      if (other.kind !== "embed") withBrowser(o, got[browserKey]);
+      const link = { url: o.url, referer: o.referer, headers: o.headers };
+      for (const k of ["list", "lists", "soundUrl"]) if (o[k]) link[k] = o[k];
+      if (JSON.stringify([m, link]).length > maxMessage) continue; // too long together: the first link counts
+      m.others = [...(m.others || []), link];
+    }
+    // The logins of the other links' servers go along as well.
+    return withCookies ? withLogin(m, tab, item, others) : withPass(m, tab, item, others);
   }
 
   globalThis.vc = {
     api, nativeHost, maxItemsPerTab, classify, totalSize, header, netscapeCookies, hostOf, shortPath,
     formatSize, formatDuration, addItem, rank, kindOfUrl, pageItems, sendToApp, cookiesFor, withLogin, buildMessage,
     sentHeaders, browserHeaders, withPass, brief, traceLine, pageNotes, reportText, maxTrace, maxNotes,
-    tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, recKey, browserKey, minFileBytes,
+    tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, checkKey, recKey, browserKey, minFileBytes,
   };
 })();

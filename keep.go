@@ -177,6 +177,12 @@ func notMedia(p string) bool {
 	if !isMediaName(p) && !strings.HasSuffix(p, ".unknown_video") {
 		return false // subtitles, pictures
 	}
+	return startsLikePage(p)
+}
+
+// startsLikePage says that a file begins like a page or a list, not like a
+// video, or that nothing is in it.
+func startsLikePage(p string) bool {
 	f, err := os.Open(p)
 	if err != nil {
 		return false
