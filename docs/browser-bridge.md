@@ -302,10 +302,10 @@ in the background (a port) → the helper, which stays for the whole recording
 
 | From the extension | Reply |
 |---|---|
-| `{"type":"record","url":...,"pageUrl":...,"title":...,"fileName":...}` | `{"ok":true}`, or `code` `bad-link`, `disk` |
+| `{"type":"record","url":...,"pageUrl":...,"title":...,"fileName":...,"continue":...}` | `{"ok":true}`, or `code` `bad-link`, `disk`; with `continue` (since 0.12.0, see "Going on") also `busy`, `gone` |
 | `{"type":"record-track","source":1,"track":1,"mime":"video/mp4; codecs=...","file":false}` | `{"ok":true}` |
 | `{"type":"record-data","source":1,"track":1,"offset":0,"length":3430.74,"cut":false,"data":"<base64>"}` | `{"ok":true}`, or `code` `disk` |
-| `{"type":"record-end"}` | `{"ok":true}`, or `code` `empty`: the recording becomes a request with `recording` |
+| `{"type":"record-end","partial":true}` | `{"ok":true}`, with `partial` also `recording`, the name to go on with; or `code` `empty`: the recording becomes a request with `recording` |
 | `{"type":"record-cancel"}` | `{"ok":true}`: everything is thrown away |
 
 `source` is a player of the page (an advert and the film are two), `track`
@@ -318,7 +318,8 @@ counts.
 
 The job then reads the pieces (`mediaparts.go`: fragments of MP4, clusters of
 WebM), sorts them by their time, leaves out what was loaded twice (the later
-one, usually the better quality, stays), handles a change of quality, and
+one, usually the better quality, stays; after the page was loaded anew the
+better one), handles a change of quality, and
 FFmpeg puts picture and sound into one file without changing them. Holes are
 counted and shown.
 
@@ -344,8 +345,37 @@ off the `<video>`:
   replies to every piece with `wrote`.
 - A part that does not come within 20 seconds is skipped, and counted as a
   hole in the end.
-- Videos under 90 seconds, files, and pages that take the jump back play 4
-  times as fast. Live streams are left alone.
+- Videos under 90 seconds, files, and pages that take the jump back only play
+  faster (`pace`): 4 times to begin with, slower when the player does not keep
+  up or takes a worse picture, up to 16 times when all goes well. Live streams
+  are left alone.
+- When a player takes a worse picture, the jumps stop for 10 seconds (then 20
+  and 40), so its store fills and the good one comes back.
+- The slider of the popup is an upper limit (`recordLimit`: 0 none, 1 as it
+  plays), also for the jumps.
+
+**Going on** (since 0.12.0): `content.js` tells the background what is there
+of which film (`memory`), every second. When the same page is loaded in the
+tab once more, the recording stays, the page gets that memory with the answer
+to `vc-recording`, and the new player is moved to its place once its picture
+is as good as before (at most 30 seconds later). For the program it is a new
+`source` of the same film. Any other page ends the recording.
+
+- `care` in `ahead.js` says when a player hangs (nothing loaded and nothing
+  left to play for 90 seconds, or 15 after it said that it cannot go on):
+  then the background loads the page anew, at most 4 times without getting
+  any further, and each time it waits longer. The same when no page answers
+  within 45 seconds (the line is gone for a while).
+- A video that stands still for 45 seconds although nobody clicked is started
+  again; if the site stops it at once, `content.js` clicks what a user would
+  ("Continue watching", or the player itself, never a link).
+- A recording that ends without the whole film (`partial`) becomes a film
+  all the same, but its pieces stay for a day, marked with a file `ready` once
+  that film is made. `continue` gives them a new name, so only one can go on
+  with them, and the longer film takes the place of the shorter one
+  (`takePlace` in `queue.go`).
+- MPEG-TS and films in one file cannot go on in the middle: loading the page
+  anew ends those as before.
 
 **Adverts:** many players let go of the film to show one, and feed it anew
 afterwards, as a new `source`. So the end a player announces (`endOfStream`)

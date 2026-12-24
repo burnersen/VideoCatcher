@@ -33,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -103,6 +104,10 @@ type nativeMessage struct {
 	Offset float64 `json:"offset"`
 	Length float64 `json:"length"` // seconds the whole video has, as the player says
 	Data   []byte  `json:"data"`
+	// Continue is the recording to go on with ("record"), Partial says that
+	// the film is not whole ("record-end").
+	Continue string `json:"continue"`
+	Partial  bool   `json:"partial"`
 }
 
 // nativeReply is what the extension gets back.
@@ -110,18 +115,22 @@ type nativeReply struct {
 	OK      bool   `json:"ok"`
 	Version string `json:"version,omitempty"`
 	Error   string `json:"error,omitempty"` // in English; the extension has its own words for the common cases
-	Code    string `json:"code,omitempty"`  // bad-message, bad-link, inbox, start, disk, empty
+	Code    string `json:"code,omitempty"`  // bad-message, bad-link, inbox, start, disk, empty, busy, gone
 	// Can says what this version knows beyond the first one, so a newer
 	// extension asks an older program for nothing it cannot do; Quality is
 	// the one from the settings, which counts when the user chooses none.
 	Can     []string     `json:"can,omitempty"`
 	Quality string       `json:"quality,omitempty"`
 	Check   *checkResult `json:"check,omitempty"`
+	// Recording is the name of a recording that is not whole and is kept,
+	// so the user can go on with it.
+	Recording string `json:"recording,omitempty"`
 }
 
 // hostCan is what "ping" answers in Can: check a video before it is sent,
-// take a height for one video, take more links of the same video.
-var hostCan = []string{"check", "height", "others"}
+// take a height for one video, take more links of the same video, go on with
+// a recording.
+var hostCan = []string{"check", "height", "others", "continue"}
 
 type nativeHost struct {
 	inbox  string
@@ -129,6 +138,7 @@ type nativeHost struct {
 	rec    *recorder
 	recReq nativeMessage                  // the message a recording began with
 	start  func(requestName string) error // starts VideoCatcher.exe --request <name>
+	awake  *awake                         // keeps the PC from sleeping while it records; nil: made when needed
 	checks *checker                       // nil: cannot check
 	config func() DownloadOptions         // the settings of the window; nil: the defaults
 	logger *slog.Logger
@@ -229,10 +239,25 @@ func (h *nativeHost) record(m nativeMessage) nativeReply {
 		if err != nil {
 			return fail("disk", err)
 		}
-		if h.rec, err = newRecorder(h.data, id); err != nil {
+		if m.Continue != "" {
+			h.rec, err = continueRecorder(h.data, m.Continue, id)
+		} else {
+			h.rec, err = newRecorder(h.data, id)
+		}
+		if err != nil {
 			h.rec = nil
+			switch {
+			case errors.Is(err, errRecordBusy) || m.Continue != "" && errors.Is(err, fs.ErrPermission): // Windows: its files are open
+				return fail("busy", err)
+			case m.Continue != "" && errors.Is(err, fs.ErrNotExist):
+				return fail("gone", err)
+			}
 			return fail("disk", err)
 		}
+		if h.awake == nil {
+			h.awake = newAwake()
+		}
+		h.awake.Set(true) // until the recording ends, or this helper does
 		h.recReq = m
 		h.logger.Info("recording started", "host", hostOf(m.URL))
 		return nativeReply{OK: true, Version: version}
@@ -250,7 +275,9 @@ func (h *nativeHost) record(m nativeMessage) nativeReply {
 		h.logger.Info("recording thrown away", "bytes", h.rec.bytes)
 		err = h.rec.drop()
 		h.rec = nil
+		h.awake.Set(false)
 	case "record-end":
+		h.recReq.Partial = m.Partial
 		return h.endRecording()
 	}
 	if err != nil {
@@ -266,6 +293,13 @@ func (h *nativeHost) endRecording() nativeReply {
 		return nativeReply{OK: true}
 	}
 	h.rec = nil
+	h.awake.Set(false)
+	if rec.from != "" && rec.bytes == rec.begun {
+		if err := rec.giveBack(); err != nil {
+			h.logger.Warn("cannot put the recording back", "err", err)
+		}
+		return nativeReply{Error: "nothing was recorded", Code: "empty", Recording: rec.from}
+	}
 	if rec.bytes == 0 {
 		if err := rec.drop(); err != nil {
 			h.logger.Warn("cannot remove an empty recording", "err", err)
@@ -275,7 +309,7 @@ func (h *nativeHost) endRecording() nativeReply {
 	err := rec.close()
 	if err == nil {
 		m.Type, m.Data = "add", nil
-		_, err = h.request(m, rec.id)
+		_, err = h.request(m, rec)
 	}
 	if err != nil {
 		h.logger.Warn("recording not handed over", "err", err)
@@ -285,20 +319,27 @@ func (h *nativeHost) endRecording() nativeReply {
 		}
 		return nativeReply{Error: err.Error(), Code: "inbox"}
 	}
-	h.logger.Info("recording done", "bytes", rec.bytes)
-	return nativeReply{OK: true}
+	h.logger.Info("recording done", "bytes", rec.bytes, "partial", m.Partial)
+	reply := nativeReply{OK: true}
+	if m.Partial {
+		reply.Recording = rec.id
+	}
+	return reply
 }
 
 // add writes the request file and starts the window with it.
-func (h *nativeHost) add(m nativeMessage) (string, error) { return h.request(m, "") }
+func (h *nativeHost) add(m nativeMessage) (string, error) { return h.request(m, nil) }
 
-func (h *nativeHost) request(m nativeMessage, recording string) (string, error) {
+// request hands a link or a finished recording (rec, else nil) to the window.
+func (h *nativeHost) request(m nativeMessage, rec *recorder) (string, error) {
 	link, err := checkURL(m.URL)
 	if err != nil {
 		return "", nativeError{"bad-link", err}
 	}
 	req := m.asRequest(link)
-	req.Recording = recording
+	if rec != nil {
+		req.Recording, req.Partial, req.Continues = rec.id, m.Partial, rec.from
+	}
 	data, err := json.Marshal(req)
 	if err != nil {
 		return "", fmt.Errorf("encode request: %w", err)

@@ -415,3 +415,128 @@ func TestRecordingWithoutJobGoes(t *testing.T) {
 		t.Errorf("left %v, %v", left, err)
 	}
 }
+
+// A recording that lacks a part: its film is made, the pieces stay, and the
+// rest makes one longer film in the same place.
+func TestRecordingGoesOn(t *testing.T) {
+	h, started := testHost(t)
+	r := &fakeFFmpeg{}
+	q, data := newTestQueue(t, r)
+	h.data, h.inbox = data, filepath.Join(data, "inbox")
+	in := &intake{inbox: h.inbox, cookies: filepath.Join(data, "cookies"), logger: h.logger}
+	o := testOptions(t)
+	page := "https://example.org/watch"
+	say := func(m nativeMessage) nativeReply {
+		t.Helper()
+		return h.handle(m)
+	}
+	part := func(n uint64, name string) nativeMessage {
+		return nativeMessage{Type: "record-data", Source: 1, Track: 1, Length: 120, Data: testPiece(n*30_000, 30, 1000, filler+name)}
+	}
+	film := func() Job {
+		t.Helper()
+		req, err := in.readRequest((*started)[len(*started)-1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		j, err := q.AddWith(req.URL, o, req.Source, "", req.Title, "", jobExtras{Recording: req.Recording, Partial: req.Partial, Continues: req.Continues})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "the film", func() bool { return isFinished(jobByID(q, j.ID).Status) })
+		return jobByID(q, j.ID)
+	}
+	begin := func(from string) nativeReply {
+		t.Helper()
+		rep := say(nativeMessage{Type: "record", URL: page, Title: "A film", Continue: from})
+		if rep.OK {
+			say(nativeMessage{Type: "record-track", Source: 1, Track: 1, Mime: "video/mp4"})
+			say(nativeMessage{Type: "record-data", Source: 1, Track: 1, Data: testStart(1000, "avc1")})
+		}
+		return rep
+	}
+
+	begin("")
+	say(part(0, "<one>"))
+	say(part(1, "<two>"))
+	end := say(nativeMessage{Type: "record-end", Partial: true})
+	if !end.OK || !recordingID.MatchString(end.Recording) {
+		t.Fatalf("end %+v", end)
+	}
+	if rep := begin(end.Recording); rep.OK || rep.Code != "busy" {
+		t.Fatalf("before the first film is made: %+v", rep)
+	}
+	first := film()
+	if first.Status != jobDone || first.Kept != end.Recording || first.Recording != "" || len(first.Files) != 1 {
+		t.Fatalf("first %+v", first)
+	}
+	// Nothing new came: it stays as it was.
+	say(nativeMessage{Type: "record", URL: page, Continue: end.Recording})
+	if rep := say(nativeMessage{Type: "record-end", Partial: true}); rep.Code != "empty" || rep.Recording != end.Recording {
+		t.Fatalf("nothing new: %+v", rep)
+	}
+	if rep := begin(end.Recording); !rep.OK {
+		t.Fatalf("going on: %+v", rep)
+	}
+	if rep := func() nativeReply {
+		h2 := *h
+		h2.rec = nil
+		return h2.handle(nativeMessage{Type: "record", URL: page, Continue: end.Recording})
+	}(); rep.Code != "gone" {
+		t.Errorf("a second time at once: %+v", rep)
+	}
+	say(part(1, "<two>"))
+	say(part(2, "<three>"))
+	say(part(3, "<four>"))
+	if rep := say(nativeMessage{Type: "record-end"}); !rep.OK || rep.Recording != "" {
+		t.Fatalf("end of the rest: %+v", rep)
+	}
+	whole := film()
+	if whole.Status != jobDone || whole.Missing != 0 || len(whole.Files) != 1 || whole.Files[0] != first.Files[0] {
+		t.Fatalf("whole %+v, first %v", whole, first.Files)
+	}
+	body, err := os.ReadFile(whole.Files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := -1
+	for _, w := range []string{"<one>", "<two>", "<three>", "<four>"} {
+		if at := strings.Index(string(body), w); at <= last || strings.Count(string(body), w) != 1 {
+			t.Errorf("%s at %d after %d", w, at, last)
+		} else {
+			last = at
+		}
+	}
+	if n := len(q.List()); n != 1 {
+		t.Errorf("%d jobs, the first one should be gone", n)
+	}
+	if left, err := os.ReadDir(recordingsDir(data)); err != nil || len(left) != 0 {
+		t.Errorf("left: %v, %v", left, err)
+	}
+	if films, err := os.ReadDir(filepath.Dir(first.Files[0])); err != nil || len(films) != 1 {
+		t.Errorf("films: %v, %v", films, err)
+	}
+	if rep := begin("../../etc"); rep.OK || rep.Code != "gone" {
+		t.Errorf("a path as a name: %+v", rep)
+	}
+}
+
+// Removed from the list, its pieces go too.
+func TestKeptRecordingGoesWithItsJob(t *testing.T) {
+	q, data := newTestQueue(t, &fakeFFmpeg{})
+	id := strings.Repeat("ab", 16)
+	writeRecording(t, data, id, []recordLine{{What: "track", Source: 1, Track: 1, Mime: "video/mp4"}, {What: "data", Source: 1, Track: 1}, {What: "data", Source: 1, Track: 1}},
+		[][]byte{nil, testStart(1000, "avc1"), testPiece(0, 4, 1000, filler)})
+	j, err := q.AddWith("https://example.org/w", testOptions(t), "extension", "", "F", "", jobExtras{Recording: id, Partial: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the film", func() bool { return isFinished(jobByID(q, j.ID).Status) })
+	if !fileExists(filepath.Join(recordingsDir(data), id, recordReady)) {
+		t.Fatal("not kept")
+	}
+	q.Remove(j.ID)
+	if fileExists(filepath.Join(recordingsDir(data), id)) {
+		t.Error("still there")
+	}
+}

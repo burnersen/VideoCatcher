@@ -496,7 +496,7 @@ func (a *App) accept(req intakeRequest) {
 	}
 	j, err := a.queue.AddWith(req.URL, o, req.Source, req.Referer, req.Title, req.CookieFile,
 		jobExtras{PageURL: req.PageURL, UserAgent: req.UserAgent, Language: req.Language, HeaderFile: req.HeaderFile, ListFiles: req.ListFiles, ListLater: req.ListLater,
-			SoundURL: req.SoundURL, Recording: req.Recording, Others: req.OtherLinks})
+			SoundURL: req.SoundURL, Recording: req.Recording, Partial: req.Partial, Continues: req.Continues, Others: req.OtherLinks})
 	if err != nil {
 		dropLogin() // the job that would have used it does not exist
 		a.logError(err)

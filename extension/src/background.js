@@ -21,7 +21,7 @@ if (typeof globalThis.vc === "undefined" && typeof importScripts === "function")
   importScripts("common.js", "quality.js", "recorder.js", "check.js");
 }
 const { api, classify, addItem, pageItems, sendToApp, withLogin, withPass, messageFor, totalSize, header, sentHeaders, browserHeaders,
-  traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, checkKey, recKey, browserKey } = globalThis.vc;
+  traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, checkKey, recKey, browserKey, recordLimit } = globalThis.vc;
 const recorder = globalThis.vcRecorder;
 const checks = globalThis.vcChecks;
 
@@ -180,7 +180,7 @@ function onPageMessage(message, sender, sendResponse) {
   }
   if (message.type === "vc-record" && !sender.tab && Number.isInteger(message.tabId)) {
     // The popup starts or ends a recording.
-    (message.stop ? recorder.stop(message.tabId) : startRecording(message.tabId)).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
+    (message.stop ? recorder.stop(message.tabId) : startRecording(message.tabId, { more: message.more === true })).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
     return true;
   }
   if (message.type === "vc-check" && String(sender.url || "").startsWith(api.runtime.getURL("popup.html")) && Number.isInteger(message.tabId) && Array.isArray(message.urls)) {
@@ -193,7 +193,7 @@ function onPageMessage(message, sender, sendResponse) {
   }
   if (message.type === "vc-recording" && sender.tab) {
     // A page that is starting asks whether it is being recorded.
-    sendResponse({ record: recorder.has(sender.tab.id), fast: recorder.isFast(sender.tab.id) });
+    sendResponse(recorder.about(sender.tab.id));
     return;
   }
   if (message.type !== "vc-found" || !sender.tab) return;
@@ -237,13 +237,17 @@ api.runtime.onMessage.addListener(onPageMessage);
 
 // startRecording records what the player of a tab gets to see. It loads the
 // page anew: the start of a video is only there when it is watched from the
-// first piece on.
+// first piece on. options.more goes on with the last recording of this tab,
+// options.limit is the speed (recorder.js; else the one from the popup).
 async function startRecording(tabId, options) {
   const tab = await api.tabs.get(tabId);
   const state = await readTab(tabId);
   if (state.locked) return { ok: false, code: "locked" };
   checks.stop(tabId);
-  const reply = await recorder.start(tab, { fast: options && "fast" in options ? options.fast === true : (await api.storage.local.get("recordFast")).recordFast !== false });
+  const { more, limit } = options || {};
+  const earlier = more ? (await api.storage.session.get(recKey(tabId)))[recKey(tabId)] : null;
+  if (more && !(earlier && earlier.recording)) return { ok: false, code: "gone" };
+  const reply = await recorder.start(tab, { limit: Number.isFinite(limit) ? limit : recordLimit(await api.storage.local.get(["recordLimit", "recordFast"])), earlier });
   if (reply.ok) await api.tabs.reload(tabId);
   return reply;
 }
@@ -254,7 +258,7 @@ function onBeforeRequest(details) {
   if (details.type !== "main_frame" || details.tabId < 0) return;
   traces.delete(details.tabId);
   frameSites.delete(details.tabId);
-  recorder.newPage(details.tabId, details.requestId);
+  recorder.newPage(details.tabId, details.requestId, details.url);
   checks.stop(details.tabId);
   withTab(details.tabId, async () => {
     await api.storage.session.remove([tabKey(details.tabId), textKey(details.tabId), checkKey(details.tabId)]);

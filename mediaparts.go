@@ -33,6 +33,7 @@ type recPiece struct {
 	Size   int64
 	Offset float64 // seconds the player adds to the times in the bytes
 	Cut    bool    // the browser dropped what was not complete before this
+	Again  int     // which time the player fed the film, from 0 (record.go, sameVideo)
 }
 
 // mediaPiece is one part of a film that can stand behind its start.
@@ -42,15 +43,17 @@ type mediaPiece struct {
 	time     float64 // seconds; NaN: not known
 	length   float64 // seconds; 0: not known
 	shift    float64 // seconds to add to the times written in it
+	again    int     // recPiece.Again
 }
 
 // mediaTrack is a recorded track, taken apart.
 type mediaTrack struct {
-	kind   string // mp4, webm
-	starts [][]byte
-	pieces []mediaPiece
-	scales []map[uint32]uint32 // mp4: for each start, the time scale of its tracks
-	tick   float64             // webm: nanoseconds a tick
+	kind    string // mp4, webm
+	starts  [][]byte
+	heights []int // for each start, the lines of its picture; 0: none, or not known
+	pieces  []mediaPiece
+	scales  []map[uint32]uint32 // mp4: for each start, the time scale of its tracks
+	tick    float64             // webm: nanoseconds a tick
 }
 
 const (
@@ -102,15 +105,15 @@ func (t *mediaTrack) read(r io.ReaderAt, from, to int64, pieces []recPiece) erro
 	return t.readWebM(r, from, to, pieces)
 }
 
-// shiftAt is the time offset that counted when the byte at pos came.
-func shiftAt(pieces []recPiece, pos int64) float64 {
+// pieceAt is the piece the byte at pos came with: its time offset counted then.
+func pieceAt(pieces []recPiece, pos int64) recPiece {
 	var at int64
 	for _, p := range pieces {
 		if at += p.Size; pos < at {
-			return p.Offset
+			return p
 		}
 	}
-	return 0
+	return recPiece{}
 }
 
 // addStart notes a start and returns its index; one that is there already
@@ -124,6 +127,9 @@ func (t *mediaTrack) addStart(b []byte) int {
 	t.starts = append(t.starts, b)
 	if t.kind == "mp4" {
 		t.scales = append(t.scales, timeScales(b))
+		t.heights = append(t.heights, mp4Height(b))
+	} else {
+		t.heights = append(t.heights, webmHeight(b, 0))
 	}
 	return len(t.starts) - 1
 }
@@ -209,8 +215,8 @@ func (t *mediaTrack) readMP4(r io.ReaderAt, from, to int64, pieces []recPiece) e
 			}
 		case "mdat":
 			if moof != nil && start >= 0 {
-				shift := shiftAt(pieces, moof.from)
-				t.pieces = append(t.pieces, mediaPiece{start: start, from: moof.from, to: b.to, time: times.at + shift, length: times.length, shift: shift})
+				p := pieceAt(pieces, moof.from)
+				t.pieces = append(t.pieces, mediaPiece{start: start, from: moof.from, to: b.to, time: times.at + p.Offset, length: times.length, shift: p.Offset, again: p.Again})
 			}
 			moof = nil
 		}
@@ -275,6 +281,18 @@ func timeScales(start []byte) map[uint32]uint32 {
 		}
 	})
 	return out
+}
+
+// mp4Height reads, from a start, how many lines its picture has.
+func mp4Height(start []byte) int {
+	lines := 0
+	eachBox(findBox(start, "moov"), func(name string, _ int, trak []byte) {
+		// The height is the last field of the box, in 65536ths.
+		if tkhd := findBox(trak, "tkhd"); name == "trak" && len(tkhd) >= 84 {
+			lines = max(lines, int(binary.BigEndian.Uint32(tkhd[len(tkhd)-4:])>>16))
+		}
+	})
+	return lines
 }
 
 type moofTimes struct{ at, length float64 }
@@ -367,13 +385,44 @@ const (
 	ebmlTimecode = 0xE7
 	ebmlInfo     = 0x1549A966
 	ebmlScale    = 0x2AD7B1
+	ebmlTracks   = 0x1654AE6B
+	ebmlTrack    = 0xAE
+	ebmlVideo    = 0xE0
+	ebmlHeight   = 0xBA
 	ebmlUnknown  = -1
 )
 
 // webmTop are the elements that stand next to a cluster, so they end one
 // whose size is not written down.
-var webmTop = map[uint32]bool{ebmlHead: true, ebmlSegment: true, ebmlCluster: true, ebmlInfo: true, 0x1654AE6B: true, // tracks
+var webmTop = map[uint32]bool{ebmlHead: true, ebmlSegment: true, ebmlCluster: true, ebmlInfo: true, ebmlTracks: true,
 	0x1C53BB6B: true, 0x114D9B74: true, 0x1254C367: true, 0x1043A770: true} // cues, seek head, tags, chapters
+
+// webmHeight reads, from a start, how many lines its picture has.
+func webmHeight(b []byte, depth int) int {
+	r := bytes.NewReader(b)
+	for pos := int64(0); pos < int64(len(b)); {
+		id, body, size, ok := nextElement(r, pos, int64(len(b)))
+		if !ok {
+			return 0
+		}
+		end := int64(len(b))
+		if size != ebmlUnknown {
+			end = min(end, body+size)
+		}
+		switch id {
+		case ebmlSegment, ebmlTracks, ebmlTrack, ebmlVideo:
+			if depth < 5 {
+				if h := webmHeight(b[body:end], depth+1); h > 0 {
+					return h
+				}
+			}
+		case ebmlHeight:
+			return int(min(uintElement(b[pos:end], ebmlHeight), 1<<16))
+		}
+		pos = end
+	}
+	return 0
+}
 
 // nextElement reads the head of the element at pos.
 func nextElement(r io.ReaderAt, pos, end int64) (id uint32, body, size int64, ok bool) {
@@ -460,8 +509,8 @@ func (t *mediaTrack) readWebM(r io.ReaderAt, from, to int64, pieces []recPiece) 
 				return err
 			}
 			if start >= 0 {
-				shift := shiftAt(pieces, pos)
-				t.pieces = append(t.pieces, mediaPiece{start: start, from: pos, to: end, time: float64(uintElement(data, ebmlTimecode))*t.tick/1e9 + shift, shift: shift})
+				p := pieceAt(pieces, pos)
+				t.pieces = append(t.pieces, mediaPiece{start: start, from: pos, to: end, time: float64(uintElement(data, ebmlTimecode))*t.tick/1e9 + p.Offset, shift: p.Offset, again: p.Again})
 			}
 			pos = end
 			continue
@@ -536,7 +585,9 @@ func shiftCluster(cluster []byte, scale, seconds float64) []byte {
 const maxHole = 1.0 // seconds without picture or sound that are no gap yet
 
 // inOrder puts the pieces in the order of the film. What came later counts
-// where two pieces are for the same time, as in the browser. gaps says how
+// where two pieces are for the same time, as in the browser. Only when the
+// page was loaded anew in between, the better picture counts: a player
+// begins with a small one, and the start is there already. gaps says how
 // many holes there are in between.
 func (t *mediaTrack) inOrder() (pieces []mediaPiece, gaps int) {
 	known := true
@@ -550,6 +601,12 @@ func (t *mediaTrack) inOrder() (pieces []mediaPiece, gaps int) {
 		mediaPiece
 		seq int
 	}
+	over := func(a, b at) bool { // a counts, not b
+		if ha, hb := t.heights[a.start], t.heights[b.start]; a.again != b.again && ha > 0 && hb > 0 && ha != hb {
+			return ha > hb
+		}
+		return a.seq > b.seq
+	}
 	all := make([]at, len(t.pieces))
 	for i, p := range t.pieces {
 		all[i] = at{p, i}
@@ -562,13 +619,13 @@ func (t *mediaTrack) inOrder() (pieces []mediaPiece, gaps int) {
 			// The same time again: one of them goes.
 			near := max(0.02, min(0.5, 0.25*max(last.length, p.length)))
 			if p.time-last.time < near {
-				if p.seq > last.seq {
+				if over(p, *last) {
 					*last = p
 				}
 				continue
 			}
-			if last.length > 0 && p.time < last.time+last.length-near && p.seq < last.seq {
-				continue // older, and covered by the newer one before it
+			if last.length > 0 && p.time < last.time+last.length-near && over(*last, p) {
+				continue // covered by the one before it, which counts
 			}
 		}
 		kept = append(kept, p)

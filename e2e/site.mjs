@@ -53,7 +53,7 @@ async function playHLS(video, url, getText, load) {
 // follow plays a long film like hls.js: it loads the part the picture needs
 // next, waits when enough is there, says "end" after the last one, and
 // loads what is missing when the picture goes back.
-async function follow(video, { count, ahead, from, quality, slow }) {
+async function follow(video, { count, ahead, from, quality, slow, stop }) {
   const load = async (n) => new Uint8Array(await bytes("/x/q/" + n)).map((b) => b ^ 0x5a).buffer;
   const ms = await openMedia(video);
   // A slow site: the player knows the length long before it has a part.
@@ -75,6 +75,7 @@ async function follow(video, { count, ahead, from, quality, slow }) {
       await new Promise((ok) => { setTimeout(ok, 50); for (const n of ["seeking", "timeupdate"]) video.addEventListener(n, ok, { once: true }); });
       continue;
     }
+    if (stop && i >= stop) await new Promise(() => {}); // hangs
     await late();
     const part = await load(now + "/" + (i % 6));
     if (now !== quality()) continue;
@@ -101,7 +102,7 @@ function pack(js) {
 // The cases. "send" says what the test sends: "best" (the first entry of the
 // extension's list), "page" (the page itself, as pasted into the window),
 // "record" (nothing was found, the player is recorded), "popup" (through the window of the extension: "says" is what the check has to say, "pick" the quality chosen there). "min" is how long
-// the result has to be, "height" how high; "max" where it is longer than 40 seconds; "within" how many seconds it may take; "fast: false" a recording that plays as it is; "first" the link that must come to
+// the result has to be, "height" how high; "max" where it is longer than 40 seconds; "within" how many seconds it may take; "limit" how many times faster than the film a recording may go, "stopAt" the second at which it is stopped, to record the rest after that, "even" every picture is equally high; "first" the link that must come to
 // the top of the list before it is sent (Firefox slows down the timers of tabs in the background).
 export function cases(A, B) {
   const full = { min: 22, height: 360 };
@@ -254,6 +255,20 @@ export function cases(A, B) {
     { name: "record-slow", what: "a slow site: the player gives up when the picture stops for want of parts", send: "record", sound: true, min: 95, max: 97, height: 360,
       html: () => player(`let stopped = false; const v = video(); v.addEventListener("waiting", () => { stopped = stopped || (!v.seeking && v.currentTime > 9); });
         go(() => follow(v, { count: 24, ahead: 30, quality: () => { if (stopped) throw new Error("no parts"); return "high"; }, slow: 1000 }));`) },
+    // What happens in long recordings: the player hangs (at 48 s the first
+    // time) and begins with a small picture after the page is loaded anew.
+    { name: "record-hang", what: "a player that hangs in the middle: the page is loaded anew and the film goes on", send: "record", sound: true, min: 95, max: 97, height: 360, even: true,
+      html: () => player(`const n = Number(sessionStorage.n || 0) + 1; sessionStorage.n = n; const began = Date.now();
+        go(() => follow(video(), { count: 24, ahead: 30, stop: n === 2 ? 12 : 0, quality: () => (n > 2 && Date.now() - began < 4000 ? "low" : "high") }));`) },
+    { name: "record-asks", what: "a site that asks whether anybody is still there", send: "record", sound: true, min: 95, max: 97, height: 360, limit: 4,
+      html: () => player(`const v = video(); let there = false; const b = document.createElement("button"); b.textContent = "Weiter schauen"; b.onclick = () => { there = true; b.remove(); v.play(); };
+        const ask = () => { if (v.currentTime > 25 && !there) { document.body.append(b); v.pause(); } }; v.addEventListener("timeupdate", ask); v.addEventListener("play", ask);
+        go(() => follow(v, { count: 24, ahead: 30, quality: () => "high" }));`) },
+    { name: "record-rest", what: "a recording stopped in the middle, and the rest recorded after that", send: "record", sound: true, min: 95, max: 97, height: 360, stopAt: 30, limit: 6,
+      html: () => player(`go(() => follow(video(), { count: 24, ahead: 12, quality: () => "high" }));`) },
+    { name: "record-watch", what: "recorded as it plays, and the visitor loads the page anew in the middle", send: "record", sound: true, min: 95, max: 97, height: 360, limit: 1,
+      html: () => player(`const n = Number(sessionStorage.n || 0) + 1; sessionStorage.n = n; if (n === 2) setTimeout(() => location.reload(), 15000);
+        go(() => follow(video(), { count: 24, ahead: 60, quality: () => "high" }));`) },
     { name: "embed", what: "a player of another site in a frame, its stream wants that site as referer", send: "best", ...full,
       html: () => `<iframe src="${B}/embed/player" width="660" height="400" allow="autoplay"></iframe>` },
     { name: "frame-blob", what: "a player in a frame the page wrote itself", send: "best", ...full,

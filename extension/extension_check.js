@@ -184,6 +184,11 @@ function load(api) {
     check("without them the message is the old one", !("height" in plain) && !("others" in plain));
   }
 
+  // The slider for the speed of a recording, and the tick it was before.
+  check("the speed of a recording", vc.recordLimit({}) === 0 && vc.recordLimit({ recordFast: false }) === 1 && vc.recordLimit({ recordFast: false, recordLimit: 0 }) === 0 && vc.recordLimit({ recordLimit: 99 }) === 16 &&
+    vc.recordLimit({ recordLimit: "x" }) === 0 && vc.limitAt(0) === 1 && vc.limitAt(100) === 0 && vc.limitAt(96) === 16);
+  check("the slider comes back to its place", [1, 2.5, 4, 16, 0].every((l) => Math.abs(vc.limitAt(vc.placeOf(l)) - l) < 0.001));
+
   // Asking Video-Catcher (check.js): two at a time, the answers beside the
   // tab's list, and an end when the tab is gone.
   {

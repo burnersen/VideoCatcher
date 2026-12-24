@@ -78,6 +78,10 @@ type intakeRequest struct {
 	// Recording is the name of a recording the helper wrote (record.go);
 	// URL is then the page it was made on.
 	Recording string `json:"recording,omitempty"`
+	// Partial says that this recording lacks a part, Continues which earlier
+	// one it goes on with: its film takes the place of that one's.
+	Partial   bool   `json:"partial,omitempty"`
+	Continues string `json:"continues,omitempty"`
 	// Height is the quality chosen for this one video (lines), 0 for the one
 	// from the settings.
 	Height int `json:"height,omitempty"`
@@ -236,6 +240,9 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 	req.Title = clip(req.Title, maxTitleLen)
 	if req.Recording != "" && !recordingID.MatchString(req.Recording) {
 		return intakeRequest{}, fmt.Errorf("not a recording: %q", req.Recording)
+	}
+	if req.Recording == "" || !recordingID.MatchString(req.Continues) {
+		req.Continues = ""
 	}
 	in.unpack(&req)
 	return req, nil
