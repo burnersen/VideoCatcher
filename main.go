@@ -22,7 +22,8 @@
 //	ways.go      what a download tries next when a link does not work
 //	check.go     can this video be loaded, and in which quality (asked by the extension)
 //	keep.go      a finished file from parts that were left behind (live streams)
-//	mend.go      repairs films whose pictures lost their order (package order)
+//	mend.go      repairs downloads with a fault of their own (package repair)
+//	repairs.go   the window "Repair videos": the same for videos on the disk
 //	plugin.go    Video-Catcher's own part of yt-dlp (plugin/)
 //	options.go   the settings of a download and yt-dlp's argument list
 //	probe.go     what is behind a link (yt-dlp -J), file name preview

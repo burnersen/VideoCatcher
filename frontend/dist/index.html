@@ -18,6 +18,7 @@
     <div id="tools" class="tools" aria-live="polite"></div>
     <div class="bar-actions">
       <button id="check-updates" type="button" class="ghost" data-i18n="tools.check"></button>
+      <button id="open-repair" type="button" class="ghost" data-i18n="rp.open"></button>
       <button id="open-settings" type="button" class="ghost" data-i18n="settings.open"></button>
     </div>
   </header>
@@ -223,6 +224,28 @@
     </div>
   </dialog>
 
+  <dialog id="repair" class="settings repair">
+    <h2 data-i18n="rp.title"></h2>
+    <p class="muted" data-i18n="rp.intro"></p>
+    <div class="repair-tools">
+      <button id="rp-files" type="button" data-i18n="rp.files"></button>
+      <button id="rp-folder" type="button" data-i18n="rp.folder"></button>
+      <span id="rp-counts" class="muted" aria-live="polite"></span>
+      <button id="rp-clear" type="button" class="ghost small" data-i18n="rp.clear"></button>
+    </div>
+    <section id="rp-error" class="notice error" role="alert" hidden>
+      <p id="rp-error-msg" class="msg"></p>
+      <p id="rp-error-hint" class="hint"></p>
+    </section>
+    <ol id="rp-list" class="repair-list"></ol>
+    <p class="hint-small" data-i18n="rp.kept"></p>
+    <div class="dialog-actions">
+      <button id="rp-stop" type="button" class="ghost" data-i18n="rp.stop" hidden></button>
+      <button id="rp-close" type="button" class="ghost" data-i18n="rp.close"></button>
+      <button id="rp-start" type="button" class="primary" data-i18n="rp.start"></button>
+    </div>
+  </dialog>
+
   <div id="drop-zone" class="drop-zone" hidden><span data-i18n="drop.here"></span></div>
 
   <footer class="foot">Video-Catcher <span id="version"></span>
@@ -230,5 +253,6 @@
   <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="jobs.js"></script>
+  <script src="repair.js"></script>
 </body>
 </html>

@@ -23,6 +23,7 @@ on:
       - 'go.mod'
       - 'runtime.json'
       - 'plugin/**'
+      - 'repair/**'
       - 'extension/**'
       - '!extension/*_check.js'
       - 'frontend/dist/**'
@@ -56,6 +57,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: the plugin stays out of the own network
         run: python3 e2e/plugin_check.py
+      - name: every fault made, found and repaired with a real FFmpeg
+        run: go test -count=1 ./repair
       - name: end to end
         env:
           E2E_DIR: ${{ runner.temp }}/e2e

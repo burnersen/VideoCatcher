@@ -9,7 +9,7 @@ const path = require("path");
 const { loadPage, check, done, dist, target } = require("./check_harness");
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const js = ["app.js", "jobs.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
+const js = ["app.js", "jobs.js", "repair.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
 const css = fs.readFileSync(path.join(dist, "style.css"), "utf8");
 const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8");
 
@@ -67,6 +67,13 @@ function backend(over) {
     CopyLink: async (id) => { calls.push(["CopyLink", id]); },
     CopyDetails: async (id) => { calls.push(["CopyDetails", id]); },
     OpenRelease: async () => { calls.push(["OpenRelease"]); },
+    RepairList: async () => [],
+    RepairFiles: async () => { calls.push(["RepairFiles"]); return []; },
+    RepairFolder: async () => { calls.push(["RepairFolder"]); return []; },
+    RepairStart: async (ids, word) => { calls.push(["RepairStart", ids, word]); return []; },
+    RepairStop: async () => { calls.push(["RepairStop"]); return []; },
+    RepairClear: async () => { calls.push(["RepairClear"]); return []; },
+    RepairShow: async (id) => { calls.push(["RepairShow", id]); },
   };
   return Object.assign(b, over || {});
 }
@@ -224,7 +231,7 @@ function backend(over) {
   check("log level class does not clash with .info", p.el("log").innerHTML.includes('class="lvl-warn"'));
 
   // Every stage Go reports has a text in both languages.
-  const goSrc = ["queue.go", "progress.go", "ways.go"].map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
+  const goSrc = ["queue.go", "progress.go", "ways.go", "mend.go"].map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
   const stages = new Set();
   for (const line of goSrc.split("\n")) {
     const m = /(?:Stage\b[^=\n]*=[^"\n]*|Stage:\s*|setStage\(id, |way\{)"([^"]+)"/.exec(line);
@@ -390,6 +397,48 @@ function backend(over) {
     // Settings: the close button choice is saved.
     x.ui.openSettings();
     check("close button choice shown", x.el("set-close-button").value === "tray-if-running" && x.el("opt-close-button").hidden === false);
+  }
+
+  // Repair videos: what is ticked by itself, what is shown, what goes to Go.
+  {
+    const film = (id, state, findings, over) => Object.assign({ id, path: "D:\\V\\" + id + ".mp4", name: id + "<b>.mp4", size: 1048576, state, findings, percent: 0, result: "", error: "" }, over);
+    const list = [film("order", "faulty", [{ fault: "order", sure: true }]), film("maybe", "faulty", [{ fault: "speed", sure: false, from: 30, to: 23.976 }]),
+      film("late", "faulty", [{ fault: "index", sure: true, slight: true }]), film("twice", "faulty", [{ fault: "doubled", sure: true, convert: true, cycle: 5 }]),
+      film("gone", "faulty", [{ fault: "missing", sure: false, hopeless: true }]), film("good", "sound", []), film("junk", "unreadable", [])];
+    const r = backend({ RepairFiles: async () => { r.calls.push(["RepairFiles"]); return list; } });
+    const x = loadPage(r, "de-DE");
+    await x.docListeners.DOMContentLoaded();
+    await x.el("open-repair").click();
+    check("repair opens", x.el("repair").open === true && x.el("rp-start").disabled === true);
+    await x.el("rp-files").click();
+    const html2 = x.el("rp-list").innerHTML;
+    const row = (id) => html2.split("<li").find((l) => l.includes(`data-id="${id}"`)) || "";
+    check("repair: names are text", html2.includes("order&lt;b&gt;.mp4") && !html2.includes("order<b>"));
+    check("repair: only a proved fault is ticked", row("order").includes(" checked") && !row("maybe").includes(" checked") && !row("late").includes(" checked"), html2);
+    check("repair: what cannot be repaired has no tick", !row("twice").includes("checkbox") && !row("gone").includes("checkbox") && !row("good").includes("checkbox") && !row("junk").includes("checkbox"));
+    check("repair: faults in words", row("order").includes("falscher Reihenfolge") && row("maybe").includes("vermutlich") && row("maybe").includes("30 statt 23,976") && row("twice").includes("Jedes 5. Bild"), row("maybe"));
+    check("repair: only what can be repaired says so", row("order").includes("ohne Verlust") && !row("twice").includes("ohne Verlust") && !html2.includes("rp."), row("twice"));
+    check("repair: counts", x.el("rp-counts").textContent === "7 Videos, 5 mit Fehler", x.el("rp-counts").textContent);
+    check("repair: button says how many", x.el("rp-start").textContent === "1 reparieren" && x.el("rp-start").disabled === false, x.el("rp-start").textContent);
+    const tick = target({ id: "maybe" });
+    tick.type = "checkbox"; tick.checked = true;
+    await x.el("rp-list").fire("change", { target: tick });
+    await x.el("rp-start").click();
+    check("repair: the ticked ones go to Go", JSON.stringify(r.calls.find((c) => c[0] === "RepairStart")) === JSON.stringify(["RepairStart", ["order", "maybe"], "repariert"]), r.calls);
+    x.ui.repairShow(list);
+    x.events.repair(film("order", "repairing", list[0].findings, { percent: 40 }));
+    check("repair: progress shown, stop offered", x.el("rp-order").outerHTML.includes("40 %") && x.el("rp-stop").hidden === false);
+    x.events.repair(film("order", "done", list[0].findings, { percent: 100, result: "order (repariert).mp4" }));
+    check("repair: the new name shown", x.el("rp-order").outerHTML.includes("repariert: order (repariert).mp4") && x.el("rp-stop").hidden === true);
+    x.events.repair(film("fast", "sound", [], { rev: 9 }));
+    x.ui.repairShow([film("fast", "looking", [], { rev: 8 })]);
+    check("repair: an event before the answer is not lost", x.el("rp-list").innerHTML.includes("in Ordnung") && x.el("rp-stop").hidden === true);
+    const goStates = [...fs.readFileSync(path.join(__dirname, "..", "repairs.go"), "utf8").matchAll(/^\trepair[A-Z]\w+ += "([a-z]+)"/gm)].map((m) => m[1]);
+    check("repair states found in Go", goStates.length === 11, goStates);
+    for (const st of goStates) check(`text "rp.st.${st}" exists`, en.includes("rp.st." + st));
+    const goFaults = [...fs.readFileSync(path.join(__dirname, "..", "repair", "repair.go"), "utf8").matchAll(/^\t[A-Z]\w+ Fault = "([a-z]+)"/gm)].map((m) => m[1]);
+    check("faults found in Go", goFaults.length === 9, goFaults);
+    for (const f of goFaults) check(`text "rp.f.${f}" exists`, en.includes("rp.f." + f));
   }
 
   // Links dropped on the window: one is looked up, several are added, none is said.

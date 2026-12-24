@@ -582,7 +582,7 @@ const ui = {
     const target = (e && e.target) || {};
     const tag = String(target.tagName || "").toLowerCase();
     const typing = tag === "input" || tag === "textarea" || tag === "select" || !!target.isContentEditable;
-    if ((typing && target.id !== "link") || this.el("settings").open) return;
+    if ((typing && target.id !== "link") || this.el("settings").open || this.el("repair").open) return;
     const data = e && e.clipboardData;
     const links = linksIn(data && data.getData ? data.getData("text/plain") : "");
     if (links.length === 0) return;
@@ -716,6 +716,7 @@ const ui = {
     this.renderSpeed(this.speed);
     this.renderAfterAll(this.afterAll);
     this.showUpdate(this.update);
+    this.renderRepair();
     this.sendTrayTexts();
   },
 
@@ -778,6 +779,7 @@ const ui = {
     on("open-log", "click", () => this.backend() && this.backend().OpenFolder("log").catch((err) => this.showError(err)));
     on("check-updates", "click", () => this.checkUpdates());
     on("open-settings", "click", () => this.openSettings());
+    this.wireRepair(on); // repair.js
     on("set-cancel", "click", () => this.el("settings").close());
     on("set-save", "click", () => this.saveSettings());
     on("clip-use", "click", () => {
@@ -796,6 +798,7 @@ const ui = {
     rt.EventsOn("log", (l) => this.log(l));
     rt.EventsOn("speed", (st) => this.renderSpeed(st));
     rt.EventsOn("afterall", (st) => this.renderAfterAll(st));
+    rt.EventsOn("repair", (f) => this.repairChanged(f));
     rt.EventsOn("update", (v) => this.showUpdate(v));
     rt.EventsOn("clipboard", (link) => {
       this.el("clip-url").textContent = link;
