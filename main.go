@@ -21,6 +21,7 @@
 //	queue.go     the download manager: jobs, parallel runs, queue.json
 //	ways.go      what a download tries next when a link does not work
 //	keep.go      a finished file from parts that were left behind (live streams)
+//	mend.go      repairs films whose pictures lost their order (package order)
 //	plugin.go    Video-Catcher's own part of yt-dlp (plugin/)
 //	options.go   the settings of a download and yt-dlp's argument list
 //	probe.go     what is behind a link (yt-dlp -J), file name preview

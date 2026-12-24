@@ -30,6 +30,10 @@ export function makeMedia(dir) {
   ff("-i", "movie.mp4", "-vf", "scale=320:180", "-c:v", "libx264", "-preset", "veryfast", "-b:v", "300k", "-g", "48", "-keyint_min", "48",
     "-sc_threshold", "0", "-c:a", "copy", "-movflags", "+faststart", "small.mp4");
 
+  // A film whose container says for each picture that it is shown right when
+  // it is stored: it stutters in every player.
+  ff("-i", "movie.mp4", "-c", "copy", "-bsf:v", "setts=pts=DTS", "disorder.mp4");
+
   const list = "#EXTM3U\n#EXT-X-VERSION:7\n" +
     '#EXT-X-STREAM-INF:BANDWIDTH=2000000,RESOLUTION=640x360,CODECS="avc1.64001e,mp4a.40.2"\nhigh/index.m3u8\n' +
     '#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=320x180,CODECS="avc1.64000d,mp4a.40.2"\nlow/index.m3u8\n';

@@ -108,6 +108,8 @@ export function cases(A, B) {
   return [
     { name: "file", what: "a plain MP4 file", send: "best", ...full,
       html: () => `<video muted autoplay controls width="640" src="/m/movie.mp4"></video>` },
+    { name: "file-disorder", what: "a file whose pictures lost their order", send: "best", ...full, order: true,
+      html: () => `<video muted autoplay controls width="640" src="/m/disorder.mp4"></video>` },
     { name: "file-hidden", what: "a file behind an address and a type that say nothing", send: "best", ...full,
       html: () => `<video muted autoplay controls width="640" src="/raw/8841"></video>` },
     { name: "file-signed", what: "a file that wants the signed cookies of its CDN", send: "best", ...full,
