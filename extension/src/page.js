@@ -46,9 +46,12 @@
     let budget = 32 * 1024 * 1024; // characters of other answers searched for links, for one page
     let looks = 60; // video answers looked into, for one page
 
-    // inspect says what a text is: { kind, master, duration, live } or null.
-    // "master" is an HLS list of qualities (the one worth downloading);
-    // "duration" the length in seconds of a single quality that has an end.
+    // inspect says what a text is: { kind, master, duration, live, qualities }
+    // or null. "master" is an HLS list of qualities (the one worth
+    // downloading); "duration" the length in seconds of a single quality that
+    // has an end, or of a DASH or Smooth Streaming manifest; "qualities" are
+    // those such a manifest names (an HLS list is passed on whole, quality.js
+    // reads them there).
     function inspect(text) {
       const head = text.slice(0, headChars);
       if (/^\uFEFF?\s*#EXTM3U/.test(head)) {
@@ -60,32 +63,61 @@
         }
         return { kind: "hls", master, duration: Math.round(duration), live: !master && !ends };
       }
-      if (/<MPD[\s>]/.test(head)) return { kind: "dash" };
-      if (/<SmoothStreamingMedia[\s>]/.test(head)) return { kind: "ism" };
+      if (/<MPD[\s>]/.test(head)) return { kind: "dash", ...ofDash(text) };
+      if (/<SmoothStreamingMedia[\s>]/.test(head)) return { kind: "ism", ...ofSmooth(text) };
       return null;
+    }
+
+    // What a manifest in XML says about itself: [width, height, bit/s] of
+    // each picture, how long it is, and whether it is still being made.
+    const attr = (tag, name) => (new RegExp("\\s" + name + "=[\"']([^\"']*)[\"']", "i").exec(tag) || [])[1] || "";
+    function sizesIn(text, group, one, w, h, rate) {
+      const out = [];
+      let around = "";
+      for (const m of text.matchAll(new RegExp("<(" + group + "|" + one + ")(\\s[^>]*)>", "g"))) {
+        if (m[1] === group) around = m[2];
+        else {
+          const size = [Number(attr(m[2], w) || attr(around, w)), Number(attr(m[2], h) || attr(around, h)), Number(attr(m[2], rate))];
+          if (size[1] > 0 && out.length < 40) out.push(size.map((n) => (Number.isFinite(n) ? Math.round(n) : 0)));
+        }
+      }
+      return out;
+    }
+    function ofDash(text) {
+      const top = (/<MPD(\s[^>]*)>/.exec(text) || [])[1] || "";
+      const d = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?$/.exec(attr(top, "mediaPresentationDuration"));
+      const seconds = d ? (Number(d[1]) || 0) * 86400 + (Number(d[2]) || 0) * 3600 + (Number(d[3]) || 0) * 60 + (Number(d[4]) || 0) : 0;
+      return { duration: Math.round(seconds), live: attr(top, "type") === "dynamic", qualities: sizesIn(text, "AdaptationSet", "Representation", "width", "height", "bandwidth") };
+    }
+    function ofSmooth(text) {
+      const top = (/<SmoothStreamingMedia(\s[^>]*)>/.exec(text) || [])[1] || "";
+      const seconds = Number(attr(top, "Duration")) / (Number(attr(top, "TimeScale")) || 1e7);
+      return { duration: Math.round(seconds) || 0, live: /^true$/i.test(attr(top, "IsLive")), qualities: sizesIn(text, "StreamIndex", "QualityLevel", "MaxWidth", "MaxHeight", "Bitrate") };
     }
 
     const textType = /json|text|javascript|ecmascript|html|xml|mpegurl|dash/;
 
     // worthReading says, from the first characters, whether more of an answer
-    // has to be read: an HLS list to its end (for the duration), XML until the
-    // manifest's first element must have come, and text that may name a
-    // stream while there is budget left for it.
+    // has to be read: a manifest to its end (for the duration and the
+    // qualities), other XML until a manifest's first element must have come,
+    // and text that may name a stream while there is budget left for it.
     function worthReading(text, type) {
       if (/^\uFEFF?\s*#EXTM3U/.test(text)) return true;
-      if (/^\uFEFF?\s*</.test(text) && text.length < headChars) return true;
+      if (/^\uFEFF?\s*</.test(text) && (text.length < headChars || /<(MPD|SmoothStreamingMedia)[\s>]/.test(text.slice(0, headChars)))) return true;
       return budget > 0 && textType.test(type || "") && !/[\x00-\x08]/.test(text.slice(0, 200));
     }
 
     // --- video files, known by their first bytes ---
 
-    // mediaFile says what a file is that starts with these bytes, and which
-    // tracks it has as far as its start tells: "v", "a", "va" or "".
+    // mediaFile says what a file is that starts with these bytes, and, as far
+    // as its start tells: which tracks it has ("v", "a", "va" or ""), how big
+    // the picture is and how long it all is.
     function mediaFile(bytes) {
       const at = (i, s) => { for (let k = 0; k < s.length; k++) if (bytes[i + k] !== s.charCodeAt(k)) return false; return true; };
       if (bytes.length < 16) return null;
       if (at(4, "ftyp")) {
-        let v = false, a = false;
+        let v = false, a = false, width = 0, height = 0, duration = 0;
+        const num = (i) => (i + 4 <= bytes.length ? bytes[i] * 16777216 + (bytes[i + 1] << 16) + (bytes[i + 2] << 8) + bytes[i + 3] : 0);
         const end = Math.min(bytes.length - 20, 256 * 1024);
         for (let i = 8; i < end; i++) {
           // "hdlr", then version, flags and four empty bytes, then the kind.
@@ -93,8 +125,21 @@
             if (at(i + 12, "vide")) v = true;
             if (at(i + 12, "soun")) a = true;
           }
+          // The head of a track ends with the size of its picture, 16 bits
+          // before and 16 after the point; sound has none.
+          if (bytes[i] === 0x74 && !height && at(i, "tkhd")) {
+            const size = i + (bytes[i + 4] === 1 ? 92 : 80);
+            width = num(size) >>> 16;
+            height = num(size + 4) >>> 16;
+          }
+          if (bytes[i] === 0x6d && !duration && at(i, "mvhd")) {
+            const long = bytes[i + 4] === 1;
+            const scale = num(i + (long ? 24 : 16));
+            const length = long ? num(i + 28) * 4294967296 + num(i + 32) : num(i + 20);
+            if (scale > 0 && length < 4294967295) duration = Math.round(length / scale);
+          }
         }
-        return { ext: "mp4", tracks: (v ? "v" : "") + (a ? "a" : "") };
+        return { ext: "mp4", tracks: (v ? "v" : "") + (a ? "a" : ""), width, height, duration };
       }
       if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return { ext: "webm", tracks: "" };
       if (at(0, "FLV")) return { ext: "flv", tracks: "" };
@@ -147,10 +192,32 @@
           if (notTheFilm.test(new URL(url).pathname)) continue;
           const at = m.index + m[0].indexOf(link);
           const ext = m[group + 1].toLowerCase();
-          out.set(url, { url, kind: ext === "m3u8" ? "hls" : ext === "mpd" ? "dash" : "video", height: heightOf(text, at, at + link.length, link) });
+          out.set(url, { url, kind: ext === "m3u8" ? "hls" : ext === "mpd" ? "dash" : "video", height: heightOf(text, at, at + link.length, link), at, end: at + link.length });
         }
       }
-      return [...out.values()];
+      return sets(text, [...out.values()]);
+    }
+
+    // sets finds the links that are one film in several qualities: next to
+    // each other in one list, and each with another height. They are marked
+    // with the link of the first ("set"). A list of different films has the
+    // same height again and again, or none.
+    function sets(text, links) {
+      const near = [...links].sort((x, y) => x.at - y.at);
+      for (let i = 0; i < near.length;) {
+        const run = [near[i]];
+        const seen = new Set([near[i].height]);
+        let j = i + 1;
+        for (; near[i].height > 0 && j < near.length; j++) {
+          const l = near[j], between = text.slice(near[j - 1].end, l.at);
+          if (!(l.height > 0) || seen.has(l.height) || between.length > 600 || /[[\]]/.test(between)) break;
+          seen.add(l.height);
+          run.push(l);
+        }
+        if (run.length > 1) for (const l of run) l.set = run[0].url;
+        i = j;
+      }
+      return links.map((l) => ({ url: l.url, kind: l.kind, height: l.height, ...(l.set ? { set: l.set } : {}) }));
     }
 
     // search looks through an answer or a script for what a player would
@@ -214,6 +281,7 @@
       if (!fresh(link)) return;
       const detail = { url: link, kind: found.kind, master: found.master, duration: found.duration };
       if (found.live) detail.live = true;
+      if (found.qualities && found.qualities.length > 0) detail.qualities = found.qualities;
       tell(detail);
       if (found.kind === "hls" && !found.live && text.length <= maxList) tell({ text, url: link });
     }
@@ -237,7 +305,7 @@
       const link = absolute(url);
       const file = /^https?:/i.test(link) && mediaFile(bytes);
       if (!file) return false;
-      if (fresh(link)) tell({ url: link, kind: "file", tracks: file.tracks });
+      if (fresh(link)) tell({ url: link, kind: "file", tracks: file.tracks, width: file.width, height: file.height, duration: file.duration });
       return true;
     }
 

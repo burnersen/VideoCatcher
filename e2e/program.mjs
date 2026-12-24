@@ -37,7 +37,7 @@ export async function startLogic({ root, run, out, profile }) {
   execFileSync("go", ["test", "-c", "-o", exe, "."], { cwd: root, stdio: "inherit" });
   const env = { ...process.env, VIDEOCATCHER_HOME: home, VIDEOCATCHER_E2E_OUT: out, no_proxy: "127.0.0.1,localhost", NO_PROXY: "127.0.0.1,localhost" };
   const helper = path.join(run, "helper.sh");
-  fs.writeFileSync(helper, `#!/bin/sh\nVIDEOCATCHER_E2E=host VIDEOCATCHER_HOME='${home}' exec '${exe}' "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(helper, `#!/bin/sh\nHOME='${process.env.HOME}' VIDEOCATCHER_E2E=host VIDEOCATCHER_HOME='${home}' exec '${exe}' "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(profile, "NativeMessagingHosts", hostName + ".json"), JSON.stringify({
     name: hostName, description: "test", path: helper, type: "stdio", allowed_origins: [chromeOrigin] }));
   // Firefox looks for its helpers in the home folder, so it gets one of its own.

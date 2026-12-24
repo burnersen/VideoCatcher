@@ -66,6 +66,32 @@ const results = [];
 // The whole run ends after E2E_MAX seconds; what is not done by then has failed.
 const lastCall = Date.now() + (Number(process.env.E2E_MAX) || 600) * 1000;
 
+// throughPopup does what a user does in the window of the extension: looks
+// what it says about the first video, chooses the quality, clicks.
+async function throughPopup(tab, c) {
+  const see = () => tab.popup(`
+    const v = p.bestVideo || w.vcQuality.videos((await api.storage.session.get("tab:" + id))["tab:" + id].items, [], p.checks)[0];
+    const row = document.querySelector("#items .item");
+    return { state: v.state, why: v.check && v.check.why, lines: v.qualities.map((q) => q.lines), links: v.links.length, best: !document.getElementById("best-part").hidden, text: row ? row.innerText || row.textContent : "" };`);
+  let now = await see();
+  const until = Date.now() + 50000;
+  while (c.says && !["yes", "no"].includes(now.state) && Date.now() < until) { await sleep(500); now = await see(); }
+  if (!c.says) await sleep(4000); // long enough for a check that should not be
+  now = await see();
+  await tab.picture(path.join(run, "popup-" + c.name + ".png"));
+  if (now.state !== c.says || c.why && now.why !== c.why) return "the window says " + JSON.stringify(now);
+  if (c.qualities && now.lines.join() !== c.qualities.join()) return "qualities " + JSON.stringify(now);
+  if (c.links && now.links !== c.links) return "links " + JSON.stringify(now);
+  if (now.best !== (c.says !== "no")) return "the big button " + JSON.stringify(now);
+  if (c.untouched && site.log.some((l) => c.untouched.test(l))) return "a link was opened before the click";
+  if (c.says === "no") return "";
+  const sent = await tab.popup(`
+    if (args[1]) { const s = document.querySelector("#items select"); s.value = String(args[1]); s.dispatchEvent(new Event("change")); await new Promise((r) => setTimeout(r, 300)); }
+    await p.sendVideo(p.bestVideo, document.getElementById("best"), document.getElementById("best-result"));
+    return document.getElementById("best-result").className;`, c.pick || 0);
+  return sent === "result ok" ? "" : "not sent: " + sent;
+}
+
 async function one(c) {
   if (Date.now() > lastCall) return { name: c.name, ok: false, why: "no time left" };
   const began = Date.now();
@@ -82,12 +108,17 @@ async function one(c) {
     await sleep(2500);
     state = await tab.state();
     items = state.items;
-    if (c.send === "none") {
+    if (c.send === "popup") {
+      const wrong = await throughPopup(tab, c);
+      if (wrong || c.says === "no") {
+        await tab.close();
+        return wrong ? fail(wrong) : { name: c.name, ok: true, why: "said so" };
+      }
+    } else if (c.send === "none") {
       const real = items.filter((x) => x.kind !== "embed");
       await tab.close();
       return real.length === 0 && state.locked === true ? { name: c.name, ok: true } : fail(`listed ${JSON.stringify(real)}, locked ${state.locked}`);
-    }
-    if (c.send === "record") {
+    } else if (c.send === "record") {
       const real = items.filter((x) => x.kind !== "embed");
       if (real.length > 0) return fail("found something, nothing to record: " + JSON.stringify(real.map((x) => x.url)));
       const got = await tab.record(c.fast !== false);

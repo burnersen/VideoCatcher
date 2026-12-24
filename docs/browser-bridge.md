@@ -85,8 +85,10 @@ Each message is 4 bytes of length (little endian) and then JSON, both ways.
 
 | From the extension | Reply |
 |---|---|
-| `{"type":"ping"}` | `{"ok":true,"version":"0.2.0"}` |
-| `{"type":"add","url":...,"pageUrl":...,"title":...,"referer":...,"fileName":...,"cookies":...,"headers":{...},"list":...,"lists":[...],"soundUrl":...}` | `{"ok":true}` or `{"ok":false,"code":"bad-link"\|"start"\|"bad-message"\|"inbox","error":"..."}` |
+| `{"type":"ping"}` | `{"ok":true,"version":"0.11.0","can":["check","height","others"],"quality":"best"}`; without `can` it is a version before 0.11.0, and the extension asks for none of these |
+| `{"type":"add","url":...,"pageUrl":...,"title":...,"referer":...,"fileName":...,"cookies":...,"headers":{...},"list":...,"lists":[...],"soundUrl":...,"height":...,"others":[...]}` | `{"ok":true}` or `{"ok":false,"code":"bad-link"\|"start"\|"bad-message"\|"inbox","error":"..."}` |
+
+| `{"type":"check", ...}`, the same fields as `add` | `{"ok":true,"check":{"state":"yes"\|"no"\|"maybe","by":...,"why":...,"error":...,"qualities":[{"width":...,"height":...,"rate":...,"size":...}],"duration":...,"live":...}}`; see "Checking a video" below |
 
 The messages of a recording are in "Recording" below. `code` `start` means the window could not be started; the request stays in
 the inbox and is taken at the next start.
@@ -135,6 +137,8 @@ The file holds, in version 1:
 | `list` | Optional. An HLS list the player built in the page's memory, as text; `url` is then the page of the player (see "A list built in memory" below). Added in 0.8.0; older versions ignore the field and try the page. |
 | `lists` | Optional. The player's own copies of the HLS lists behind `url`, first the one `url` leads to (at most 12). Used only when the link itself is refused (see "A list that opens only once" below). Added in 0.10.0. |
 | `soundUrl` | Optional. The sound of a video whose picture (`url`) and sound are two files. Added in 0.10.0. |
+| `height` | Optional. The lines chosen for this one video, 0 for the quality of the settings. Added in 0.11.0. |
+| `others` | Optional. More links of the same video, the best first, at most 6, each with `url`, `referer`, `headers`, `list`, `lists` and `soundUrl` of its own. Tried one after the other when `url` does not work, before `pageUrl`. Added in 0.11.0. |
 | `recording` | Optional. The name of a recording below `recordings\` in the data folder; only the helper writes it. Added in 0.10.0. |
 
 **Cookies** are logins. VideoCatcher writes them into a file of its own for
@@ -151,6 +155,35 @@ player is often the one that holds the login. The same site can have a cookie
 of the same name on its own and one in every page it is embedded in, and the
 file knows only one: the one kept for the page of the tab goes first, then the
 plain one (`inOrder` in `common.js`, since 0.10.8).
+
+### Videos, not links
+
+A player loads one film as many links. `quality.js` puts them together: the
+HLS list of all qualities and the lists it names, links that stand next to
+each other in the page's data with different heights, links that differ only
+in the height ("film_720.mp4", "film_1080.mp4"), and finds that are equally
+long (to the second, and at least a minute; ten minutes when they are in
+players of different sites). What cannot be shown to be the same film stays
+a video of its own. The list `background.js` keeps is not changed by it.
+
+### Checking a video
+
+The popup asks `check.js` for a check, which starts one helper per video, two
+at a time, and keeps the answers next to the tab's list (`checks:<tab>` in
+the session storage). The helper (`check.go`) starts yt-dlp like a download,
+by the same ways in the same order (`ways.go`), ends it as soon as two parts
+of a stream or 1 MB of a file are there, makes sure that what came is a video,
+reads the size of the picture where nobody said it, and deletes everything.
+It gives up after 45 seconds ("maybe", `slow`). `by` says what worked: the
+link, the player's copy of the list, or the page. `why` is one word
+(`errorRule.why` in `ytdlp_errors.go`); the extension has its own texts for
+them. Closing the pipe ends the check.
+
+**A check must not use up a link that opens only once.** By itself it looks
+only at links the player has opened already: if such a link is good for one
+time, it was used up before, and the check answers with the player's copy of
+the list. A link nobody has opened is checked by itself only when another
+link of the same server has just opened a second time; else only on a click.
 
 ### Links with a token
 

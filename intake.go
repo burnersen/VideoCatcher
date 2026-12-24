@@ -78,13 +78,31 @@ type intakeRequest struct {
 	// Recording is the name of a recording the helper wrote (record.go);
 	// URL is then the page it was made on.
 	Recording string `json:"recording,omitempty"`
+	// Height is the quality chosen for this one video (lines), 0 for the one
+	// from the settings.
+	Height int `json:"height,omitempty"`
+	// Others are more links of the same video, the best first, only from the
+	// extension: the job goes on with them when a link does not work.
+	Others     []videoLink `json:"others,omitempty"`
+	OtherLinks []otherLink `json:"-"`
 	// Problem: the request was read, but cannot become a download (its list
 	// was refused). The window says why instead of staying silent after
 	// the browser said "sent".
 	Problem error `json:"-"`
 }
 
+// videoLink is one more link of the same video, as the extension sends it.
+type videoLink struct {
+	URL      string            `json:"url"`
+	Referer  string            `json:"referer,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"`
+	List     string            `json:"list,omitempty"`
+	Lists    []knownList       `json:"lists,omitempty"`
+	SoundURL string            `json:"soundUrl,omitempty"`
+}
+
 const (
+	maxOthers       = 6 // more links of one video only make a dead one fail for longer
 	requestVersion  = 1
 	maxRequestBytes = 4 << 20 // a link, a title, the cookies of one site and a list from memory
 	maxTitleLen     = 300
@@ -219,6 +237,14 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 	if req.Recording != "" && !recordingID.MatchString(req.Recording) {
 		return intakeRequest{}, fmt.Errorf("not a recording: %q", req.Recording)
 	}
+	in.unpack(&req)
+	return req, nil
+}
+
+// unpack puts what a request brings for yt-dlp (cookies, headers, lists)
+// into files. A request that cannot become a download gets its Problem.
+func (in *intake) unpack(req *intakeRequest) {
+	var err error
 	if req.Cookies != "" {
 		if req.CookieFile, err = in.writeCookies(req.Cookies); err != nil {
 			in.logger.Warn("cookies not used", "err", err) // the link still goes, only without login
@@ -259,22 +285,68 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 			if errors.Is(lerr, errListLocked) {
 				req.Problem = userError(lerr, lockedMsg, lockedHint)
 			}
-			return req, nil
+			return
 		}
 		req.ListFiles = files
 	} else if len(req.Lists) > 0 {
-		files, lerr := writeKnownLists(req.Lists, in.writeSecret)
-		if lerr != nil {
-			in.logger.Info("player's lists not kept", "err", lerr) // only a second way: the link still goes
-			for _, f := range files {
-				os.Remove(f) // ignore: a leftover is removed at the next start (removeOrphans)
-			}
-			files = nil
-		}
-		req.ListFiles, req.ListLater = files, len(files) > 0
+		req.ListFiles = in.keepLists(req.Lists)
+		req.ListLater = len(req.ListFiles) > 0
 	}
 	req.Lists = nil
-	return req, nil
+	for _, o := range req.Others[:min(len(req.Others), maxOthers)] {
+		if link, ok := in.unpackLink(o); ok {
+			req.OtherLinks = append(req.OtherLinks, link)
+		}
+	}
+	req.Others = nil
+}
+
+// keepLists writes the player's copies of the lists behind a link. They are
+// only a second way: without them the link still goes.
+func (in *intake) keepLists(lists []knownList) []string {
+	files, err := writeKnownLists(lists, in.writeSecret)
+	if err == nil {
+		return files
+	}
+	in.logger.Info("player's lists not kept", "err", err)
+	for _, f := range files {
+		os.Remove(f) // ignore: a leftover is removed at the next start (removeOrphans)
+	}
+	return nil
+}
+
+// unpackLink does the same for one of the other links of a video. One that
+// cannot be used is left out.
+func (in *intake) unpackLink(v videoLink) (otherLink, bool) {
+	link, err := checkURL(v.URL)
+	if err != nil {
+		return otherLink{}, false
+	}
+	o := otherLink{URL: link, Referer: optionalURL(v.Referer), SoundURL: optionalURL(v.SoundURL)}
+	if v.List != "" {
+		if o.listFiles, err = writeList(v.List, link, in.writeSecret); err != nil {
+			for _, f := range o.listFiles {
+				os.Remove(f) // ignore: a leftover is removed at the next start (removeOrphans)
+			}
+			return otherLink{}, false
+		}
+	} else if len(v.Lists) > 0 {
+		o.listFiles = in.keepLists(v.Lists)
+		o.ListLater = len(o.listFiles) > 0
+	}
+	var headers []header
+	if o.UserAgent, o.Language, headers = splitHeaders(v.Headers); len(headers) > 0 {
+		if o.headerFile, err = in.writeSecret("h-*.conf", headerConfig(headers)); err != nil {
+			in.logger.Warn("request headers not used", "err", err) // the link still goes, only without them
+		}
+	}
+	return o, true
+}
+
+// secrets are the files unpack wrote.
+func (req *intakeRequest) secrets() []string {
+	j := Job{cookieFile: req.CookieFile, headerFile: req.HeaderFile, listFiles: req.ListFiles, Others: req.OtherLinks}
+	return j.secrets()
 }
 
 // writeCookies stores the cookies of one request in a file only this user

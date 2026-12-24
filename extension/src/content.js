@@ -78,7 +78,8 @@
 
   function add(item) {
     const now = Date.now();
-    const key = item.via + " " + item.url;
+    // Once more when the size of the picture has become known.
+    const key = item.via + (item.height ? "+ " : " ") + item.url;
     if (now - (told.get(key) || 0) < againAfterMs || items.length >= 20) return;
     if (told.size > 500) told.clear();
     told.set(key, now);
@@ -111,7 +112,7 @@
     } else if (Array.isArray(d.links)) {
       // Links from the page's data, which nobody has opened yet.
       for (const l of d.links.slice(0, 16)) {
-        if (l && typeof l.url === "string" && l.url.length <= 4096) add({ url: l.url, kind: l.kind, height: l.height, via: "named" });
+        if (l && typeof l.url === "string" && l.url.length <= 4096) add({ url: l.url, kind: l.kind, height: l.height, set: l.set, via: "named" });
       }
     } else if (d.locked === true) {
       locked = true;
@@ -124,7 +125,8 @@
       blob = true;
       later();
     } else if (typeof d.url === "string") {
-      add({ url: d.url, kind: d.kind, master: d.master, duration: d.duration, live: d.live, tracks: d.tracks, via: "sniff" });
+      add({ url: d.url, kind: d.kind, master: d.master, duration: d.duration, live: d.live, tracks: d.tracks, qualities: d.qualities,
+        width: d.width, height: d.height, via: "sniff" });
     }
   });
 
@@ -146,7 +148,13 @@
     for (const s of el.querySelectorAll("source[src]")) links.add(s.src);
     for (const link of links) {
       if (!link) continue;
-      if (/^https?:/i.test(link)) add({ url: link, kind: isVideo ? "video" : "audio", via: "dom" });
+      if (/^https?:/i.test(link)) {
+        const item = { url: link, kind: isVideo ? "video" : "audio", via: "dom" };
+        // What plays right now shows how big and how long it is.
+        if (link === el.currentSrc && Number.isFinite(el.duration)) item.duration = el.duration;
+        if (link === el.currentSrc && el.videoHeight > 0) Object.assign(item, { width: el.videoWidth, height: el.videoHeight });
+        add(item);
+      }
       else if (/^(blob|mediastream):/i.test(link) && isVideo) blob = true;
     }
     if (isVideo && !isTop && webFrame) embed = true;

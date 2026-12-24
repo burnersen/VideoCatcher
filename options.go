@@ -22,7 +22,7 @@ import (
 
 // DownloadOptions is one download's settings, as the window sends them.
 type DownloadOptions struct {
-	Quality        string `json:"quality"`        // best, 2160, 1440, 1080, 720, 480, 360, audio
+	Quality        string `json:"quality"`        // best, 2160, 1440, 1080, 720, 480, 360, audio; from the extension any number of lines
 	FormatID       string `json:"formatId"`       // a format picked from the list; wins over Quality
 	Container      string `json:"container"`      // auto, mp4, mkv, webm
 	AudioFormat    string `json:"audioFormat"`    // for audio only: best, mp3, m4a, opus, flac, wav
@@ -69,6 +69,9 @@ const (
 )
 
 var (
+	// The extension names the quality of one video by its lines, whatever
+	// there is ("534"); the window's menu has the usual ones.
+	linesPattern     = regexp.MustCompile(`^[1-9][0-9]{2,3}$`)
 	formatIDPattern  = regexp.MustCompile(`^[A-Za-z0-9_.\-+/\[\]<=>*]{1,80}$`)
 	subLangsPattern  = regexp.MustCompile(`^(all|[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})*(\.\*)?)(,-?(all|live_chat|[A-Za-z]{2,3}([_-][A-Za-z0-9]{2,8})*(\.\*)?))*$`)
 	itemsPattern     = regexp.MustCompile(`^[0-9]{1,5}(-[0-9]{0,5})?(,[0-9]{1,5}(-[0-9]{0,5})?)*$`)
@@ -102,7 +105,7 @@ func (o DownloadOptions) validate() error {
 		name, v string
 		list    []string
 	}{
-		{"quality", o.Quality, qualityChoices}, {"container", o.Container, containerChoices},
+		{"container", o.Container, containerChoices},
 		{"audio format", o.AudioFormat, audioFormatChoices}, {"audio quality", o.AudioQuality, audioQualityChoices},
 		{"subtitles", o.SubMode, subModeChoices}, {"playlist", o.Playlist, playlistChoices},
 		{"SponsorBlock", o.SponsorBlock, sponsorChoices}, {"cookies", o.Cookies, cookieChoices},
@@ -110,6 +113,9 @@ func (o DownloadOptions) validate() error {
 		if err := oneOf(c.name, c.v, c.list); err != nil {
 			return bad(err, c.name)
 		}
+	}
+	if err := oneOf("quality", o.Quality, qualityChoices); err != nil && !linesPattern.MatchString(o.Quality) {
+		return bad(err, "quality")
 	}
 	if o.FormatID != "" && !formatIDPattern.MatchString(o.FormatID) {
 		return bad(fmt.Errorf("format %q", o.FormatID), "format")
@@ -172,6 +178,14 @@ func (o DownloadOptions) checkFileName() error {
 		return bad(fmt.Errorf("file name %q is a device name", n), "Windows does not allow this file name")
 	}
 	return nil
+}
+
+// qualityFor is the quality setting for a picture with this many lines.
+func qualityFor(height int) string {
+	if q := strconv.Itoa(height); linesPattern.MatchString(q) {
+		return q
+	}
+	return "best"
 }
 
 // safeFileName turns a title into a file name that checkFileName accepts:

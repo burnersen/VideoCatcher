@@ -22,7 +22,8 @@ function check(name, ok, detail) {
 
 function load(api) {
   const context = vm.createContext({ URL, console, chrome: api || {} });
-  vm.runInContext(fs.readFileSync(path.join(src, "common.js"), "utf8"), context, { filename: "common.js" });
+  for (const f of ["common.js", "quality.js"]) vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), context, { filename: f });
+  context.vc.quality = context.vcQuality;
   return context.vc;
 }
 
@@ -107,6 +108,115 @@ function load(api) {
     check("merge: the Referer of the request stays", m[0].referer === "https://player.net/e/1" && m[0].time === 2, m);
     m = vc.addItem(m, { url: "https://x.net/get.mp4", kind: "video", via: "dom", size: 0, referer: "https://other.net/", frameUrl: "", time: 3 });
     check("merge: the markup does not overrule", m[0].kind === "hls" && m[0].master === true && m[0].referer === "https://player.net/e/1", m);
+  }
+
+  // Videos out of links (quality.js): what is one film, its qualities, and
+  // which one is on top.
+  {
+    const q = vc.quality;
+    const x = (url, more) => ({ url, kind: /mp4/.test(url) ? "video" : "hls", via: "net", size: 0, time: 1, ...more });
+    const short = (list) => list.map((v) => v.links.map((l) => l.url.split("/").pop()).join("+") + ":" + v.qualities.map((s) => s.lines).join(","));
+    for (const [w, h, want] of [[1920, 1080, 1080], [1920, 800, 1080], [1280, 536, 720], [854, 480, 480], [640, 360, 360], [1080, 1920, 1080], [1440, 1080, 1080], [3840, 1600, 2160], [0, 534, 540], [0, 720, 720], [1000, 700, 720], [900, 640, 640]]) {
+      check(`${w} x ${h} is ${want}p`, q.nameOf(w, h) === want, q.nameOf(w, h));
+    }
+    const master = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",URI=\"sound.m3u8\"\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,AVERAGE-BANDWIDTH=5000000,RESOLUTION=1920x800\nhigh.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x266\nlow.m3u8\n";
+    const c = "https://c.net/a/";
+    let v = q.videos([x(c + "high.m3u8", { via: "sniff", master: false, duration: 2530 }), x(c + "master.m3u8", { via: "sniff", master: true }), x(c + "low.m3u8", { via: "sniff", master: false, duration: 2530 })],
+      [{ url: c + "master.m3u8", text: master }], {});
+    check("a list of qualities and its parts are one video", short(v).join(" ") === "master.m3u8+high.m3u8+low.m3u8:1080,360", short(v));
+    check("the size is worked out of rate and length", v[0].duration === 2530 && v[0].qualities[0].about === true && v[0].qualities[0].size === 5000 * 125 * 2530, v[0].qualities);
+    let sent = q.choose(v[0], v[0].qualities[1], true);
+    check("a chosen quality: its lines, and the way to it first", sent.link.url === c + "master.m3u8" && sent.height === 266 && sent.others.length === 2, sent);
+    check("nothing chosen: no lines", q.choose(v[0], v[0].qualities[0], false).height === 0);
+    check("the quality of the settings", q.wanted(v[0], "best").lines === 1080 && q.wanted(v[0], "720").lines === 360 && q.wanted(v[0], "360").lines === 360 && q.wanted(v[0], "audio").lines === 1080);
+
+    // The same film as a stream and as a file: equally long. Two episodes,
+    // two adverts and a film with its trailer are not one film.
+    v = q.videos([x("https://a.net/s.m3u8", { duration: 5400, qualities: [{ w: 1920, h: 1080, rate: 4000 }] }), x("https://b.net/f.mp4", { duration: 5401, height: 720, width: 1280, size: 9e8 })], [], {});
+    check("equally long: one video, two ways", short(v).join(" ") === "s.m3u8+f.mp4:1080,720" && v[0].qualities[1].size === 9e8 && v[0].qualities[1].link.url === "https://b.net/f.mp4", short(v));
+    const apart = (name, a, b) => { const got = q.videos([a, b], [], {}); check(name + " stay two videos", got.length === 2, short(got)); };
+    apart("two lengths", x("https://a.net/1.mp4", { duration: 2530, height: 720 }), x("https://a.net/2.mp4", { duration: 2541, height: 720 }));
+    apart("two short adverts", x("https://a.net/1.mp4", { duration: 30 }), x("https://a.net/2.mp4", { duration: 30 }));
+    apart("a film and the one before", x("https://a.net/1.mp4", { duration: 5400 }), x("https://b.net/2.mp4", { duration: 5400, page: "https://site.net/old" }));
+    apart("players of two sites with short videos", x("https://a.net/1.mp4", { duration: 200, frameUrl: "https://p.net/1" }), x("https://b.net/2.mp4", { duration: 200, frameUrl: "https://q.net/1" }));
+    apart("episodes 480 and 720", x("https://a.net/e.php?id=480&f=x.mp4", {}), x("https://a.net/e.php?id=720&f=x.mp4", {}));
+    apart("episodes 144 and 240", x("https://a.net/show/episode-144.mp4", {}), x("https://a.net/show/episode-240.mp4", {}));
+    apart("links that name a height but have two lengths", x("https://a.net/films/film_720.mp4", { duration: 100 }), x("https://a.net/films/film_360.mp4", { duration: 300 }));
+    apart("two live streams", x("https://a.net/1.m3u8", { live: true, duration: 90 }), x("https://a.net/2.m3u8", { live: true, duration: 90 }));
+    v = q.videos([x("https://a.net/films/film_360p.mp4", {}), x("https://a.net/films/film_1080p.mp4?t=2", {})], [], {});
+    check("links that differ in the height only are one video", short(v).join(" ") === "film_1080p.mp4?t=2+film_360p.mp4:1080,360", short(v));
+    v = q.videos([x("https://a.net/x1.mp4", { via: "named", height: 360, set: "s" }), x("https://a.net/x2.mp4", { via: "named", height: 1080, set: "s" })], [], {});
+    check("a set of the page's data: the chosen quality has its own link", v.length === 1 && q.choose(v[0], q.wanted(v[0], "best"), false).link.url === "https://a.net/x2.mp4" && q.choose(v[0], q.wanted(v[0], "360"), false).link.url === "https://a.net/x1.mp4", short(v));
+
+    // What plays goes before a trailer the page names in a better quality,
+    // the film before its advert, a link that failed after all others.
+    const film = x("https://a.net/film.m3u8", { duration: 5000, height: 720 });
+    v = q.videos([x("https://a.net/ad.mp4", { duration: 20, height: 1080 }), x("https://a.net/trailer.mp4", { via: "named", height: 1080 }), film, x("https://p.net/e", { kind: "embed", via: "dom" }), x("https://a.net/old.mp4", { page: "https://site.net/1", height: 2160 })], [], {});
+    check("the film is on top", v.map((g) => g.links[0].url.split("/").pop()).join(" ") === "film.m3u8 trailer.mp4 ad.mp4 e old.mp4", short(v));
+    v = q.videos([film, x("https://b.net/copy.mp4", { duration: 5000, height: 480 })], [], { [film.url]: { state: "no", why: "gone" } });
+    check("a way that does not work goes behind the others", v.length === 1 && v[0].links[0].url === "https://b.net/copy.mp4" && v[0].state === "", short(v));
+    v = q.videos([x("https://a.net/v", { kind: "dash" })], [], { "https://a.net/v": { state: "yes", qualities: [{ height: 2160, width: 3840, rate: 9000 }, { height: 1080, width: 1920, size: 5 }], duration: 100 } });
+    check("the check brings qualities and length", v[0].duration === 100 && v[0].qualities[0].lines === 2160 && v[0].qualities[0].size === 9000 * 125 * 100 && v[0].qualities[1].size === 5 && v[0].state === "yes", v[0]);
+    const cut = q.videos([x("https://a.net/v.mp4", { tracks: "v" }), x("https://a.net/a.mp4", { tracks: "a", kind: "audio" })], [], {});
+    check("the sound of a picture is no video of its own", cut.length === 1 && cut[0].links[0].hasSound === true, short(cut));
+
+    // What is looked at without being asked: only what was opened before.
+    const now = 1e12;
+    const named = x("https://a.net/n.mp4", { via: "named", height: 1080 }), seen = x("https://a.net/s.mp4", { duration: 100 }), player = x("https://p.net/e", { kind: "embed", via: "dom" });
+    const ask = (items, checks) => q.toCheck(q.videos(items, [], checks), checks, now, "best").map((u) => u.split("/").pop()).join(" ");
+    check("a link nobody opened is not touched", ask([named], {}) === "" && ask([named, x("https://z.net/s.mp4", {})], { "https://z.net/s.mp4": { state: "yes", by: "link", again: true, at: now } }) === "");
+    check("what was opened is", ask([named, seen, player], {}) === "s.mp4", ask([named, seen, player], {}));
+    check("one that opened again speaks for its server", ask([named, seen], { [seen.url]: { state: "yes", by: "link", again: true, at: now } }) === "n.mp4");
+    check("the list of the player speaks for nobody", ask([named, seen], { [seen.url]: { state: "yes", by: "list", again: true, at: now } }) === "");
+    check("players only when nothing else is there", ask([player], {}) === "e");
+    check("not again at once, but after a while", ask([seen], { [seen.url]: { state: "no", at: now - 1000 } }) === "" && ask([seen], { [seen.url]: { state: "maybe", at: now - 11 * 60000 } }) === "s.mp4");
+    check("not more than a few", q.toCheck(q.videos([...Array(20)].map((_, i) => x("https://a.net/" + "abcdefghijklmnopqrst"[i] + ".mp4", {})), [], {}), {}, now, "best").length === 6);
+
+    // What goes to Video-Catcher: the other ways with their own headers, and
+    // not more than it takes.
+    const items = [film, x("https://b.net/copy.mp4", { duration: 5000, headers: { "X-T": "2" }, referer: "https://p.net/" }), x("memory://p.net/1", { via: "memory", kind: "hls", base: "https://p.net/", list: "#EXTM3U\n" + "x".repeat(100) }),
+      x("memory://p.net/2", { via: "memory", kind: "hls", base: "https://p.net/", list: "#EXTM3U\n" + "x".repeat(3200000) })];
+    const w = load({ storage: { session: { get: async () => ({ "tab:7": { items } }) } }, cookies: { getAll: async ({ url }) => (/b\.net/.test(url) ? [{ name: "cf_clearance", value: "1", domain: "b.net", path: "/" }] : []), getAllCookieStores: async () => [] } });
+    const m = await w.messageFor({ id: 7, url: "https://site.net/w", title: "T" }, film, false, { height: 534, others: items.slice(1) });
+    check("the message with height and other ways", m.height === 534 && m.others.length === 2 && m.others[0].url === "https://b.net/copy.mp4" && m.others[0].headers["X-T"] === "2" &&
+      m.others[0].referer === "https://p.net/" && m.others[1].list.length > 100 && /cf_clearance/.test(m.cookies), m);
+    const plain = await w.messageFor({ id: 7, url: "https://site.net/w", title: "T" }, film, false);
+    check("without them the message is the old one", !("height" in plain) && !("others" in plain));
+  }
+
+  // Asking Video-Catcher (check.js): two at a time, the answers beside the
+  // tab's list, and an end when the tab is gone.
+  {
+    const store = {}, ports = [];
+    const ev = () => { const l = []; return { addListener: (f) => l.push(f), fire: (...a) => l.forEach((f) => f(...a)) }; };
+    const api = {
+      storage: { session: { get: async (k) => (Array.isArray(k) ? {} : { [k]: store[k] && JSON.parse(JSON.stringify(store[k])) }), set: async (o) => { Object.assign(store, JSON.parse(JSON.stringify(o))); } } },
+      cookies: { getAll: async () => [], getAllCookieStores: async () => [] }, tabs: { get: async (id) => ({ id, url: "https://site.net/", title: "T" }) },
+      runtime: { connectNative: (host) => { const p = { host, onMessage: ev(), onDisconnect: ev(), sent: [], gone: false, postMessage: (m) => p.sent.push(m), disconnect: () => { p.gone = true; } }; ports.push(p); return p; } },
+    };
+    const ctx = vm.createContext({ URL, console, setTimeout, clearTimeout, chrome: api });
+    for (const f of ["common.js", "quality.js", "check.js"]) vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), ctx, { filename: f });
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const item = (n) => ({ url: "https://a.net/" + n, kind: "video", via: "net", time: 1 });
+    await ctx.vcChecks.start(3, [item(1), item(2), item(3)], false);
+    await ctx.vcChecks.start(3, [item(1)], false);
+    await settle();
+    check("two checks at a time, each its own helper", ports.length === 2 && ports[0].sent[0].type === "check" && ports[0].sent[0].url === "https://a.net/1" && ports[0].host === "de.burnersen.videocatcher", ports.map((p) => p.sent));
+    check("all are shown as running", ["1", "2", "3"].every((n) => store["checks:3"]["https://a.net/" + n].state === "running"), store);
+    ports[0].onMessage.fire({ ok: true, check: { state: "yes", by: "link", qualities: [{ height: 720 }], duration: 9 } });
+    ports[1].onMessage.fire({ ok: true, check: { state: "no", why: "gone", error: "Gone" } });
+    await settle();
+    const got = store["checks:3"];
+    check("the answers", got["https://a.net/1"].state === "yes" && got["https://a.net/1"].again === true && got["https://a.net/1"].qualities[0].height === 720 && got["https://a.net/2"].why === "gone" && ports[0].gone, got);
+    check("the next one follows", ports.length === 3 && ports[2].sent[0].url === "https://a.net/3");
+    ctx.vcChecks.stop(3);
+    await settle();
+    check("the tab is gone: the helper too, and no answer stays open", ports[2].gone && !store["checks:3"]["https://a.net/3"], store);
+    await ctx.vcChecks.start(4, [item(5)], false);
+    await settle();
+    ports[3].onDisconnect.fire();
+    await settle();
+    check("no helper, no answer", !store["checks:4"]["https://a.net/5"], store["checks:4"]);
   }
 
   // The headers of a request that go on with the download: the login and
@@ -607,7 +717,7 @@ function load(api) {
   // the requests' headers and the logins that go along with a video.
   check("firefox build: says what goes to Video-Catcher",
     JSON.stringify(mf.browser_specific_settings.gecko.data_collection_permissions.required) === '["authenticationInfo","browsingActivity","websiteContent"]');
-  check("firefox build: scripts, gecko, no key", JSON.stringify(mf.background.scripts) === '["common.js","recorder.js","background.js"]' && !mf.key &&
+  check("firefox build: scripts, gecko, no key", JSON.stringify(mf.background.scripts) === '["common.js","quality.js","recorder.js","check.js","background.js"]' && !mf.key &&
     mf.browser_specific_settings.gecko.id === "videocatcher@burnersen.de" && mf.version === "1.2.3");
 
   // Texts: both languages have the same keys, and every key used exists.
@@ -619,9 +729,14 @@ function load(api) {
     const s = fs.readFileSync(path.join(src, f), "utf8");
     for (const m of s.matchAll(/data-i18n="([^"]+)"|msg\("([^"]+)"|getMessage\(key\)|__MSG_([A-Za-z]+)__|m\("vc-[a-z]+", \[[^\]]*\], "([^"]+)"\)/g)) {
       const k = m[1] || m[2] || m[3] || m[4];
-      if (k) used.add(k);
+      if (k && !k.endsWith("_")) used.add(k); // "why_" + a reason: below
     }
   }
+  // The reasons a check gives (check.go) all have their words.
+  const goCode = ["check.go", "ytdlp_errors.go"].map((f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n");
+  const reasons = new Set([...goCode.matchAll(/(?:\bwhy: |Why: |res\.Why, res\.Error = "maybe", |\breturn )"([a-z]+)"/g)].map((m) => m[1]));
+  check("the reasons of a check are read out of the program", reasons.size > 15 && reasons.has("slow") && reasons.has("expired"), [...reasons]);
+  for (const r of reasons) used.add("why_" + r);
   check("texts are used at all", used.size > 15, [...used]);
   for (const k of used) check(`text "${k}" exists`, k in en);
   for (const [k, v] of Object.entries(de)) check(`German "${k}" without dashes`, !/[\u2013\u2014]/.test(v.message));
@@ -637,7 +752,7 @@ function load(api) {
       action: {}, i18n: { getMessage: (k) => k },
     };
     const doc = { addEventListener() {}, getElementById: () => ({}), querySelectorAll: () => [] };
-    for (const [name, files] of [["background (Chrome)", ["background.js"]], ["background (Firefox)", ["common.js", "recorder.js", "background.js"]], ["popup", ["common.js", "popup.js"]]]) {
+    for (const [name, files] of [["background (Chrome)", ["background.js"]], ["background (Firefox)", ["common.js", "quality.js", "recorder.js", "check.js", "background.js"]], ["popup", ["common.js", "quality.js", "popup.js"]]]) {
       const ctx = vm.createContext({ URL, console, chrome: fake, document: doc, importScripts: undefined });
       if (name === "background (Chrome)") ctx.importScripts = (...all) => all.forEach((f) => vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), ctx, { filename: f }));
       let err = null;

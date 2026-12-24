@@ -5,7 +5,8 @@
 // The browser for the end to end test, with the extension in it. Two kinds
 // with the same handles: open(url) gives a tab with state (what the
 // extension found), send (the first entry of its list, as a click in the
-// popup does), record and close; stop ends the browser.
+// popup does), popup (the window of the extension for this tab, a function
+// that runs a script in it), record and close; stop ends the browser.
 //
 //	startChromium  through Playwright
 //	startFirefox   a Firefox that is installed (Playwright cannot load
@@ -17,6 +18,16 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
+
+// The window of the extension opened as a page: it is told which tab it is for.
+const popupFor = `
+  const p = w.vcPopup, id = args[0];
+  if (!p.tab || p.tab.id !== id) {
+    p.tab = await api.tabs.get(id);
+    for (const m of [p.picked, p.sent, p.asked]) m.clear();
+    await p.checkConnection();
+    await p.showItems();
+  }`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const firefoxID = "videocatcher@burnersen.de";
@@ -34,6 +45,7 @@ export async function startChromium({ chromium, ext, profile }) {
     open: async (url) => {
       const tab = await context.newPage();
       await tab.goto(url);
+      let window = null;
       const id = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((t) => (t.url || "").startsWith(url)).id, url);
       return {
         state: () => worker.evaluate(async (k) => (await chrome.storage.session.get(k))[k] || { items: [] }, "tab:" + id),
@@ -42,8 +54,16 @@ export async function startChromium({ chromium, ext, profile }) {
           const t = (await chrome.storage.session.get("tab:" + id))["tab:" + id];
           return globalThis.vc.sendToApp(await globalThis.vc.messageFor(tab, t.items[0], false));
         }, id),
+        popup: async (script, ...more) => {
+          if (!window) {
+            window = await context.newPage();
+            await window.goto(worker.url().replace(/[^/]+$/, "popup.html"));
+          }
+          return window.evaluate(`(async (args) => { const api = chrome, w = window; ${popupFor} ${script} })(${JSON.stringify([id, ...more])})`);
+        },
+        picture: (file) => window.screenshot({ path: file, fullPage: true }),
         record: (fast) => worker.evaluate(([id, fast]) => globalThis.vcRecord(id, { fast }), [id, fast]),
-        close: () => tab.close(),
+        close: async () => { if (window) await window.close(); await tab.close(); },
       };
     },
     stop: () => context.close(),
@@ -155,6 +175,9 @@ async function driveFirefox({ port, ext, app, gone }) {
         state: () => alone(() => run(`const k = "tab:" + args[0]; return (await api.storage.session.get(k))[k] || { items: [] };`, [id])),
         send: () => alone(() => run(`${background} const k = "tab:" + args[0]; const t = (await api.storage.session.get(k))[k];
           return bg.vc.sendToApp(await bg.vc.messageFor(tab, t.items[0], false));`, [id])),
+        // One page for all tabs here: everything a test does in it is one script.
+        popup: (script, ...more) => alone(() => run(`const w = window.wrappedJSObject || window; ${popupFor} ${script}`, [id, ...more])),
+        picture: async () => {},
         record: (fast) => alone(() => run(`${background} return bg.vcRecord(tab.id, { fast: args[1] });`, [id, fast])),
         close: () => alone(async () => {
           await ask("WebDriver:SwitchToWindow", { handle, focus: false });

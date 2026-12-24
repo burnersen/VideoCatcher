@@ -2,18 +2,25 @@
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// The window behind the toolbar button: send the page, or one of the videos
-// background.js found on it. Everything from a page (links, titles) goes in
+// The window behind the toolbar button: the videos background.js found on the
+// page, the best first (quality.js), with what Video-Catcher says about each
+// (check.js); or send the page itself. Everything from a page (links, titles) goes in
 // as text (textContent), never as markup.
 "use strict";
 
-const { api, sendToApp, messageFor, tabKey, recKey, hostOf, shortPath, formatSize, formatDuration } = globalThis.vc;
+const { api, sendToApp, messageFor, tabKey, textKey, checkKey, recKey, hostOf, shortPath, formatSize, formatDuration } = globalThis.vc;
+const { videos: videosOf, wanted, choose, toCheck } = globalThis.vcQuality;
 
 const msg = (key, ...subs) => api.i18n.getMessage(key, subs.map(String)) || key;
 const $ = (id) => document.getElementById(id);
 
 const popup = {
   tab: null,
+  app: null, // what Video-Catcher answered: its version, what it can, its quality setting
+  checks: {},
+  picked: new Map(), // url -> the quality picked for its video
+  sent: new Map(), // url -> the quality it was sent in
+  asked: new Set(), // checked by itself since the popup opened
 
   texts() {
     for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = msg(node.dataset.i18n);
@@ -33,6 +40,7 @@ const popup = {
 
   async checkConnection() {
     const reply = await sendToApp({ type: "ping" });
+    if (reply.ok) this.app = reply;
     $("not-connected").hidden = reply.ok;
     $("status").textContent = reply.ok ? msg("connected", reply.version || "") : "";
     return reply.ok;
@@ -59,15 +67,16 @@ const popup = {
     if (reply.code === "not-connected") $("not-connected").hidden = false;
   },
 
-  async send(item, button, resultEl) {
-    if (!this.tab) return;
+  async send(item, button, resultEl, more) {
+    if (!this.tab) return null;
     button.disabled = true;
     resultEl.hidden = false;
     resultEl.className = "result";
     resultEl.textContent = msg("sending");
-    const reply = await sendToApp(await messageFor(this.tab, item, $("with-cookies").checked));
+    const reply = await sendToApp(await messageFor(this.tab, item, $("with-cookies").checked, more));
     this.showResult(resultEl, reply);
     button.disabled = reply.ok;
+    return reply;
   },
 
   kindLabel(kind) {
@@ -77,24 +86,107 @@ const popup = {
     }[kind] || kind;
   },
 
-  // details says what is known about a found video, after its host: for an
-  // HLS stream whether it holds all qualities or one, how long it is, and
-  // for a file its size (for a stream that would be the size of its list).
-  details(item) {
+  can(what) {
+    return ((this.app && this.app.can) || []).includes(what);
+  },
+
+  // chosen is the quality of a video that goes with a click: the one picked
+  // in the popup, else what the settings of the window say.
+  chosen(video) {
+    const lines = video.links.map((x) => this.picked.get(x.url)).find(Boolean);
+    const picked = video.qualities.find((q) => q.lines === lines);
+    return { quality: picked || wanted(video, this.setting()), picked: !!picked };
+  },
+  setting() {
+    return (this.app && this.app.quality) || "best";
+  },
+
+  async sendVideo(video, button, resultEl) {
+    const { quality, picked } = this.chosen(video);
+    const c = choose(video, quality, picked);
+    const reply = await this.send(c.link, button, resultEl, { height: this.can("height") ? c.height : 0, others: this.can("others") ? c.others : [] });
+    if (reply && reply.ok) for (const x of video.links) this.sent.set(x.url, quality ? quality.lines : 0);
+  },
+  // wasSent: this video in this quality is on its way already.
+  wasSent(video) {
+    const { quality } = this.chosen(video);
+    return video.links.some((x) => this.sent.has(x.url) && this.sent.get(x.url) === (quality ? quality.lines : 0));
+  },
+
+  sizeText(q) {
+    if (!q || !q.size) return "";
+    return q.about ? msg("about", formatSize(q.size)) : formatSize(q.size);
+  },
+
+  // summary is a video in a few words: "1080p, 42:10, about 1.8 GB".
+  summary(video) {
+    const { quality, picked } = this.chosen(video);
+    const sound = !picked && this.setting() === "audio" || video.kind === "audio";
+    return [sound ? msg("soundOnly") : quality ? quality.lines + "p" : "", video.live ? msg("liveNow") : formatDuration(video.duration), sound ? "" : this.sizeText(quality)].filter(Boolean).join(", ");
+  },
+
+  // about says the rest of what is known: where it comes from and how.
+  about(video) {
+    const item = video.links[0];
     const parts = [hostOf(item.via === "memory" ? item.base : item.url)];
     if (item.via === "memory") parts.push(msg("fromMemory"));
-    if (item.kind === "hls" && item.master === true) parts.push(msg("allQualities"));
-    if (item.kind === "hls" && item.master === false) parts.push(msg("oneQuality"));
-    if (item.live) parts.push(msg("liveNow"));
-    if (item.height) parts.push(item.height + "p");
+    if (video.qualities.length === 0 && item.kind === "hls") parts.push(item.master === true ? msg("allQualities") : item.master === false ? msg("oneQuality") : "");
     if (item.tracks === "v" && item.hasSound) parts.push(msg("withSound"));
-    parts.push(formatDuration(item.duration));
-    if (item.kind === "video" || item.kind === "audio") parts.push(formatSize(item.size));
-    if (item.via === "named") parts.push(msg("fromData"));
+    if (video.links.every((x) => x.via === "named")) parts.push(msg("fromData"));
+    if (video.links.length > 1) parts.push(msg("moreLinks", video.links.length));
     return parts.filter(Boolean).join(", ");
   },
 
-  itemRow(item) {
+  // qualityPicker is the list of qualities of a video, or nothing where
+  // there is no choice, or a Video-Catcher that does not know it.
+  qualityPicker(video) {
+    const own = video.qualities.every((q) => q.link !== video.qualities[0].link || q === video.qualities[0]);
+    if (video.qualities.length < 2 || !this.can("height") && !own) return null;
+    const { quality, picked } = this.chosen(video);
+    const select = document.createElement("select");
+    select.title = msg("quality");
+    select.setAttribute("aria-label", msg("quality"));
+    const option = (value, text, on) => {
+      const o = document.createElement("option");
+      o.value = String(value);
+      o.textContent = text;
+      o.selected = on;
+      select.append(o);
+    };
+    if (this.setting() === "audio") option(0, msg("soundOnly"), !picked);
+    for (const q of video.qualities) option(q.lines, [q.lines + "p", this.sizeText(q)].filter(Boolean).join(", "), q === quality && (picked || this.setting() !== "audio"));
+    select.addEventListener("change", () => {
+      for (const x of video.links) this.picked.set(x.url, Number(select.value));
+      select.blur();
+      this.showItems();
+    });
+    return select;
+  },
+
+  // stateLine says what Video-Catcher found out about a video (check.js).
+  stateLine(video) {
+    const p = document.createElement("p");
+    const state = video.state;
+    p.className = "state" + (state === "yes" ? " ok" : state === "no" ? " bad" : "");
+    const why = video.check && video.check.why ? msg("why_" + video.check.why) : "";
+    if (video.check && video.check.error) p.title = video.check.error; // in Video-Catcher's words
+    const reason = why && why !== "why_" + video.check.why ? why : msg("why_other");
+    p.textContent = state === "yes" ? msg("checkYes") : state === "no" ? msg("checkNo", reason) : state === "running" ? msg("checking")
+      : state === "maybe" ? msg("checkMaybe", reason) : "";
+    if (this.can("check") && !this.recording && !this.locked && state !== "yes" && state !== "running") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ghost small";
+      button.textContent = msg(state ? "checkAgain" : "check");
+      button.title = msg("checkHint");
+      button.addEventListener("click", () => this.askCheck([choose(video, this.chosen(video).quality).link.url]));
+      p.append(button);
+    }
+    return p;
+  },
+
+  videoRow(video) {
+    const item = video.links[0];
     const li = document.createElement("li");
     li.className = "item";
     const what = document.createElement("span");
@@ -103,10 +195,13 @@ const popup = {
     kind.className = "kind";
     kind.textContent = item.kind === "embed" ? "PLAYER" : item.kind.toUpperCase();
     kind.title = this.kindLabel(item.kind);
-    what.append(kind, document.createTextNode(this.details(item)));
+    what.append(kind);
+    const picker = this.qualityPicker(video);
+    if (picker) what.append(picker, document.createTextNode([" ", video.live ? msg("liveNow") : formatDuration(video.duration)].join("")));
+    else what.append(document.createTextNode(this.summary(video) || (item.kind === "embed" ? hostOf(item.url) : msg("qualityUnknown"))));
     const where = document.createElement("span");
     where.className = "where";
-    where.textContent = [shortPath(item.via === "memory" ? item.base : item.url), item.frameUrl ? msg("inFrame", hostOf(item.frameUrl)) : "",
+    where.textContent = [this.about(video), shortPath(item.via === "memory" ? item.base : item.url), item.frameUrl ? msg("inFrame", hostOf(item.frameUrl)) : "",
       item.page ? msg("fromBefore", item.title || shortPath(item.page)) : ""].filter(Boolean).join("  ");
     where.title = item.via === "memory" ? item.base : item.url;
     const button = document.createElement("button");
@@ -114,33 +209,75 @@ const popup = {
     button.textContent = msg("send");
     const result = document.createElement("p");
     result.hidden = true;
-    button.addEventListener("click", () => this.send(item, button, result));
-    li.append(what, button, where, result);
+    if (this.wasSent(video)) {
+      button.disabled = true;
+      this.showResult(result, { ok: true });
+    }
+    button.addEventListener("click", () => this.sendVideo(video, button, result));
+    li.append(what, button, where, this.stateLine(video), result);
     return li;
+  },
+
+  // showBest is the one big button: the best video of the page, in the
+  // quality of the settings. Video-Catcher goes on with the other ways to
+  // the same video by itself when the first does not work.
+  showBest(videos) {
+    const best = videos.find((v) => !v.page && v.state !== "no" && (v.kind !== "embed" || v.state === "yes"));
+    const button = $("best");
+    this.bestVideo = this.locked ? null : best || null;
+    $("best-part").hidden = !this.bestVideo;
+    $("record").className = this.recording ? "recording" : this.bestVideo ? "" : "primary";
+    if (!this.bestVideo) return;
+    const says = this.summary(best);
+    button.textContent = says ? msg("best", says) : msg("bestPlain");
+    button.disabled = this.wasSent(best);
+    if (!button.disabled) return;
+    this.showResult($("best-result"), { ok: true });
+  },
+
+  // autoCheck asks about the best finds as soon as the popup opens, each
+  // once, unless the user does not want that.
+  autoCheck(videos) {
+    if (!this.can("check") || !$("check-found").checked || this.recording || this.locked) return;
+    const urls = toCheck(videos, this.checks, Date.now(), this.setting()).filter((u) => !this.asked.has(u));
+    if (urls.length > 0) this.askCheck(urls);
+  },
+  askCheck(urls) {
+    for (const u of urls) this.asked.add(u);
+    api.runtime.sendMessage({ type: "vc-check", tabId: this.tab.id, urls, cookies: $("with-cookies").checked }).catch(() => {}); // unchecked then, as before
   },
 
   async showItems() {
     const list = $("items");
-    list.textContent = "";
+    // An open list of qualities would close under the mouse.
+    if (document.activeElement && document.activeElement.tagName === "SELECT") {
+      this.later = true;
+      return;
+    }
+    this.later = false;
     $("record").disabled = !this.canRecord();
     if (!this.tab) return;
-    const got = await api.storage.session.get(tabKey(this.tab.id));
-    const tab = got[tabKey(this.tab.id)] || { items: [] };
-    // Sound of its own goes with its picture (common.js, soundFor).
-    const all = tab.items || [];
-    const sound = all.some((x) => x.tracks === "a");
-    const picture = all.some((x) => x.tracks === "v");
-    const items = all.filter((x) => !(picture && x.tracks === "a")).map((x) => ({ ...x, hasSound: sound }));
+    const id = this.tab.id;
+    const got = await api.storage.session.get([tabKey(id), textKey(id), checkKey(id)]);
+    const tab = got[tabKey(id)] || { items: [] };
+    const now = Date.now();
+    // One that never came to an end (the browser stopped the worker) is no answer.
+    this.checks = Object.fromEntries(Object.entries(got[checkKey(id)] || {}).filter(([, c]) => c.state !== "running" || now - c.at < 180000));
+    this.locked = tab.locked === true;
+    const videos = videosOf(tab.items || [], got[textKey(id)] || [], this.checks);
+    const real = videos.some((v) => v.kind !== "embed");
     // A video that plays from memory and no stream to it: say so instead of
     // "nothing found", the page itself or a listed player may still work.
-    const hidden = tab.blob === true && !items.some((x) => x.kind !== "embed");
-    $("hidden-video").hidden = !hidden;
-    $("found-hint").hidden = !items.some((x) => x.kind !== "embed");
-    $("nothing").hidden = items.length > 0 || hidden || tab.locked === true;
-    $("locked-video").hidden = tab.locked !== true;
-    if (tab.locked) $("hidden-video").hidden = true;
-    $("record").disabled = !this.canRecord() || tab.locked === true;
-    for (const item of items) list.append(this.itemRow(item));
+    const hidden = tab.blob === true && !real;
+    $("hidden-video").hidden = !hidden || this.locked;
+    $("found-hint").hidden = !real;
+    $("nothing").hidden = videos.length > 0 || hidden || this.locked;
+    $("locked-video").hidden = !this.locked;
+    $("record").disabled = !this.canRecord() || this.locked;
+    list.textContent = "";
+    for (const v of videos) list.append(this.videoRow(v));
+    this.showBest(videos);
+    this.autoCheck(videos);
   },
 
   canRecord() {
@@ -156,7 +293,7 @@ const popup = {
     this.recording = running;
     const button = $("record");
     button.textContent = msg(running ? "recordStop" : "record");
-    button.className = running ? "recording" : "primary";
+    button.className = running ? "recording" : this.bestVideo ? "" : "primary";
     $("record-hint").hidden = running;
     $("record-fast").disabled = running; // it counts when the page loads anew
     const out = $("record-state");
@@ -206,12 +343,24 @@ const popup = {
   async start() {
     this.texts();
     this.tab = await this.currentTab();
-    const settings = await api.storage.local.get(["withCookies", "recordFast"]);
+    const settings = await api.storage.local.get(["withCookies", "recordFast", "checkFound"]);
     $("record-fast").checked = settings.recordFast !== false;
     $("record-fast").addEventListener("change", (e) => api.storage.local.set({ recordFast: e.target.checked }));
     $("record").addEventListener("click", () => this.toggleRecording());
     $("with-cookies").checked = !!settings.withCookies;
-    $("with-cookies").addEventListener("change", (e) => api.storage.local.set({ withCookies: e.target.checked }));
+    $("with-cookies").addEventListener("change", (e) => {
+      api.storage.local.set({ withCookies: e.target.checked });
+      // With the login the answer may be another one.
+      const no = Object.keys(this.checks).filter((u) => this.checks[u].state === "no");
+      if (this.can("check") && !this.recording && no.length > 0) this.askCheck(no);
+    });
+    $("check-found").checked = settings.checkFound !== false;
+    $("check-found").addEventListener("change", (e) => {
+      api.storage.local.set({ checkFound: e.target.checked });
+      this.showItems();
+    });
+    $("best").addEventListener("click", () => this.bestVideo && this.sendVideo(this.bestVideo, $("best"), $("best-result")));
+    $("items").addEventListener("focusout", () => setTimeout(() => this.later && this.showItems(), 0));
     $("send-page").disabled = !this.tab || !/^https?:/i.test(this.tab.url || "");
     $("send-page").addEventListener("click", () => this.send(null, $("send-page"), $("page-result")));
     $("allow-sites").addEventListener("click", async () => {
@@ -223,16 +372,19 @@ const popup = {
     $("report").addEventListener("click", () => this.copyReport());
     $("clear").addEventListener("click", async () => {
       if (!this.tab) return;
-      await api.storage.session.remove(tabKey(this.tab.id));
+      await api.storage.session.remove([tabKey(this.tab.id), checkKey(this.tab.id)]);
       api.action.setBadgeText({ tabId: this.tab.id, text: "" }).catch(() => {}); // the tab may be gone
       this.showItems();
     });
     api.storage.onChanged.addListener((changes, area) => {
       if (area !== "session" || !this.tab) return;
-      if (tabKey(this.tab.id) in changes) this.showItems();
+      if (tabKey(this.tab.id) in changes || checkKey(this.tab.id) in changes) this.showItems();
       if (recKey(this.tab.id) in changes) this.showRecording();
     });
-    await Promise.all([this.showItems(), this.showRecording(), this.checkAccess(), this.checkConnection()]);
+    await Promise.all([this.showRecording(), this.checkAccess(), this.showItems()]);
+    // Once more with what Video-Catcher can and wants.
+    if (await this.checkConnection()) await this.showItems();
+    $("check-part").hidden = !this.can("check");
   },
 };
 
