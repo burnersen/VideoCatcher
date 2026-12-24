@@ -672,6 +672,9 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	// Also after an error: a playlist of which one entry failed still has
 	// its other files, and they get their names like the rest. Not before
 	// another try: yt-dlp skips what is there by its own names.
+	if ctx.Err() == nil && !goesOn {
+		q.mendFiles(ctx, id, temp)
+	}
 	if ctx.Err() == nil && !goesOn && j.Options.CleanNames {
 		q.tidyFiles(id)
 	}

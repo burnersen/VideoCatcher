@@ -50,12 +50,13 @@ execFileSync("node", [path.join(root, "extension", "build.js"), "0.0.1", path.jo
 const ext = (kind) => path.join(run, "extension", kind);
 const browser = await (firefox ? startFirefox({ exe: firefox, ext: ext("firefox"), profile, home: program.browserHome }) : startChromium({ chromium, ext: ext("chromium"), profile }));
 
-function look(file) {
+function look(file, order) {
   const j = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", file], { encoding: "utf8" }));
   const v = j.streams.find((s) => s.codec_type === "video"), a = j.streams.find((s) => s.codec_type === "audio");
   // Decoded to the end: a file that only looks right does not count.
   const d = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-f", "null", "-"], { encoding: "utf8" });
-  const broken = d.error ? String(d.error) : d.stderr.split("\n").slice(0, 5).join("\n").trim();
+  // (FFmpeg's filter for the order gives the very last picture a wrong time.)
+  const broken = d.error ? String(d.error) : d.stderr.split("\n").filter((l) => !(order && /non monotonically/.test(l))).slice(0, 5).join("\n").trim();
   return { seconds: Number(j.format.duration), height: v ? v.height : 0, sound: !!a, broken };
 }
 
@@ -109,13 +110,19 @@ async function one(c) {
   }
   if (tab) await tab.close();
   if (j.status !== "done" || !j.files || j.files.length === 0) return fail(`${j.status}: ${(j.error || j.stage).split("\n")[0]} | ${(j.details || []).slice(-3).join(" | ").slice(0, 300)}`);
-  const f = look(j.files[0]);
+  const f = look(j.files[0], c.order);
   const wrong = [];
   if (f.seconds < c.min || f.seconds > (c.max || (c.live ? 80 : 40))) wrong.push(`${f.seconds} s`);
   if (f.height !== c.height) wrong.push(`${f.height} lines`);
   if (c.sound && !f.sound) wrong.push("no sound");
   // A live stream is cut off in the middle of a picture.
   if (f.broken && !c.live) wrong.push("broken: " + f.broken.slice(0, 200));
+  if (c.order) {
+    const at = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "frame=pts_time", "-of", "csv=p=0", j.files[0]], { encoding: "utf8" })
+      .split("\n").map(parseFloat).filter((t) => t >= 0);
+    const back = at.filter((t, i) => i > 0 && t < at[i - 1]).length;
+    if (at.length < 500 || back > 2) wrong.push(`${back} of ${at.length} pictures in the wrong order`);
+  }
   if (c.file && !c.file.test(path.basename(j.files[0]))) wrong.push("wrong name");
   const took = Math.round((Date.now() - began) / 1000);
   if (c.within && took > c.within) wrong.push(`took ${took} s`);
