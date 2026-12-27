@@ -479,6 +479,10 @@ func (q *queue) removeOrphans() {
 	q.removeOldRecordings()
 	if entries, err := os.ReadDir(q.cookieDir); err == nil {
 		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), browserLoginStart) {
+				os.RemoveAll(filepath.Join(q.cookieDir, e.Name())) // ignore: tried again next start; no job runs yet
+				continue
+			}
 			info, err := e.Info()
 			if err != nil || keepCookies[e.Name()] || time.Since(info.ModTime()) < time.Minute {
 				continue
@@ -652,6 +656,11 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 				userAgent = agent
 			}
 		}
+	}
+	if jp.Cookies == "" && j.Options.Cookies != "none" {
+		login := openBrowserLogin(j.Options.Cookies, q.cookieDir, q.logger)
+		defer login.close()
+		jp.Cookies, jp.Browser = login.File, login.Spec
 	}
 	if j.RunName != "" {
 		j.Options.FileName = j.RunName
@@ -1323,6 +1332,9 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 			uerr = err // our own error (folder, start of yt-dlp), already explained
 		} else {
 			uerr = explainEnd(j.before, errLines, err, j.ViaPage, j.NoBrowser)
+		}
+		if j.CookieName == "" { // else it had a login of its own, not the browser's
+			uerr = withBrowserLogin(uerr, j.Options.Cookies)
 		}
 		if said := strings.Join(errLines, "\n"); len(j.ListNames) > 0 && strings.Contains(strings.ToLower(said), "invalid data found") {
 			// All parts came, but they are not video: locked by the player.

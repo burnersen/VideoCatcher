@@ -137,7 +137,7 @@ const ui = {
   // a console.log: an error nobody sees did not get reported.
   showError(err, box) {
     box = box || "error";
-    const text = String(err && err.message ? err.message : err || "Unknown error");
+    const text = globalThis.vcError(err && err.message ? err.message : err || "Unknown error");
     const lines = text.split("\n");
     this.el(box + "-msg").textContent = lines[0];
     this.el(box + "-hint").textContent = lines.slice(1).join(" ");

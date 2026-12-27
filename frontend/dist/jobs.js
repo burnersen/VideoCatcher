@@ -112,7 +112,7 @@ Object.assign(ui, {
     let below = "";
     if (j.status === "confirm") below += `<p class="confirm-text">${esc(t("job.confirm"))} ${esc(clipLong(j.url))}</p>`;
     if ((j.status === "failed" || skipped > 0 || gaps) && j.error) {
-      const [msg, ...hint] = String(j.error).split("\n");
+      const [msg, ...hint] = globalThis.vcError(j.error).split("\n");
       below += `<p class="error-text"><b>${esc(clipLong(msg))}</b>${esc(clipLong(hint.join(" ")))}</p>`;
     }
     if (j.status === "done" && files.length > 1) {

@@ -146,13 +146,17 @@ func (a *App) Probe(link, playlist, cookies string) (MediaInfo, error) {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 3*time.Minute)
 	defer cancel()
-	info, err := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", ""))
+	login := openBrowserLogin(cookies, filepath.Join(a.paths.DataDir, "cookies"), a.logger)
+	defer login.close()
+	ask := ps
+	ask.Cookies = login.Spec
+	info, err := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ask, a.tools.ts, a.tools.Ready, login.File, ""))
 	if err != nil && ctx.Err() == nil && wantsBrowser([]string{err.Error()}) {
 		// Once more, answering like a browser, then like another one; the
 		// download finds out the same by itself. If that fails too, the
 		// first answer counts.
 		for _, browser := range []string{browserTarget(""), otherTarget("")} {
-			again, err2 := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ps, a.tools.ts, a.tools.Ready, "", browser))
+			again, err2 := probe(ctx, a.run, a.tools.ts.YtDlp, probeArgs(u, ask, a.tools.ts, a.tools.Ready, login.File, browser))
 			if err2 == nil {
 				info, err = again, nil
 				break
@@ -166,6 +170,7 @@ func (a *App) Probe(link, playlist, cookies string) (MediaInfo, error) {
 		if errors.Is(err, context.DeadlineExceeded) {
 			err = userError(err, "The site took too long to answer", "Try again later.")
 		}
+		err = withBrowserLogin(err, cookies)
 		return MediaInfo{}, a.uiError(err)
 	}
 	if info.URL == "" {
