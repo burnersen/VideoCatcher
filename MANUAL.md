@@ -12,7 +12,7 @@
      ```
    - **Linux server,** used from every device: [docs/server.md](docs/server.md).
 2. The page opens in your browser. On the first start VideoCatcher-v2 fetches yt-dlp, FFmpeg and Deno (100 to 330 MB, once).
-3. Paste a link, click **Look up**, then **Add to downloads**. The video lands in `VideoCatcher-v2` in your folder for downloads.
+3. Paste a link and click **Download**. **Preview** shows first what is there. The video lands in `VideoCatcher-v2` in your folder for downloads.
 
 ## ✨ What it does
 
@@ -123,7 +123,7 @@ Only what is proved is ticked by itself. "Probably" stands where the video itsel
 
 ## 🔧 Settings
 
-<img src="docs/settings.png" alt="The settings of VideoCatcher-v2: parallel downloads, language, default folder, the link in the top bar and browser integration" width="860">
+<img src="docs/settings.png" alt="The settings of VideoCatcher-v2: parallel downloads, language, default folder and browser integration" width="860">
 
 Everything can be set on the page (**Settings**, and "Use the current download options as default"). The same settings live in a text file you can edit too: `VideoCatcher-v2.ini` ([where it is](#-where-its-files-live)). Your own comments in that file stay when the page saves. In a terminal: `videocatcher-v2 set parallelDownloads=3`.
 
@@ -146,7 +146,7 @@ Everything can be set on the page (**Settings**, and "Use the current download o
 | `browser` | | The browser the program opens its page in; empty: the default browser, `none`: no browser |
 | `language` | `auto` | `auto`, `en`, `de` |
 | `watchClipboard` | `false` | Offer links as soon as they are copied |
-| `linkTo` | empty | A page of yours the top bar leads to, e.g. another program on the same server |
+| `linkTo` | empty | A button at the top that opens another page of yours, e.g. another program on the same server. Only a shortcut: it has nothing to do with where videos are saved |
 | `tidyFileNames` | `true` | Rename downloaded files: letters and digits stay, everything else becomes one dot |
 | `speedPercent` | `100` | The speed slider, 1 to 100; 100 means no limit |
 | `measuredSpeed` | `0` | 100 % of the slider in bytes per second, measured by VideoCatcher-v2 itself; set it to `0` to measure again |

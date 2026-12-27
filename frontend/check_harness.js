@@ -27,7 +27,7 @@ function fakeElement(id) {
     showModal() { el.open = true; },
     close() { el.open = false; },
     closest() { return null; },
-    focus() {}, pause() {}, load() {}, play() { return Promise.resolve(); },
+    focus() {}, scrollIntoView() {}, pause() {}, load() {}, play() { return Promise.resolve(); },
     removeAttribute(name) { el[name] = ""; },
     classList: { add() {}, remove() {} },
     querySelectorAll() { return el.found || []; },
@@ -64,7 +64,7 @@ function loadPage(backend, language, opts) {
   window.runtime = { EventsOn: (name, fn) => { events[name] = fn; } };
   const timers = [];
   const context = vm.createContext({
-    document, window, console, URL, location: place, history: { replaceState() { place.hash = ""; }, back() {} },
+    document, window, console, URL, location: place, history: { replaceState() { place.hash = ""; }, back() {}, length: 2 },
     navigator: { language: language || "en-US", userAgent: "Mozilla/5.0 (X11; Linux x86_64)", platform: "Linux x86_64", clipboard: {
       readText: async () => { if (opts.clipboard === undefined) throw new Error("not allowed"); return opts.clipboard; },
       writeText: async (s) => { copied.push(s); } } },
@@ -77,7 +77,7 @@ function loadPage(backend, language, opts) {
   const runTimers = async () => { while (timers.length) await timers.shift()(); };
   return {
     ui: context.kitUI, formatSize: context.kitFormatSize, esc: context.vcEsc, t: context.vcT,
-    texts: context.vcTexts, formatDuration: context.vcFormatDuration, baseName: context.vcBaseName, clipLong: context.vcClipLong, linksIn: context.vcLinksIn, formatWhen: context.vcFormatWhen, bookmarkText: context.vcBookmarkText, readSent: context.vcReadSent, copied, opened, place, document,
+    texts: context.vcTexts, formatDuration: context.vcFormatDuration, baseName: context.vcBaseName, clipLong: context.vcClipLong, linksIn: context.vcLinksIn, formatWhen: context.vcFormatWhen, bookmarkText: context.vcBookmarkText, shortcutText: context.vcShortcutText, readSent: context.vcReadSent, copied, opened, place, document,
     elements, el: document.getElementById, docListeners, events, runTimers,
   };
 }

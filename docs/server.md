@@ -39,18 +39,23 @@ file of its own and one line in the Caddyfile; everything else in there stays as
 
 - Open `https://videos.example.org` and sign in. A device stays signed in for 30 days after you last used it.
 - **To this device** saves a finished video on the device you are holding, **Play** plays it there, **Delete**
-  removes it from the server (asked twice). **Remove from list** and **Clear finished** leave the file on
+  removes it from the server (behind the **...**, asked twice). **Remove from list** behind the **...** of a download and **Clear finished** leave the file on
   the server.
 - For iPhone and iPad choose **MP4 that every phone plays** at *File format*: they do not play MKV or WebM.
 - On the iPhone, **Share**, **Add to Home Screen** gives the page a symbol of its own.
 - A page from another device reaches only the folder for the videos and what is below it. It cannot switch
   the server off or change where the program looks for things.
-- **Settings**, **Link in the top bar** leads to another page of yours, for example CryptBridge-v2.
+- **Settings**, **Button to another page of yours** puts a button at the top that opens it, for example
+  CryptBridge-v2. It is only a shortcut: where videos are saved is said by **Default download folder**.
 
 ### Sending a video from the iPhone
 
-**Settings**, **Send videos from the iPhone** gives you a bookmark for Safari. Tap it on a page with a video:
-your page opens with what it found and asks before it downloads. The bookmark holds no password and no
+**Settings**, **Send videos from the iPhone** gives you a script for the Shortcuts app, which then stands in
+the share menu with a name and a symbol of your choice, or a bookmark for Safari (Safari shows no symbol for
+that one). Every step is written there. A second shortcut for other apps hands over the link they share. Tap it on a page with a video:
+your page opens with what it found and asks before it downloads. You stay on your page: it shows how the
+video is getting on, and when it is ready, **Save to this device** puts it on the iPhone. **Back to the
+video** returns to the page you came from. It holds no password and no
 key; without being signed in it does nothing.
 
 ### Sending a video from the browser of your PC

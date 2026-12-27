@@ -231,7 +231,20 @@ function backend(over) {
   check("buttons in column 3", /grid-column:\s*3;/.test(rule(".job .actions")));
   check("counts", p.el("jobs-counts").textContent === "1 running, 0 waiting", p.el("jobs-counts").textContent);
   p.events.job(job({ id: "j5", status: "done", percent: 100, files: ["C:\\a.mp4"] }));
-  check("new state: the row is drawn again", p.el("job-j5").outerHTML.includes('data-action="show"'));
+  check("finished: drawn again, with its menu", /popovertarget="job-j5-more"[^]*id="job-j5-more"[^>]* popover>[^]*data-action="show"/.test(p.el("jobs").innerHTML));
+  {
+    const q = loadPage(null, "en-US");
+    q.ui.renderJobs();
+    q.ui.upsertJob(job({ id: "a", status: "waiting", added: "2026-12-27T10:00:00Z" }));
+    q.ui.upsertJob(job({ id: "b", status: "done", added: "2026-12-27T11:00:00Z" }));
+    const html = q.el("jobs").innerHTML;
+    const at = [">Now<", 'id="job-a"', ">Earlier<", 'id="job-b"'].map((x) => html.indexOf(x));
+    check("what still loads stands above what is finished", at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), at);
+    q.ui.upsertJob(job({ id: "a", status: "done", added: "2026-12-27T10:00:00Z" }));
+    check("only one part: no headings", !q.el("jobs").innerHTML.includes('class="group"') && q.el("jobs").innerHTML.indexOf('"job-b"') < q.el("jobs").innerHTML.indexOf('"job-a"'));
+    const now = new Date();
+    check("today is said as today", q.formatWhen(now.toISOString()).startsWith("Today, "), q.formatWhen(now.toISOString()));
+  }
 
   // Log lines are text, never markup.
   p.events.log({ level: "warn", text: "<i>x</i>", time: "14:00:00" });
@@ -767,12 +780,17 @@ function backend(over) {
     const win = { document: { title: "Film \"1\" & <2>", querySelectorAll: (s) => (s === "iframe" ? frames : s === "video" ? [el({ currentSrc: "blob:https://site.example/1", paused: false, duration: 60 })] : []) },
       performance: { getEntriesByType: () => [{ name: "https://cdn.example/a.mp4" }, { name: "https://cdn.example/master.m3u8" }, { name: "https://site.example/app.js" }] } };
     vm.runInNewContext(code, { window: win, document: win.document, location: loc, navigator: { language: "de-DE", userAgent: "Mozilla/5.0 (iPhone)" }, URL });
+    const there = { href: "https://site.example/w?v=\u00e4#x" };
+    let given = "";
+    vm.runInNewContext(p0.shortcutText("https://videos.example.org/"), { window: win, document: win.document, location: there, navigator: { language: "de-DE", userAgent: "Mozilla/5.0 (iPhone)" }, URL, completion: (x) => { given = x; } });
+    check("the shortcut hands over the same address and stays on the page", given === loc.href && there.href.startsWith("https://site.example/"), given);
     const sent = p0.readSent(loc.href.slice(loc.href.indexOf("#")));
     check("the bookmark goes to the page", loc.href.startsWith("https://videos.example.org/#send="), loc.href);
     check("streams come first, then files, then inner frames", JSON.stringify(sent.links) === JSON.stringify(["https://cdn.example/master.m3u8", "https://cdn.example/a.mp4", "https://cdn.example/in.m3u8?a=1&b=2"]), sent.links);
     check("a player of another site is named", JSON.stringify(sent.frames) === JSON.stringify(["https://player.example/e/1"]));
     check("page, title and browser arrive whole", sent.page === "https://site.example/w?v=\u00e4#x" && sent.title === 'Film "1" & <2>' && sent.language === "de-DE,de;q=0.9" && sent.agent.includes("iPhone"), sent);
     check("only web pages count", p0.readSent("#send=" + encodeURIComponent('{"page":"javascript:alert(1)"}')) === null && p0.readSent("#send=%") === null && p0.readSent("#x") === null);
+    check("a shared link stays as it is", p0.readSent("#link=https://x.example/w?u=a%26b&t=5%#z").page === "https://x.example/w?u=a%26b&t=5%#z");
     check("a shared text gives its link", p0.readSent("#link=" + encodeURIComponent("Look: https://youtu.be/abc")).page === "https://youtu.be/abc");
     const b9 = backend();
     const x = loadPage(b9, "en-US", { hash: loc.href.slice(loc.href.indexOf("#")) });
@@ -781,7 +799,10 @@ function backend(over) {
     x.el("send-quality").value = "720";
     await x.el("send-yes").click();
     const s1 = b9.calls.find((c) => c[0] === "Send");
-    check("sent: the tap downloads it", s1 && s1[1].links.length === 3 && s1[2] === "720" && x.ui.jobs.has("s1") && x.el("send-done").hidden === false);
+    check("sent: the tap downloads it", s1 && s1[1].links.length === 3 && s1[2] === "720" && x.ui.jobs.has("s1") && x.el("send").open === false);
+    check("sent: the page says that it loads", x.el("sent-box").hidden === false && x.el("sent-save").hidden === true);
+    x.events.job({ ...x.ui.jobs.get("s1"), status: "done", files: ["/v/a.mp4"] });
+    check("sent: finished, it is saved from here", x.el("sent-save").hidden === false);
   }
 
   // Outside the program (no Go side): a clear message, not a silent dead window.

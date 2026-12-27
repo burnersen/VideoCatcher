@@ -42,7 +42,7 @@
      ```
    - **Linux server,** used from every device: [docs/server.md](docs/server.md).
 2. The page opens in your browser. On the first start VideoCatcher-v2 fetches yt-dlp, FFmpeg and Deno (100 to 330 MB, once).
-3. Paste a link, click **Look up**, then **Add to downloads**. The video lands in `VideoCatcher-v2` in your folder for downloads.
+3. Paste a link and click **Download**. **Preview** shows first what is there. The video lands in `VideoCatcher-v2` in your folder for downloads.
 
 ## ✨ What it does
 
