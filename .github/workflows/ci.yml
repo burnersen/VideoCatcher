@@ -97,7 +97,7 @@ jobs:
       - name: setup of a server
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck caddy fail2ban > /dev/null
-          shellcheck -x -S warning build.sh linux/setup.sh linux/tests/*.sh repair/compare.sh
+          shellcheck -x -S warning build.sh linux/setup.sh linux/wireguard.sh linux/tests/*.sh repair/compare.sh
           bash linux/tests/setup_test.sh
 
       # A test build to try out, from the run's summary page. Not a release.

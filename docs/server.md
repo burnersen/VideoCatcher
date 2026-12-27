@@ -95,6 +95,23 @@ Besides the tick in the extension there are two ways, both kept on the server on
 Some sites, YouTube above all, let servers in less gladly than a line at home. Then a login helps, or a
 download on your own PC.
 
+### A phone with the address of the server
+
+Some sites make a link that works for one internet address only. What you look up on the phone, the server then
+cannot load. Over WireGuard the phone goes into the internet through the server, and both have the same address.
+It is off until you connect the first phone:
+
+1. On the page: **Settings**, **Phone with the address of the server**. Type a name and the password of the page.
+   The first time the setup installs WireGuard, which takes a minute or two.
+2. On the phone you need the app WireGuard, or another one that takes its files, for example Passepartout. Scan the
+   picture with it. If the page is open on the phone itself, use **Save the file** or **Copy the text** instead.
+3. Allow the VPN configuration and switch it on. The page says when the phone is connected, and which address it has now.
+
+Switch it off in the app and the phone is in the internet as before. Every phone gets an entry of its own, and
+**Remove** shuts it out at once; with the last one WireGuard is switched off on the server. If a phone does not
+connect, look at the firewall of your provider: the page names the port (UDP) that has to be open there. Only IPv4
+goes through the server, and while a phone is connected to it downloads take IPv4 too, so that the addresses match.
+
 ### Signing in: name, password, second step
 
 - **User name and password:** **Settings**, **Change user name and password**. Until you set a name there, every name is
@@ -147,6 +164,8 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
   fail2ban blocks the address for an hour. Wrong codes of the second step count the same, and a code works only once.
 - The secret of the second step lies in a file only the program's user can read; the spare codes are kept as hashes.
 - A download link for a device is made when you tap, is good for that one file, and for a limited time.
+- The key of a phone for WireGuard is made when you connect it, shown once and written nowhere on the server. Making one
+  needs the password again. The program itself asks root only for: look, add or remove the public key of a phone.
 - Logins of sites are files only the program's user can read. They never go back to a page.
 
 ## When something does not work
@@ -158,3 +177,5 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
 - The update from the page: the program cannot replace itself, its file belongs to root. It can only ask: an empty file in
   `/var/lib/videocatcher-v2/requests` makes systemd run the update of the setup, which installs the newest release of
   VideoCatcher-v2 after checking it, and nothing else.
+- **A phone does not connect:** `sudo wg show wg-catcher` shows whether anything arrives. Nothing does when the firewall of
+  the provider blocks the port. What the setup did is in `/var/log/videocatcher-v2-setup.log`.

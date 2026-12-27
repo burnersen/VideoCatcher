@@ -127,6 +127,56 @@ curl -sS -o "$work/phone.mp4" "$url$link" # not signed in: as Safari behind the 
 check "the film on the device" 0 "$(ffprobe -v error "$work/phone.mp4" >/dev/null 2>&1; echo $?)"
 kill "$site"
 
+echo "--- a phone with the address of the server, over a real WireGuard"
+sudo apt-get install -y -qq librsvg2-bin zbar-tools >/dev/null
+phones() { post phones "$1"; }
+check "phones: none yet" "true 0" "$(phones '{"what":"state"}' | jq -r '"\(.can) \(.phones | length)"')"
+check "phones: not without the password" wrong "$(phones '{"what":"add","name":"iPhone","password":"nicht dieses"}' | jq -r .code)"
+token="$(phones '{"what":"add","name":"iPhone","password":"drei kleine Worte"}' | jq -r .token)"
+for _ in $(seq 1 90); do
+	phones "{\"what\":\"made\",\"token\":\"$token\"}" >"$work/phone.json"
+	[[ "$(jq -r .busy "$work/phone.json")" == true ]] || break
+	sleep 2
+done
+jq -r '.code // "no error"' "$work/phone.json"
+# As the app: what the camera reads in the picture is what counts.
+jq -r .picture "$work/phone.json" >"$work/phone.svg"
+rsvg-convert -w 560 "$work/phone.svg" -o "$work/phone.png"
+zbarimg -q --raw "$work/phone.png" | sed '/^$/d' >"$work/read.conf"
+check "phones: the picture says the same as the file" "$(jq -r .config "$work/phone.json" | sed '/^$/d')" "$(cat "$work/read.conf")"
+port="$(jq -r .port "$work/phone.json")"
+key="$(jq -r .key "$work/phone.json")"
+# The phone is a network of its own that reaches only the server.
+sudo ip netns add phone
+sudo ip link add to-phone type veth peer name eth0 netns phone
+sudo ip addr add 192.0.2.1/24 dev to-phone
+sudo ip link set to-phone up
+sudo ip -n phone addr add 192.0.2.2/24 dev eth0
+sudo ip -n phone link set eth0 up
+sudo ip -n phone link set lo up
+sudo mkdir -p /etc/netns/phone
+echo 'nameserver 9.9.9.9' | sudo tee /etc/netns/phone/resolv.conf >/dev/null
+on_phone() { sudo ip netns exec phone "$@"; }
+# Only what a test in one computer needs differs: where the server is.
+sed -e "s/^Endpoint = .*/Endpoint = 192.0.2.1:$port/" -e '/^DNS = /d' "$work/read.conf" >"$work/videocatcher.conf"
+check "phones: no internet before" no "$(on_phone curl -4 -s -m 5 -o /dev/null https://github.com && echo yes || echo no)"
+on_phone wg-quick up "$work/videocatcher.conf"
+surf() { on_phone curl -4 -sS -m 20 --retry 4 --retry-all-errors -o /dev/null -w '%{http_code}' https://github.com; }
+check "phones: into the internet through the server" 200 "$(surf)"
+mine="$(curl -4 -sS --retry 4 https://checkip.amazonaws.com)"
+check "phones: with the address of the server" "$mine" "$(on_phone curl -4 -sS -m 20 --retry 4 --retry-all-errors https://checkip.amazonaws.com)"
+check "phones: the page sees it is connected" "iPhone true" "$(phones '{"what":"state"}' | jq -r '.phones[] | "\(.name) \(.last > 0)"')"
+videocatcher-v2 setup status | grep '^Phones:'
+# A second one comes and goes; the first is not cut off.
+token="$(phones '{"what":"add","name":"iPad","password":"drei kleine Worte"}' | jq -r .token)"
+for _ in $(seq 1 30); do
+	phones "{\"what\":\"made\",\"token\":\"$token\"}" >"$work/second.json"
+	[[ "$(jq -r .busy "$work/second.json")" == true ]] || break
+	sleep 1
+done
+phones "$(jq -c '{what: "remove", key: .key}' "$work/second.json")" >/dev/null
+check "phones: the second one is gone, the first goes on" "iPhone 200" "$(phones '{"what":"state"}' | jq -r '.phones[].name') $(surf)"
+
 echo "--- crash, restart, update, back"
 sudo kill -9 "$(systemctl show -p MainPID --value videocatcher-v2)"
 for _ in $(seq 1 30); do sleep 1; videocatcher-v2 status >/dev/null && break; done
@@ -173,6 +223,10 @@ check "the new version runs, still signed in" 0.0.2 "$(state .value.version)"
 check "the list is still there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
 for _ in $(seq 1 30); do [[ "$(cut -d' ' -f2 /var/lib/videocatcher-v2/result)" == ok ]] && break; sleep 1; done
 check "the setup says it worked" ok "$(cut -d' ' -f2 /var/lib/videocatcher-v2/result)"
+check "the phone still goes through the server" 200 "$(surf)"
+phones "{\"what\":\"remove\",\"key\":\"$key\"}" >/dev/null
+check "phones: removed is out" no "$(on_phone curl -4 -s -m 6 -o /dev/null https://github.com && echo yes || echo no)"
+check "phones: nothing is left with the last one" "no 0 0" "$(sudo test -e /etc/wireguard/wg-catcher.conf && echo yes || echo no) $(sudo iptables-save | grep -c wg-catcher || true) $(sudo ufw status | grep -c "$port/udp" || true)"
 sudo videocatcher-v2 setup back
 check "back" "VideoCatcher-v2 0.0.1" "$(videocatcher-v2 -version)"
 sudo videocatcher-v2 setup update

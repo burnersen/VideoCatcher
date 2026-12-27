@@ -101,9 +101,12 @@ func runSetup(args []string) error {
 	if err != nil {
 		return userError(err, "The setup could not be prepared", "")
 	}
-	defer os.RemoveAll(dir) // only the copy of the script
+	defer os.RemoveAll(dir) // only the copies of the scripts
 	script := filepath.Join(dir, "setup.sh")
 	if err := os.WriteFile(script, linux.Setup, 0o700); err != nil {
+		return userError(err, "The setup could not be prepared", "")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "wireguard.sh"), linux.WireGuard, 0o600); err != nil {
 		return userError(err, "The setup could not be prepared", "")
 	}
 	line := setupLine(script, exe, os.Geteuid(), os.Getenv("SSH_CONNECTION"), args)

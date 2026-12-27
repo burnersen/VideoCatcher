@@ -135,6 +135,10 @@ run_logged() {
 	fi
 }
 
+# Phones over WireGuard, asked for on the page.
+# shellcheck source=wireguard.sh
+. "$(dirname "${BASH_SOURCE[0]}")/wireguard.sh"
+
 # ==========================================================================
 # Basics: root, system, settings, user
 # ==========================================================================
@@ -815,6 +819,7 @@ setup() {
 	write_settings_of_program
 	setup_fail2ban
 	install_update_helper
+	install_phones_helper
 	write_unit
 	case "$VC2_WEB" in
 	caddy) write_caddy ;;
@@ -856,6 +861,7 @@ update() {
 finish_update() {
 	need_setup
 	install_update_helper
+	install_phones_helper
 	write_unit
 	setup_desktop
 }
@@ -949,6 +955,7 @@ status() {
 	printf 'Address:   https://%s/ (%s)\n' "$VC2_HOST" "$VC2_WEB"
 	if [[ "$VC2_WEB" == caddy ]]; then printf 'Caddy:     %s\n' "$(systemctl is-active caddy 2>/dev/null || true)"; fi
 	printf 'fail2ban:  %s\n' "$(fail2ban-client status videocatcher-v2 2>/dev/null | awk -F: '/Currently banned/ {gsub(/[ \t]/, "", $2); print $2 " blocked"}' || true)"
+	if [[ -f "$PHONES_CONF" ]]; then printf 'Phones:    %s, WireGuard %s\n' "$(phones_list | wc -l)" "$(systemctl is-active "wg-quick@$PHONES_IF" 2>/dev/null || true)"; fi
 	printf 'Log:       %s\n' "$USER_LOG"
 }
 
@@ -960,10 +967,12 @@ uninstall() {
 	info "(~/.config/videocatcher-v2, ~/.local/state/videocatcher-v2). Caddy and other programs run on."
 	confirm "Uninstall VideoCatcher-v2?" n || exit 0
 	if [[ -z "$ROOT" ]]; then
-		systemctl disable --now "$HELPER_UNIT.path" >>"$LOG_FILE" 2>&1 || true
+		systemctl disable --now "$HELPER_UNIT.path" "$PHONES_UNIT.path" >>"$LOG_FILE" 2>&1 || true
 		systemctl disable --now "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
 	fi
-	rm -f "$(dirname "$UNIT")/$HELPER_UNIT.path" "$(dirname "$UNIT")/$HELPER_UNIT.service"
+	rm -f "$(dirname "$UNIT")/$HELPER_UNIT.path" "$(dirname "$UNIT")/$HELPER_UNIT.service" \
+		"$(dirname "$UNIT")/$PHONES_UNIT.path" "$(dirname "$UNIT")/$PHONES_UNIT.service"
+	phones_off >>"$LOG_FILE" 2>&1
 	rm -rf "$HELPER_DIR"
 	rm -f "$UNIT" "$F2B_FILTER" "$F2B_JAIL"
 	if [[ -z "$ROOT" ]]; then
@@ -984,7 +993,12 @@ usage() {
 main() {
 	local command="${1:-setup}"
 	case "$command" in
-	setup | update | helper | back | password | status | uninstall) ;;
+	setup | update | helper | back | password | status | uninstall | phones) ;;
+	phones-do)
+		require_root
+		phones_do "${2:-look}" "${3:-}"
+		return
+		;;
 	finish-update) command=finish_update ;;
 	-h | --help | help)
 		usage

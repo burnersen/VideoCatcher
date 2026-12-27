@@ -491,5 +491,11 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .says { margin: 6px 0; font-weight: 600; }
 .says:empty { display: none; }
 .qr { display: block; width: 200px; height: 200px; margin: 8px 0; border-radius: 6px; background: #fff; }
+.qr.big { width: 280px; height: 280px; max-width: 100%; }
+.two { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.phones { list-style: none; margin: 8px 0; padding: 0; }
+.phones li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 0; }
+.phones .muted { flex: 1; }
+.phones:empty { display: none; }
 .spare { width: max-content; max-width: 100%; margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: var(--soft); font-size: 16px; line-height: 1.6; }
 #second-secret { overflow-wrap: anywhere; user-select: all; }

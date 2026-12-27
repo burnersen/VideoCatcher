@@ -35,6 +35,7 @@ func pageApp(t *testing.T) *App {
 		t.Fatal(err)
 	}
 	a.speed = newSpeedControl(100, 0, a.logger)
+	a.phones = newPhoneWay(a.paths.DataDir, a.speed.OnlyIPv4)
 	a.queue.Hold()
 	close(a.ready)
 	return a

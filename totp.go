@@ -210,7 +210,7 @@ func (d *farDoor) second(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		link := totpLink(secret, r.Host)
-		picture, err := qrPicture(link)
+		picture, err := qrPicture(link, qr.M)
 		if err != nil {
 			fail(err)
 			return
@@ -255,9 +255,10 @@ func totpLink(secret, host string) string {
 		strings.ReplaceAll(url.Values{"secret": {secret}, "issuer": {displayName}}.Encode(), "+", "%20")
 }
 
-// qrPicture draws the link as an SVG, dark on white in every theme.
-func qrPicture(link string) (string, error) {
-	c, err := qr.Encode(link, qr.M)
+// qrPicture draws the text as an SVG, dark on white in every theme. The less
+// level can repair, the bigger are the squares of a long text.
+func qrPicture(text string, level qr.Level) (string, error) {
+	c, err := qr.Encode(text, level)
 	if err != nil {
 		return "", fmt.Errorf("draw the QR code: %w", err)
 	}

@@ -30,6 +30,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -148,6 +149,7 @@ type relay struct {
 	meter     *meter
 	transport *http.Transport
 	logger    *slog.Logger
+	only4     atomic.Bool // the way out is IPv4 (relay.out)
 	dial      func(ctx context.Context, network, addr string) (net.Conn, error)
 
 	mu     sync.Mutex
@@ -168,9 +170,10 @@ func startRelay(lim *limiter, m *meter, logger *slog.Logger) (*relay, error) {
 	}
 	pass := hex.EncodeToString(secret)
 	d := &net.Dialer{Timeout: relayDialTime, KeepAlive: 30 * time.Second}
-	r := &relay{ln: ln, lim: lim, meter: m, logger: logger, dial: d.DialContext, conns: map[net.Conn]bool{},
+	r := &relay{ln: ln, lim: lim, meter: m, logger: logger, conns: map[net.Conn]bool{},
 		auth: "Basic " + base64.StdEncoding.EncodeToString([]byte("vc:"+pass)),
 		url:  (&url.URL{Scheme: "http", User: url.UserPassword("vc", pass), Host: ln.Addr().String()}).String()}
+	r.dial = r.out(d.DialContext)
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	// No proxy behind the relay: it is the way out itself. No compression
 	// added: yt-dlp asks for what it wants.
@@ -180,6 +183,23 @@ func startRelay(lim *limiter, m *meter, logger *slog.Logger) (*relay, error) {
 	r.srv = &http.Server{Handler: r, ReadHeaderTimeout: relayDialTime, ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelDebug)}
 	go r.srv.Serve(ln) // ignore: ends with ErrServerClosed when VideoCatcher-v2 closes
 	return r, nil
+}
+
+// out takes the IPv4 of this computer while phones use it too (wireguard.go):
+// a link made for the address of the phone would not open over IPv6. A site
+// that has only IPv6 is still reached.
+func (r *relay) out(dial func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if !r.only4.Load() {
+			return dial(ctx, network, addr)
+		}
+		c, err := dial(ctx, "tcp4", addr)
+		var none *net.AddrError // "no suitable address found"
+		if errors.As(err, &none) {
+			return dial(ctx, network, addr)
+		}
+		return c, err
+	}
 }
 
 // URL is the --proxy value for yt-dlp, with the password.
@@ -414,6 +434,13 @@ func (s *speedControl) ProxyURL() string {
 		return ""
 	}
 	return s.relay.URL()
+}
+
+// OnlyIPv4 is on while phones go into the internet through this server.
+func (s *speedControl) OnlyIPv4(on bool) {
+	if s.relay != nil {
+		s.relay.only4.Store(on)
+	}
 }
 
 func (s *speedControl) SetPercent(p int) {
