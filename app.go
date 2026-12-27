@@ -537,14 +537,14 @@ func (a *App) take(req intakeRequest) (waits bool, err error) {
 	}
 	// The same link again while it still waits or runs (a second click in
 	// the browser): the one in the list is enough.
-	if k, ok := a.queue.Known(req.URL); ok && !isFinished(k.Status) && req.Recording == "" && k.Options.Quality == o.Quality {
+	if k, ok := a.queue.Pending(req, o.Quality); ok && req.Recording == "" {
 		dropLogin() // the job in the list has its own
 		a.uiLogKey("info", "log.duplicate", "This link is already in the list: "+k.URL, map[string]string{"url": k.URL})
 		return false, nil
 	}
 	j, err := a.queue.AddWith(req.URL, o, req.Source, req.Referer, req.Title, req.CookieFile,
 		jobExtras{PageURL: req.PageURL, UserAgent: req.UserAgent, Language: req.Language, HeaderFile: req.HeaderFile, ListFiles: req.ListFiles, ListLater: req.ListLater,
-			SoundURL: req.SoundURL, Recording: req.Recording, Partial: req.Partial, Continues: req.Continues, Others: req.OtherLinks})
+			SoundURL: req.SoundURL, ListMark: req.listMark, Recording: req.Recording, Partial: req.Partial, Continues: req.Continues, Others: req.OtherLinks})
 	if err != nil {
 		dropLogin() // the job that would have used it does not exist
 		return false, err

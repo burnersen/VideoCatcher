@@ -78,6 +78,37 @@ func TestAcceptSkipsALinkThatStillWaits(t *testing.T) {
 	}
 }
 
+// A player that builds its lists in memory has one address for all of its
+// videos: the second one is added while the first still loads, the same one
+// is not.
+func TestAcceptTakesTheNextVideoOfOnePlayer(t *testing.T) {
+	app := NewApp(appPaths{LogFile: "x.log", DataDir: t.TempDir()}, slog.New(slog.DiscardHandler))
+	app.cfg.DownloadDir = t.TempDir()
+	app.queue.Hold()
+	send := func(film string) {
+		t.Helper()
+		req := intakeRequest{URL: "https://example.org/player", Source: "extension",
+			List: "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4,\nhttps://cdn.example.org/" + film + "/1.ts\n#EXT-X-ENDLIST\n"}
+		app.intake.peek = nil // no look at the parts: nothing goes to the internet here
+		app.intake.unpack(&req)
+		if req.Problem != nil {
+			t.Fatal(req.Problem)
+		}
+		if _, err := app.take(req); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		film string
+		jobs int
+	}{{"one", 1}, {"two", 2}, {"one", 2}, {"two", 2}} {
+		send(c.film)
+		if n := len(app.queue.List()); n != c.jobs {
+			t.Fatalf("%d jobs after film %s, want %d", n, c.film, c.jobs)
+		}
+	}
+}
+
 // A second start says whether the page opens: always for a plain one, for a
 // link only when it waits for an OK, never for the start with the computer.
 func TestSecondStartOpensThePage(t *testing.T) {

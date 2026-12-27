@@ -122,6 +122,9 @@ type Job struct {
 	// with a number when another file or job has it. It stays the same
 	// over all tries, so parts continue.
 	RunName string `json:"runName,omitempty"`
+	// ListMark is the checksum of a list built in memory (memlist.go). URL is
+	// then only the page of the player, the same for all of its videos.
+	ListMark string `json:"listMark,omitempty"`
 	// SoundURL is the sound of a video whose picture and sound are two
 	// files (from the extension).
 	SoundURL string `json:"soundUrl,omitempty"`
@@ -174,6 +177,7 @@ type jobExtras struct {
 	HeaderFile string // request headers for yt-dlp, written by intake.go
 	ListFiles  []string
 	ListLater  bool // the list is the player's copy of what is behind the link
+	ListMark   string
 	SoundURL   string
 	Recording  string
 	Partial    bool
@@ -359,7 +363,7 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 	j := &Job{ID: fmt.Sprintf("%x-%d", time.Now().UnixNano(), q.counter), URL: u, Title: title,
 		Source: source, Referer: referer, Options: o, Status: jobWaiting, Stage: "waiting",
 		Added: time.Now(), Files: []string{}, Details: []string{}, ETA: -1, cookieFile: cookieFile,
-		headerFile: x.HeaderFile, UserAgent: x.UserAgent, Language: x.Language}
+		headerFile: x.HeaderFile, UserAgent: x.UserAgent, Language: x.Language, ListMark: x.ListMark}
 	if recordingID.MatchString(x.Recording) {
 		j.Recording, j.Partial, j.Continues = x.Recording, x.Partial, x.Continues
 	} else if sound, serr := checkURL(x.SoundURL); serr == nil {
@@ -1560,6 +1564,20 @@ func (q *queue) Known(link string) (Job, bool) {
 	defer q.mu.Unlock()
 	for i := len(q.jobs) - 1; i >= 0; i-- {
 		if j := q.jobs[i]; j.URL == u && j.Status != jobFailed && j.Status != jobCancelled {
+			return copyJob(j), true
+		}
+	}
+	return Job{}, false
+}
+
+// Pending finds the job that already loads, or will load, what a request
+// asks for: the same link in the same quality, and with a list from memory
+// the same list, because its link is only the page of the player.
+func (q *queue) Pending(req intakeRequest, quality string) (Job, bool) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for _, j := range q.jobs {
+		if j.URL == req.URL && j.ListMark == req.listMark && j.Options.Quality == quality && !isFinished(j.Status) {
 			return copyJob(j), true
 		}
 	}
