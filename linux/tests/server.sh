@@ -26,7 +26,16 @@ echo "--- a server that has Caddy with another site already"
 sudo apt-get update -qq
 sudo apt-get install -y -qq caddy ffmpeg sqlite3 >/dev/null
 printf '127.0.0.1 %s %s\n' "$host" "$other" | sudo tee -a /etc/hosts >/dev/null
-printf '# Managed by CryptBridge-v2\nimport /etc/caddy/cryptbridge-v2.caddy\n' | sudo tee /etc/caddy/Caddyfile >/dev/null
+# Some of GitHub's computers have a proxy of their own on 127.0.0.2:443
+# (actions/runner-images#15496): there Caddy takes 127.0.0.1 only, as on a
+# server where it shares the port with a program on another address.
+own=""
+if [[ -n "$(sudo ss -Htlnp '( sport = :443 )' | grep -v '"caddy"' || true)" ]]; then
+	echo "port 443 is taken on another address: Caddy gets 127.0.0.1"
+	own=$'{\n\tdefault_bind 127.0.0.1\n}\n'
+fi
+printf '# Managed by CryptBridge-v2\n%simport /etc/caddy/cryptbridge-v2.caddy\n' "$own" | sudo tee /etc/caddy/Caddyfile >/dev/null
+cp /etc/caddy/Caddyfile "$work/Caddyfile"
 printf '%s {\n\ttls internal\n\trespond "the other program"\n}\n' "$other" | sudo tee /etc/caddy/cryptbridge-v2.caddy >/dev/null
 sudo systemctl restart caddy
 root=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
@@ -126,7 +135,7 @@ check "still signed in, the list is there" "done" "$(post call/Jobs '[]' | jq -r
 printf '\n\n\n' >&9 # user, folder, host as they are
 sudo VC2_TTY="$answers" "$program" setup
 own_certificate
-check "setup once more: nothing doubled" 4 "$(wc -l </etc/caddy/Caddyfile)"
+check "setup once more: nothing doubled" "$(($(wc -l <"$work/Caddyfile") + 2))" "$(wc -l </etc/caddy/Caddyfile)"
 
 echo "--- a new version, installed from the page of another device"
 name="videocatcher-v2-linux-$(uname -m)"
@@ -183,6 +192,6 @@ sudo VC2_TTY="$answers" videocatcher-v2 uninstall
 check "the helper is gone" no "$(test -e /var/lib/videocatcher-v2 -o -e /etc/systemd/system/videocatcher-v2-update.path && echo yes || echo no)"
 check "the program is gone" no "$(test -e /usr/local/bin/videocatcher-v2 && echo yes || echo no)"
 check "the other site still goes on" "the other program" "$(curl -sS "https://$other/")"
-check "the Caddyfile is as before" "# Managed by CryptBridge-v2 import /etc/caddy/cryptbridge-v2.caddy" "$(paste -sd' ' /etc/caddy/Caddyfile)"
+check "the Caddyfile is as before" "$(cat "$work/Caddyfile")" "$(cat /etc/caddy/Caddyfile)"
 test -n "$(ls "$HOME/Filme von mir")"
 echo "all good"

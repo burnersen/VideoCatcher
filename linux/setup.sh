@@ -310,6 +310,8 @@ choose_host() {
 }
 
 # web_port_users: who (other than Caddy) listens on 80 or 443: "program unit ports".
+# Nobody, when Caddy answers on 443 already: then the other one has an address
+# of its own and is not in the way.
 web_port_users() {
 	command -v ss >/dev/null || return 0
 	ss -Htlnp '( sport = :80 or sport = :443 )' 2>/dev/null |
@@ -321,7 +323,8 @@ web_port_users() {
 				printf '%s %s %s\n' "$port" "${program:--}" "${unit:--}"
 			done
 		done |
-		awk '$2 != "caddy"' | sort -u | sort -n |
+		awk '$2 == "caddy" { if ($1 == 443) there = 1; next } { line[++n] = $0 } END { if (!there) for (i = 1; i <= n; i++) print line[i] }' |
+		sort -u | sort -n |
 		# "if", not "?:": mawk creates ports[key] before it looks at the right side.
 		awk '{ key = $2 " " $3; if (key in ports) ports[key] = ports[key] " and " $1; else ports[key] = $1 }
 			END { for (key in ports) print key, ports[key] }'
