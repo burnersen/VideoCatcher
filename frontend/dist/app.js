@@ -721,6 +721,7 @@ const ui = {
         .catch((err) => this.showError(err, "set-error"));
     }
     this.showAccount();
+    this.showPhones();
     this.el("settings").showModal();
   },
 
@@ -855,6 +856,7 @@ const ui = {
     this.wirePicker(on); // picker.js
     this.wireDevice(on); // device.js
     this.wireAccount(on); // account.js
+    this.wirePhones(on); // wireguard.js
     this.wireSend(on); // send.js
     on("set-cancel", "click", () => this.el("settings").close());
     on("set-save", "click", () => this.saveSettings());

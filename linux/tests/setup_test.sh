@@ -134,6 +134,57 @@ listens=$'LISTEN 0 4096 *:80 *:* users:(("caddy",pid=1,fd=4))\nLISTEN 0 4096 *:4
 check "Caddy on 80 only is not enough" "nginx x.service 443" "$(web_port_users)"
 unset -f ss ps
 
+# --- phones over WireGuard --------------------------------------------------
+key() { printf '%042dA=' "$1"; }
+install_phones_helper >/dev/null 2>&1
+check "phones: watches the request of the program" "PathExists=/var/lib/videocatcher-v2/requests/wireguard" "$(grep '^PathExists=' "$ROOT/etc/systemd/system/$PHONES_UNIT.path")"
+(
+	# shellcheck disable=SC2317,SC2329 # called by wireguard.sh
+	ss() { [[ "$2" == *:51820 ]] && echo taken || true; }
+	# shellcheck disable=SC2317,SC2329
+	ip() { case "$*" in *"get 1.1.1.1") echo "1.1.1.1 via 203.0.113.1 dev eth0 src ${public:-203.0.113.7} uid 0" ;; *) echo "10.66.77.0/24 dev other" ;; esac; }
+	# shellcheck disable=SC2317,SC2329
+	wg() { case "$1" in genkey) echo private ;; pubkey) echo public ;; *) printf '%s\t1700000000\n' "$(key 2)" ;; esac; }
+	# shellcheck disable=SC2317,SC2329
+	sysctl() { echo 0; }
+	# shellcheck disable=SC2317,SC2329
+	ufw() { :; }
+	# shellcheck disable=SC2317,SC2329
+	need_setup() { :; }
+	# shellcheck disable=SC2317,SC2329
+	command() { :; }
+	phones_do add "$(key 1)" >/dev/null
+	check "phones: another port and network when they are taken" "51821 10.77.66" "$(phones_note port) $(phones_note net)"
+	check "phones: the file is only for root" 600 "$(stat -c %a "$PHONES_CONF")"
+	phones_do add "$(key 2)" >/dev/null
+	phones_do add "$(key 2)" >/dev/null
+	check "phones: each once, with its address" "peer $(key 1) 10.77.66.2 0 peer $(key 2) 10.77.66.3 1700000000" "$(phones_list | paste -sd' ')"
+	phones_do remove "$(key 1)" >/dev/null
+	check "phones: one removed, the other stays" "peer $(key 2) 10.77.66.3 1700000000" "$(phones_list)"
+	check "phones: the settings above them stay" 1 "$(grep -c '^PrivateKey = private$' "$PHONES_CONF")"
+	phones_do add "$(key 3)" >/dev/null
+	check "phones: a free address is used again" "10.77.66.2" "$(phones_list | awk -v k="$(key 3)" '$2 == k { print $3 }')"
+	fake="$ROOT/fake-phones"
+	echo 'exit 11' >"$fake"
+	echo "0123456789abcdef add $(key 4)" >"$PHONES_REQUEST"
+	HELPER_SELF="$fake" phones
+	check "phones: the answer names the request and the reason" "asked 0123456789abcdef outcome failed kernel server public endpoint 203.0.113.7:51821" "$(head -n4 "$PHONES_STATE" | paste -sd' ')"
+	check "phones: the request is gone" no "$(yes_no test -e "$PHONES_REQUEST")"
+	for bad in "0123456789abcdef add \$(id)" "0123456789abcdef add $(key 5) x" "0123456789abcdef off" "x look"; do
+		echo "echo touched >'$ROOT/touched'" >"$fake"
+		echo "$bad" >"$PHONES_REQUEST"
+		HELPER_SELF="$fake" phones
+	done
+	check "phones: nothing else is taken" no "$(yes_no test -e "$ROOT/touched")"
+	public=10.0.0.4 VC2_HOST=localhost
+	check "phones: behind a router the name of the server" localhost "$(phones_address)"
+	phones_do remove "$(key 2)" >/dev/null
+	phones_do remove "$(key 3)" >/dev/null
+	check "phones: off with the last one" no "$(yes_no test -e "$PHONES_CONF")"
+	exit "$failures"
+)
+failures=$?
+
 # --- fail2ban --------------------------------------------------------------
 setup_fail2ban >/dev/null
 check "fail2ban reads the log of the program" "logpath  = /home/me/.local/state/videocatcher-v2/videocatcher-v2.log" "$(grep ^logpath "$F2B_JAIL")"

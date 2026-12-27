@@ -53,6 +53,7 @@ type App struct {
 	exe       string                 // the file of this program
 	address   string                 // of the page at this computer, for a bookmark
 	openURL   func() (string, error) // an address that opens the page here; nil: there is none (tests)
+	phones    *phoneWay              // phones with the address of this server (wireguard.go)
 	signIn    *signIn                // password and devices of the page for others; nil without one
 	service   bool                   // runs as a service of a server: no icon, no browser
 	ended     chan struct{}          // closed when the program shall end
@@ -140,6 +141,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	a.speed = newSpeedControl(a.cfg.SpeedPercent, float64(a.cfg.MeasuredSpeed), a.logger)
 	a.queue.proxy = a.speed.ProxyURL
+	a.phones = newPhoneWay(a.paths.DataDir, a.speed.OnlyIPv4)
 	go a.measureSpeed(ctx)
 	if err := a.queue.load(); err != nil {
 		a.logError(err)

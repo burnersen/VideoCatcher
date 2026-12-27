@@ -398,6 +398,7 @@ func (d *farDoor) handler() http.Handler {
 	}))
 	mux.HandleFunc("POST /api/second", d.signedIn(requireJSON(d.second)))
 	mux.HandleFunc("POST /api/password", d.signedIn(requireJSON(d.newPassword)))
+	mux.HandleFunc("POST /api/phones", d.signedIn(requireJSON(d.phones)))
 	mux.HandleFunc("GET /file/{token}/{name}", d.a.links.serve) // the token is the key (filelinks.go)
 	mux.HandleFunc("POST /api/call/{method}", d.signedIn(requireJSON(serveCall(remotePage{d.a}, true, d.a.logger))))
 	mux.HandleFunc("POST /api/extension", d.signedIn(requireJSON(d.a.serveExtension)))

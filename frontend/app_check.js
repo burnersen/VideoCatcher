@@ -9,7 +9,7 @@ const path = require("path");
 const { loadPage, check, done, dist, target } = require("./check_harness");
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const js = ["app.js", "jobs.js", "repair.js", "picker.js", "device.js", "account.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
+const js = ["app.js", "jobs.js", "repair.js", "picker.js", "device.js", "account.js", "wireguard.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
 const css = fs.readFileSync(path.join(dist, "style.css"), "utf8");
 const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8") + fs.readFileSync(path.join(__dirname, "..", "page.go"), "utf8");
 
@@ -768,6 +768,45 @@ function backend(over) {
       await x.ui.changePassword({ preventDefault() {} });
       check("account: set at the server without the old one", b.calls.some((c) => JSON.stringify(c) === JSON.stringify(["NewServerPassword", "Jo", "a new password", true])) && x.el("pw-new").value === "");
     }
+  }
+
+  // A phone with the address of the server: made in the background, shown
+  // once, and forgotten by the page when it is closed.
+  {
+    const b = backend();
+    const first = b.Initial;
+    b.Initial = async () => Object.assign(await first(), { remote: true, server: true });
+    const x = loadPage(b);
+    await x.docListeners.DOMContentLoaded();
+    x.ui.openSettings();
+    const asked = [];
+    const phone = { name: "A <b>", key: "KEY=", last: 0 };
+    x.ui.askServer = async (_, what) => {
+      asked.push(what);
+      if (what.what === "add") return what.password === "right" ? { ok: true, token: "T" } : { ok: false, code: "wrong", why: "" };
+      if (what.what === "made") return asked.filter((a) => a.what === "made").length < 3 ? { ok: true, busy: true } : { ok: true, config: "CONFIG", picture: "<svg/>", key: "KEY=", address: "203.0.113.7", port: "51820" };
+      if (what.what === "remove") return { ok: true, can: true, phones: [] };
+      if (asked.filter((a) => a.what === "state").length > 2) phone.last = 1700000000;
+      return { ok: true, can: true, phones: [phone] };
+    };
+    x.ui.pausePhones = async () => {};
+    x.el("phones-password").value = "wrong";
+    await x.ui.addPhone({ preventDefault() {} });
+    check("phone: a wrong password is said", x.el("phones-says").textContent === x.t("wg.err.wrong") && x.el("phones-new").hidden);
+    x.el("phones-password").value = "right";
+    await x.ui.addPhone({ preventDefault() {} });
+    check("phone: picture and port are shown", !x.el("phones-new").hidden && x.el("phones-picture").src.includes("svg") && x.el("phones-port").textContent.includes("51820") && x.el("phones-password").value === "");
+    await x.el("phones-copy").click();
+    check("phone: its text copied", x.copied.includes("CONFIG"));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    await new Promise((go) => { setImmediate(go); });
+    check("phone: connected is said with the address", x.el("phones-says").textContent.includes("203.0.113.7"));
+    check("phone: names are shown as text", x.el("phones-list").innerHTML.includes("A &lt;b&gt;"));
+    x.ui.clearPhone();
+    check("phone: the key is gone from the page", x.ui.phoneNew === null && !x.el("phones-picture").src.includes("svg"));
+    x.ui.askServer = async () => ({ ok: true, can: false });
+    await x.ui.lookPhones();
+    check("phone: a setup of before is said", x.el("phones-says").textContent === x.t("wg.old") && x.el("phones-form").hidden);
   }
 
   // After a break the page shows what Go has now and keeps the form.

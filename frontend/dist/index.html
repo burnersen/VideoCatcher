@@ -380,6 +380,36 @@
       </form>
       <p id="second-says" class="says" role="status"></p>
     </details>
+    <details id="phones-box" class="part" hidden>
+      <summary data-i18n="wg.title"></summary>
+      <p id="phones-hint" class="hint-small" data-i18n="wg.hint"></p>
+      <ul id="phones-list" class="phones"></ul>
+      <form id="phones-form">
+        <div class="opt">
+          <label for="phones-name" data-i18n="wg.name"></label>
+          <input id="phones-name" type="text" autocomplete="off" maxlength="40" placeholder="iPhone">
+        </div>
+        <div class="opt">
+          <label for="phones-password" data-i18n="second.password"></label>
+          <input id="phones-password" type="password" autocomplete="current-password" maxlength="200" required>
+        </div>
+        <button id="phones-go" type="submit" data-i18n="wg.add"></button>
+      </form>
+      <div id="phones-new" hidden>
+        <ol class="steps">
+          <li><span data-i18n="wg.step1"></span> <a href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank" rel="noopener noreferrer" data-i18n="us.app"></a></li>
+          <li id="phones-scan"><span data-i18n="wg.stepScan"></span>
+            <img id="phones-picture" class="qr big" alt="" width="280" height="280"></li>
+          <li id="phones-here"><span id="phones-here-text"></span>
+            <span class="two"><button id="phones-file" type="button" class="small" data-i18n="wg.file"></button>
+              <button id="phones-copy" type="button" class="small" data-i18n="wg.copy"></button></span></li>
+          <li data-i18n="wg.step3"></li>
+        </ol>
+        <p id="phones-port" class="hint-small"></p>
+        <button id="phones-done" type="button" class="ghost small" data-i18n="wg.done"></button>
+      </div>
+      <p id="phones-says" class="says" role="status"></p>
+    </details>
     <section id="set-error" class="notice error" role="alert" hidden>
       <p id="set-error-msg" class="msg"></p>
       <p id="set-error-hint" class="hint"></p>
@@ -477,6 +507,7 @@
   <script src="picker.js"></script>
   <script src="device.js"></script>
   <script src="account.js"></script>
+  <script src="wireguard.js"></script>
   <script src="send.js"></script>
 </body>
 </html>

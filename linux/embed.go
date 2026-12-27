@@ -6,9 +6,14 @@
 // file sets up a server (install_other.go).
 package linux
 
-import _ "embed" // the script below
+import _ "embed" // the scripts below
 
 // Setup is setup.sh as it was when the program was built.
 //
 //go:embed setup.sh
 var Setup []byte
+
+// WireGuard is the part of the setup that connects phones, beside it.
+//
+//go:embed wireguard.sh
+var WireGuard []byte
