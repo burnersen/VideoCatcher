@@ -219,8 +219,8 @@ phones_add() {
 	for number in {2..254}; do
 		grep -qxF "AllowedIPs = $net.$number/32" "$PHONES_CONF" || break
 	done
+	phones_tell "$1" allowed-ips "$net.$number/32"
 	printf '\n[Peer]\nPublicKey = %s\nAllowedIPs = %s.%s/32\n' "$1" "$net" "$number" >>"$PHONES_CONF"
-	phones_apply
 	ok "A phone may connect: $net.$number"
 }
 
@@ -236,22 +236,20 @@ phones_remove() {
 	cat "$rest" >"$PHONES_CONF"
 	rm -f "$rest"
 	if grep -q '^\[Peer\]' "$PHONES_CONF"; then
-		phones_apply
+		phones_tell "$1" remove
 		ok "The phone is out"
 	else
 		phones_off
 	fi
 }
 
-# phones_apply: the file counts, without cutting off the other phones.
-phones_apply() {
+# phones_tell KEY WHAT...: tells the running WireGuard about one phone, without
+# cutting off the others. Never through a file (wg syncconf): AppArmor on
+# Ubuntu 26.04 lets wg read none outside of /etc/wireguard.
+phones_tell() {
 	[[ -n "$ROOT" ]] && return 0
 	phones_running
-	local peers
-	peers="$(mktemp)"
-	wg-quick strip "$PHONES_IF" >"$peers"
-	wg syncconf "$PHONES_IF" "$peers"
-	rm -f "$peers"
+	wg set "$PHONES_IF" peer "$@"
 }
 
 # phones_off: everything as before; only the packages stay.
