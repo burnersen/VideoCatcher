@@ -15,6 +15,7 @@
 //	server.go    the local page: which methods it may call, its files
 //	guard.go     who may use the page at this computer
 //	signin.go    the page for other devices: password, sessions
+//	totp.go      its second step, a code from an app (only when switched on)
 //	extension.go  videos the extension of another device sends to this server
 //	watchdog.go  a service that does not answer any more starts again
 //	events.go    what the program tells the open pages
@@ -171,6 +172,9 @@ func serve(paths appPaths, logger *slog.Logger, args []string, service bool) err
 	if err != nil {
 		return err
 	}
+	if app.cfg.ServerAddress != "" {
+		app.signIn = newSignIn(paths.DataDir) // before the first page asks for it
+	}
 	local := newHTTPServer(app.serveStart(key, app.localHandler(g)), logger)
 	failed := make(chan error, 2)
 	run := func(s *http.Server, l net.Listener) {
@@ -188,7 +192,7 @@ func serve(paths appPaths, logger *slog.Logger, args []string, service bool) err
 			// The page of this computer still works and shows why.
 			app.logError(userError(err, "The page for other devices could not open "+addr, "Another program uses this address. Change serverAddress in the settings file."))
 		} else {
-			door := &farDoor{a: app, hosts: app.cfg.ServerHosts, in: newSignIn(paths.DataDir)}
+			door := &farDoor{a: app, hosts: app.cfg.ServerHosts, in: app.signIn}
 			s := newHTTPServer(door.handler(), logger)
 			go run(s, far)
 			defer s.Close() // see above

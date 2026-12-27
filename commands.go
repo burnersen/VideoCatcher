@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,9 +50,12 @@ func complain(err error) int {
 }
 
 // passwordCommand asks for the password of the page for other devices, or
-// reads it from stdin (--password-stdin, for the setup).
+// reads it from stdin (--password-stdin, for the setup). --second-off
+// switches the second step off with it, for a phone that is gone.
 func passwordCommand(paths appPaths, args []string) int {
 	out := console()
+	secondOff := slices.Contains(args, "--second-off")
+	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--second-off" })
 	var pw string
 	if len(args) == 1 && args[0] == "--password-stdin" {
 		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 4<<10))
@@ -87,10 +91,13 @@ func passwordCommand(paths appPaths, args []string) int {
 	if err := os.MkdirAll(paths.DataDir, 0o700); err != nil {
 		return complain(fileError(err, "create the folder", paths.DataDir))
 	}
-	if err := setPassword(paths.DataDir, pw); err != nil {
+	if err := setPassword(paths.DataDir, pw, secondOff); err != nil {
 		return complain(err)
 	}
 	fmt.Fprintln(out, "The password is set. Every device has to sign in again.") // ignore: nobody listens
+	if name := newSignIn(paths.DataDir).userName(); name != "" {
+		fmt.Fprintln(out, "The user name is: "+name) // ignore: nobody listens
+	}
 	return 0
 }
 

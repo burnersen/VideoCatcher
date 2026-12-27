@@ -16,13 +16,22 @@
   <main>
     <h1>VideoCatcher-v2</h1>
     <form id="form">
-      <input type="text" name="username" autocomplete="username" value="VideoCatcher-v2" hidden>
+      <label id="label0" for="username">User name</label>
+      <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" required autofocus>
       <label id="label" for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" required autofocus>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <div id="step2" hidden>
+        <label id="label2" for="code">Code</label>
+        <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20">
+      </div>
       <button id="go" type="submit">Sign in</button>
       <p id="error" role="alert"></p>
       <p id="note"></p>
     </form>
+    <details id="forgot">
+      <summary></summary>
+      <ol></ol>
+    </details>
   </main>
   <script src="/signin.js"></script>
 </body>

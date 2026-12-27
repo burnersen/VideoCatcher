@@ -74,7 +74,7 @@ export async function sendToServer({ browser, program, site, look }) {
     const first = await until(async () => { const s = await see(); return s.stop ? s : null; }, 10000);
     if (!first || first.status || !first.helper || first.server !== program.door.url) return fail("not signed in, but the window says " + JSON.stringify(first || await see()));
     far = await browser.open(program.door.url + "/");
-    await far.inPage(`document.getElementById("password").value = ${JSON.stringify(password)}; document.getElementById("form").requestSubmit();`);
+    await far.inPage(`document.getElementById("username").value = "test"; document.getElementById("password").value = ${JSON.stringify(password)}; document.getElementById("form").requestSubmit();`);
     if (!await until(() => far.inPage(`return !!document.getElementById("link") && document.title;`).catch(() => ""), 15000)) return fail("signing in does not lead to the page");
     await tab.popup(`document.getElementById("to-server").click();`);
     const now = await until(async () => { const s = await see(); return s.status && s.check === "yes" ? s : null; }, 60000);

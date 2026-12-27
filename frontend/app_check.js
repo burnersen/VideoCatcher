@@ -9,7 +9,7 @@ const path = require("path");
 const { loadPage, check, done, dist, target } = require("./check_harness");
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const js = ["app.js", "jobs.js", "repair.js", "picker.js", "device.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
+const js = ["app.js", "jobs.js", "repair.js", "picker.js", "device.js", "account.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
 const css = fs.readFileSync(path.join(dist, "style.css"), "utf8");
 const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8") + fs.readFileSync(path.join(__dirname, "..", "page.go"), "utf8");
 
@@ -745,6 +745,29 @@ function backend(over) {
     check("logins: shown as text", x.el("login-list").innerHTML.includes("exa&lt;mple.org"));
     await x.el("bookmark-copy").click();
     check("bookmark copied", (x.copied[0] || "").startsWith("javascript:"));
+  }
+
+  // Name, password and second step: what is shown where.
+  {
+    for (const [where, extra, want] of [["another device", { remote: true, server: true, serverUser: "Jo" }, [false, false, false, true]],
+      ["the server itself", { server: true, serverUser: "Jo" }, [false, true, true, false]], ["a computer without a server", {}, [true, true, false, true]]]) {
+      const b = backend();
+      const first = b.Initial;
+      b.Initial = async () => Object.assign(await first(), extra);
+      b.NewServerPassword = async (...a) => { b.calls.push(["NewServerPassword", ...a]); };
+      const x = loadPage(b);
+      await x.docListeners.DOMContentLoaded();
+      x.ui.openSettings();
+      check(`account, ${where}: what is shown`, JSON.stringify(["password-box", "second-box", "pw-old-box", "pw-off-box"].map((id) => !!x.el(id).hidden)) === JSON.stringify(want));
+      if (!extra.server || extra.remote) continue;
+      check("account: the name is shown", x.el("pw-user").value === "Jo");
+      x.el("pw-new").value = "a new password"; x.el("pw-again").value = "another password";
+      await x.ui.changePassword({ preventDefault() {} });
+      check("account: two different ones are not taken", !b.calls.some((c) => c[0] === "NewServerPassword") && x.el("pw-says").textContent.includes("not the same"));
+      x.el("pw-again").value = "a new password"; x.el("pw-off").checked = true;
+      await x.ui.changePassword({ preventDefault() {} });
+      check("account: set at the server without the old one", b.calls.some((c) => JSON.stringify(c) === JSON.stringify(["NewServerPassword", "Jo", "a new password", true])) && x.el("pw-new").value === "");
+    }
   }
 
   // After a break the page shows what Go has now and keeps the form.

@@ -90,12 +90,44 @@ Besides the tick in the extension there are two ways, both kept on the server on
 Some sites, YouTube above all, let servers in less gladly than a line at home. Then a login helps, or a
 download on your own PC.
 
+### Signing in: name, password, second step
+
+- **User name and password:** **Settings**, **Change user name and password**. Until you set a name there, every name is
+  taken. The device in your hand stays signed in, every other one has to sign in again. A device stays signed in as
+  long as you use it at least every 30 days.
+- **Second step (2FA), if you like:** **Settings**, **Second step when signing in (2FA)**, **Set up**. Scan the picture
+  with an authenticator app (Passwords on the iPhone, Google Authenticator, or any other for TOTP codes); on the phone
+  itself tap **Open in the app on this device**. Type the code it shows, and signing in asks for one from then on. Keep
+  the eight spare codes somewhere else than on the phone: each works once in place of a code.
+
+### Forgotten the password, or the phone is gone
+
+Whoever can use the server itself gets in again. Videos and settings stay. The sign-in page says this too.
+
+**With a desktop (remote desktop),** without any command:
+
+1. Go to the server's desktop as the user VideoCatcher-v2 runs as, and open `http://127.0.0.1:47924` in its browser.
+   This page needs no password.
+2. Open **Settings**, **Change user name and password**. The name is shown; the old password is not asked for.
+3. Type a new password twice. If the phone with the codes is gone as well, and the spare codes too, tick **The phone with
+   the codes is gone**: that switches the second step off.
+4. **Save**. All devices have to sign in again. Set the second step up anew if you want it.
+
+**In a terminal (SSH):**
+
+```bash
+sudo videocatcher-v2 setup password
+```
+
+It asks for a new password, and whether you still have the app or a spare code; answer `n` to switch the second step off.
+At the end it says the user name.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `videocatcher-v2 setup status` | What runs, where, and how many addresses are blocked |
-| `videocatcher-v2 setup password` | A new password; every device has to sign in again |
+| `videocatcher-v2 setup password` | A new password; every device has to sign in again. On the page: **Settings**, **Change user name and password** |
 | `videocatcher-v2 setup update` | The newest version, checked against the checksums of the release. **Update now** on the page does the same, and with a tick in the settings it happens by itself |
 | `videocatcher-v2 setup back` | The version of before the last update |
 | `videocatcher-v2 setup` | The whole setup again, with your answers as suggestions |
@@ -107,7 +139,8 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
 
 - The program itself listens on `127.0.0.1` only. From outside there is only Caddy with HTTPS.
 - The password is kept as an Argon2id hash. Wrong ones slow down per address, and after 8 in 10 minutes
-  fail2ban blocks the address for an hour.
+  fail2ban blocks the address for an hour. Wrong codes of the second step count the same, and a code works only once.
+- The secret of the second step lies in a file only the program's user can read; the spare codes are kept as hashes.
 - A download link for a device is made when you tap, is good for that one file, and for a limited time.
 - Logins of sites are files only the program's user can read. They never go back to a page.
 

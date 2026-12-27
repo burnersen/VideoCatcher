@@ -71,7 +71,7 @@ function loadPage(backend, language, opts) {
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
   });
-  for (const file of ["i18n.js", "app.js", "jobs.js", "repair.js", "picker.js", "device.js", "send.js"]) {
+  for (const file of ["i18n.js", "app.js", "jobs.js", "repair.js", "picker.js", "device.js", "account.js", "send.js"]) {
     vm.runInContext(fs.readFileSync(path.join(dist, file), "utf8"), context, { filename: file });
   }
   const runTimers = async () => { while (timers.length) await timers.shift()(); };
