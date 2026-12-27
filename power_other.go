@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -75,11 +76,12 @@ type awake struct {
 	mu    sync.Mutex
 	on    bool
 	conns []*dbus.Conn
+	file  int // logind's answer; -1: none
 	want  chan bool
 }
 
 func newAwake() *awake {
-	a := &awake{want: make(chan bool, 1)}
+	a := &awake{want: make(chan bool, 1), file: -1}
 	go func() {
 		for on := range a.want {
 			a.set(on)
@@ -115,19 +117,23 @@ func (a *awake) set(on bool) {
 			c.Close() // ignore: gone is what it should be
 		}
 		a.conns = nil
+		if a.file >= 0 {
+			unix.Close(a.file) // ignore: gone is what it should be
+			a.file = -1
+		}
 		return
 	}
 	const why = "Downloads are running"
 	// Each one that is not there is no harm: the computer then sleeps as
 	// it always did.
 	if c, err := dbus.ConnectSystemBus(); err == nil {
-		// The answer is a file that holds the wish as long as it is open;
-		// the connection owns it.
-		if busCall(c, loginDest, loginPath, loginIface+"Inhibit", "idle", displayName, why, "block").Err == nil {
-			a.conns = append(a.conns, c)
-		} else {
-			c.Close() // ignore: not needed
+		// The answer is a file that holds the wish as long as it is open.
+		var fd dbus.UnixFD
+		if busCall(c, loginDest, loginPath, loginIface+"Inhibit", "idle", displayName, why, "block").Store(&fd) == nil {
+			unix.CloseOnExec(int(fd)) // else a running yt-dlp would hold it too
+			a.file = int(fd)
 		}
+		c.Close() // ignore: the file is all that counts
 	}
 	if c, err := dbus.ConnectSessionBus(); err == nil {
 		const suspend = uint32(4) // GNOME: no sleep; the screen may go off

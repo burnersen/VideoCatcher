@@ -42,6 +42,10 @@ type trayIcon struct {
 // hasDesktop says whether this program was started inside a desktop.
 func hasDesktop() bool { return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" }
 
+// noPanic: the library panics when the message bus of the desktop is gone
+// (the user signs out). An icon is no reason to end downloads.
+func noPanic() { recover() }
+
 func newTray(onOpen, onQuit func()) (*trayIcon, error) {
 	if !hasDesktop() {
 		return nil, errors.New("no desktop")
@@ -53,6 +57,7 @@ func newTray(onOpen, onQuit func()) (*trayIcon, error) {
 	t := &trayIcon{texts: defaultTrayTexts(), conn: conn, shown: map[uint32]bool{}, onOpen: onOpen}
 	ready := make(chan struct{})
 	start, end := systray.RunWithExternalLoop(func() {
+		defer noPanic()
 		systray.SetIcon(trayPNG)
 		systray.SetTitle(displayName)
 		systray.SetTooltip(displayName)
@@ -118,6 +123,7 @@ func (t *trayIcon) clicks() {
 
 // SetTexts changes the words of menu, tooltip and messages.
 func (t *trayIcon) SetTexts(x TrayTexts) {
+	defer noPanic()
 	t.mu.Lock()
 	t.texts = x
 	t.mu.Unlock()
@@ -136,6 +142,7 @@ func (t *trayIcon) Show(tip string, tell bool) error {
 }
 
 func (t *trayIcon) SetTip(tip string) {
+	defer noPanic()
 	t.mu.Lock()
 	same := t.tip == tip
 	t.tip = tip

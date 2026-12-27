@@ -32,8 +32,15 @@ sudo cp "$root" /usr/local/share/ca-certificates/caddy-test.crt
 sudo update-ca-certificates >/dev/null
 sudo ufw allow 22/tcp >/dev/null
 sudo ufw --force enable >/dev/null
-# No certificate of Let's Encrypt for a name that does not exist: Caddy's own.
-sudo mkdir -p /etc/systemd/system/caddy.service.d
+# own_certificate: Let's Encrypt gives none for a name that does not exist, so
+# after a setup the site gets one of Caddy's own.
+own_certificate() {
+	sudo sed -i "s/^$host {\$/&\n\ttls internal/" /etc/caddy/videocatcher-v2.caddy
+	grep -q 'tls internal' /etc/caddy/videocatcher-v2.caddy
+	sudo systemctl reload caddy
+	for _ in $(seq 1 30); do curl -s -o /dev/null "$url/" && return; sleep 1; done
+	return 1
+}
 
 echo "--- setup"
 answers="$work/tty"
@@ -41,6 +48,7 @@ mkfifo "$answers"
 exec 9<>"$answers"
 printf '%s\n' "" "$HOME/Filme von mir" "$other" "$host" "kurz" "drei kleine Worte" "drei kleine Worte" >&9
 sudo VC2_TTY="$answers" "$program" setup
+own_certificate
 test -x /usr/local/bin/videocatcher-v2
 check "the service runs as the user" "$USER" "$(ps -o user= -p "$(systemctl show -p MainPID --value videocatcher-v2)")"
 check "the other site goes on" "the other program" "$(curl -sS "https://$other/")"
@@ -114,6 +122,7 @@ videocatcher-v2 status
 check "still signed in, the list is there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
 printf '\n\n\n' >&9 # user, folder, host as they are
 sudo VC2_TTY="$answers" "$program" setup
+own_certificate
 check "setup once more: nothing doubled" 4 "$(wc -l </etc/caddy/Caddyfile)"
 printf 'ein neues Passwort\nein neues Passwort\n' >&9
 sudo VC2_TTY="$answers" videocatcher-v2 setup password

@@ -20,6 +20,14 @@ const hostName = "de.burnersen.videocatcher_v2";
 const windows = process.platform === "win32";
 const dot = windows ? ".exe" : "";
 
+// File by file: fs.cpSync ends Node on Windows without a word when a folder
+// has a letter like the \u00dc (Node 22).
+function copyPrograms(from, to) {
+  if (!fs.existsSync(path.join(from, "tools.json"))) return;
+  fs.mkdirSync(path.join(to, "bin"), { recursive: true });
+  for (const f of ["tools.json", ...fs.readdirSync(path.join(from, "bin")).map((n) => path.join("bin", n))]) fs.copyFileSync(path.join(from, f), path.join(to, f));
+}
+
 export async function startProgram({ root, work, run, out, profile, chromium, onPage }) {
   const home = path.join(run, "Video Catcher \u00dcbung"), data = path.join(home, "data"), bin = path.join(data, "bin");
   fs.mkdirSync(bin, { recursive: true });
@@ -31,7 +39,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   // What was fetched is kept for the next run in the same folder; the
   // program checks it as its own.
   const kept = path.join(work, "programs");
-  if (fs.existsSync(kept)) fs.cpSync(kept, data, { recursive: true });
+  copyPrograms(kept, data);
 
   // The browsers start the helper with what they were started with themselves.
   process.env.VIDEOCATCHER_V2_HOME = home;
@@ -96,8 +104,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
     await sleep(1000);
   }
   console.log(`programs ready after ${Math.round((Date.now() - began) / 1000)} s`);
-  fs.mkdirSync(kept, { recursive: true });
-  for (const f of ["bin", "tools.json"]) fs.cpSync(path.join(data, f), path.join(kept, f), { recursive: true });
+  copyPrograms(data, kept);
 
   // The extension is allowed the way a user does it.
   if (page) {
