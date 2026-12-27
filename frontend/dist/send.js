@@ -50,7 +50,10 @@ function bookmarkScript(home, done) {
     // the address of the page is still worth sending
   }
   const lang = navigator.language || "";
-  const address = home + "#send=" + encodeURIComponent(JSON.stringify({
+  // The Shortcuts app looks for the address in a text, and may end it at a
+  // bracket or an apostrophe (every browser's name has brackets).
+  const strict = (text) => encodeURIComponent(text).replace(/[!'()*~]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  const address = home + "#send=" + strict(JSON.stringify({
     page: location.href, title: document.title.slice(0, 250), links, frames, agent: navigator.userAgent,
     language: lang.includes("-") ? lang + "," + lang.split("-")[0] + ";q=0.9" : lang,
   }));
