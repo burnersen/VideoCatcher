@@ -19,7 +19,9 @@ package main
 // files are checked against it; a file that changed is downloaded again.
 
 import (
+	"archive/tar"
 	"archive/zip"
+	"bufio"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -37,6 +39,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/ulikunitz/xz"
 )
 
 //go:embed runtime.json
@@ -218,47 +222,95 @@ func fileSHA256(p string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// extractFiles unpacks exactly the wanted files from a ZIP archive into dir
-// and returns their SHA-256 by file name. An archive usually has one root
-// folder ("ffmpeg-n9.0.2-.../bin/ffmpeg.exe"); a wanted path matches with or
-// without it. Each file goes through ".part", so an interrupted unpack never
-// leaves half a program behind.
-func extractFiles(zipPath, dir string, wanted []string) (map[string]string, error) {
-	zr, err := zip.OpenReader(zipPath)
-	if err != nil {
-		return nil, fileError(err, "open the archive", zipPath)
-	}
-	defer zr.Close()
-
+// extractFiles unpacks exactly the wanted files from an archive (ZIP, or
+// .tar.xz as the Linux builds have it) into dir and returns their SHA-256 by
+// file name. An archive usually has one root folder
+// ("ffmpeg-n9.0.2-.../bin/ffmpeg.exe"); a wanted path matches with or without
+// it. Each file goes through ".part", so an interrupted unpack never leaves
+// half a program behind.
+func extractFiles(archive, dir string, wanted []string) (map[string]string, error) {
 	found := map[string]string{}
-	for _, f := range zr.File {
-		name := filepath.ToSlash(f.Name)
+	take := func(name string, open func() (io.ReadCloser, error)) error {
+		name = strings.TrimPrefix(filepath.ToSlash(name), "./")
+		_, belowRoot, _ := strings.Cut(name, "/")
 		for _, w := range wanted {
-			_, belowRoot, _ := strings.Cut(name, "/")
 			if name != w && belowRoot != w {
 				continue
 			}
-			base := path.Base(w)
-			sum, err := extractZipEntry(f, filepath.Join(dir, base))
+			r, err := open()
 			if err != nil {
-				return nil, err
+				return fmt.Errorf("open %s in the archive: %w", name, err)
 			}
-			found[base] = sum
+			sum, err := extractOne(r, filepath.Join(dir, path.Base(w)))
+			r.Close() // read only: a broken archive shows in the copy
+			if err != nil {
+				return err
+			}
+			found[path.Base(w)] = sum
 		}
+		return nil
+	}
+	each := eachInZip
+	if strings.HasSuffix(archive, ".tar.xz") {
+		each = eachInTarXZ
+	}
+	if err := each(archive, func() bool { return len(found) == len(wanted) }, take); err != nil {
+		return nil, err
 	}
 	if len(found) != len(wanted) {
-		return nil, fmt.Errorf("only %d of %d programs found in %s", len(found), len(wanted), filepath.Base(zipPath))
+		return nil, fmt.Errorf("only %d of %d programs found in %s", len(found), len(wanted), filepath.Base(archive))
 	}
 	return found, nil
 }
 
-func extractZipEntry(f *zip.File, dest string) (string, error) {
-	rc, err := f.Open()
-	if err != nil {
-		return "", fmt.Errorf("open %s in the archive: %w", f.Name, err)
-	}
-	defer rc.Close()
+type takeFile func(name string, open func() (io.ReadCloser, error)) error
 
+func eachInZip(archive string, _ func() bool, take takeFile) error {
+	zr, err := zip.OpenReader(archive)
+	if err != nil {
+		return fileError(err, "open the archive", archive)
+	}
+	defer zr.Close() // read only
+	for _, f := range zr.File {
+		if err := take(f.Name, f.Open); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// eachInTarXZ stops as soon as done says so: unpacking the rest of the
+// archive would take seconds for nothing.
+func eachInTarXZ(archive string, done func() bool, take takeFile) error {
+	f, err := os.Open(archive)
+	if err != nil {
+		return fileError(err, "open the archive", archive)
+	}
+	defer f.Close() // read only
+	xr, err := xz.NewReader(bufio.NewReaderSize(f, 1<<20))
+	if err != nil {
+		return fileError(err, "open the archive", archive)
+	}
+	tr := tar.NewReader(xr)
+	for !done() {
+		h, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fileError(err, "read the archive", archive)
+		}
+		if h.Typeflag != tar.TypeReg {
+			continue
+		}
+		if err := take(h.Name, func() (io.ReadCloser, error) { return io.NopCloser(tr), nil }); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func extractOne(rc io.Reader, dest string) (string, error) {
 	part := dest + ".part"
 	out, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 	if err != nil {

@@ -289,7 +289,7 @@ func finalExtension(name string, o DownloadOptions) string {
 	case o.Quality == "audio" && o.FormatID == "" && o.AudioFormat != "best":
 		ext = o.AudioFormat
 	case o.Quality != "audio" && o.Container != "auto":
-		ext = o.Container
+		ext = o.containerExt()
 	}
 	if ext == "" {
 		return name

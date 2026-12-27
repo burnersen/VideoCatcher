@@ -24,7 +24,7 @@ import (
 type DownloadOptions struct {
 	Quality        string `json:"quality"`        // best, 2160, 1440, 1080, 720, 480, 360, audio; from the extension any number of lines
 	FormatID       string `json:"formatId"`       // a format picked from the list; wins over Quality
-	Container      string `json:"container"`      // auto, mp4, mkv, webm
+	Container      string `json:"container"`      // auto, mp4, phone (MP4 every phone plays), mkv, webm
 	AudioFormat    string `json:"audioFormat"`    // for audio only: best, mp3, m4a, opus, flac, wav
 	AudioQuality   string `json:"audioQuality"`   // best, 320, 256, 192, 128 (kbit/s)
 	SubLangs       string `json:"subLangs"`       // e.g. "de,en" or "all"; empty means none
@@ -49,7 +49,7 @@ type DownloadOptions struct {
 // same lists (Choices), so they cannot drift apart.
 var (
 	qualityChoices      = []string{"best", "2160", "1440", "1080", "720", "480", "360", "audio"}
-	containerChoices    = []string{"auto", "mp4", "mkv", "webm"}
+	containerChoices    = []string{"auto", "mp4", "phone", "mkv", "webm"}
 	audioFormatChoices  = []string{"best", "mp3", "m4a", "opus", "flac", "wav"}
 	audioQualityChoices = []string{"best", "320", "256", "192", "128"}
 	subModeChoices      = []string{"none", "embed", "file", "both"}
@@ -144,6 +144,14 @@ func (o DownloadOptions) validate() error {
 		return err
 	}
 	return o.checkFileName()
+}
+
+// containerExt is the ending of the chosen file format.
+func (o DownloadOptions) containerExt() string {
+	if o.Container == "phone" {
+		return "mp4"
+	}
+	return o.Container
 }
 
 // checkFileName checks a name the user typed for one download. It is a
@@ -371,6 +379,11 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 	default:
 		a = append(a, "-f", "bv*+ba/b")
 		sort := []string{}
+		if o.Container == "phone" {
+			// H.264 counts more than the number of lines: an iPhone shows
+			// nothing of a VP9, and only the newest play AV1.
+			sort = append(sort, "vcodec:h264")
+		}
 		if o.Quality != "best" {
 			// Prefer this height or lower, but still take a larger one
 			// rather than fail when nothing smaller exists.
@@ -379,12 +392,15 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 		if o.Container == "mp4" {
 			sort = append(sort, "ext:mp4:m4a") // H.264 and AAC: plays everywhere, no conversion
 		}
+		if o.Container == "phone" {
+			sort = append(sort, "acodec:aac", "ext:mp4:m4a")
+		}
 		if len(sort) > 0 {
 			a = append(a, "-S", strings.Join(sort, ","))
 		}
 	}
 	if !audioOnly && o.Container != "auto" {
-		a = append(a, "--merge-output-format", o.Container, "--remux-video", o.Container)
+		a = append(a, "--merge-output-format", o.containerExt(), "--remux-video", o.containerExt())
 	}
 
 	if o.SubMode != "none" {

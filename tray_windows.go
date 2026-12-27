@@ -4,11 +4,9 @@
 
 package main
 
-// The icon in the notification area, shown while the window is closed but
-// downloads go on. Wails v2 has none of its own, so this is plain Win32: a
-// hidden window of its own on a thread of its own receives the clicks.
-// Left click opens the window again, the right-click menu has "Open" and
-// "Quit".
+// The icon in the notification area, there as long as the program runs, in
+// plain Win32: a hidden window on a thread of its own receives the clicks.
+// Left click opens the page, the right-click menu has "Open" and "Quit".
 //
 // Calls from other threads go to that window with SendMessage, so the icon
 // is only ever changed on its own thread, and the caller learns whether it
@@ -130,22 +128,6 @@ type winMsg struct {
 	Time    uint32
 	Pt      struct{ X, Y int32 }
 	Private uint32
-}
-
-// TrayTexts come from the page, in its language.
-type TrayTexts struct {
-	Open         string `json:"open"`         // menu: open the window
-	Quit         string `json:"quit"`         // menu: quit VideoCatcher-v2
-	Running      string `json:"running"`      // tooltip while downloads run, "{n}" is their number
-	BalloonTitle string `json:"balloonTitle"` // once per run, when the window goes into the tray
-	BalloonText  string `json:"balloonText"`
-	// What happened while the window was away (notify.go): "{d}" downloads
-	// done, "{f}" failed, "{t}" the title of the one that failed.
-	AllDoneTitle string `json:"allDoneTitle"`
-	AllDoneText  string `json:"allDoneText"`
-	AllDoneBad   string `json:"allDoneBad"` // the text when some failed
-	FailedTitle  string `json:"failedTitle"`
-	FailedText   string `json:"failedText"`
 }
 
 type trayIcon struct {

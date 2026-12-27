@@ -13,7 +13,7 @@
       "source": "https://github.com/FFmpeg/FFmpeg/tree/74e4393595",
       "extract": ["bin/ffmpeg.exe", "bin/ffprobe.exe"],
       "urls": [
-        "https://github.com/burnersen/videocatcher-v2/releases/download/runtime-v1/ffmpeg-9.1-full_build.zip",
+        "https://github.com/burnersen/VideoCatcher/releases/download/runtime-v1/ffmpeg-9.1-full_build.zip",
         "https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-full_build.zip"
       ]
     },
@@ -29,8 +29,40 @@
       "source": "https://github.com/FFmpeg/FFmpeg/tree/b19b76de55",
       "extract": ["bin/ffmpeg.exe", "bin/ffprobe.exe"],
       "urls": [
-        "https://github.com/burnersen/videocatcher-v2/releases/download/runtime-v1/ffmpeg-n9.1-7-gb19b76de55-winarm64-gpl-9.1.zip",
+        "https://github.com/burnersen/VideoCatcher/releases/download/runtime-v1/ffmpeg-n9.1-7-gb19b76de55-winarm64-gpl-9.1.zip",
         "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-winarm64-gpl-9.1.zip"
+      ]
+    },
+    {
+      "tool": "ffmpeg",
+      "platform": "linux/amd64",
+      "name": "FFmpeg n9.1-7-gb19b76de55",
+      "file": "ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz",
+      "size": 64532092,
+      "sha256": "1baa4ab43583a6c9882e7c7e61ed3bf16f8f09254c9a4265d616c30fe1fdf173",
+      "license": "GPL-3.0-or-later",
+      "build": "https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-11-30-12-45",
+      "source": "https://github.com/FFmpeg/FFmpeg/tree/b19b76de55",
+      "extract": ["bin/ffmpeg", "bin/ffprobe"],
+      "urls": [
+        "https://github.com/burnersen/cryptbridge-v2/releases/download/ffmpeg-9.1/ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz",
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linux64-gpl-9.1.tar.xz"
+      ]
+    },
+    {
+      "tool": "ffmpeg",
+      "platform": "linux/arm64",
+      "name": "FFmpeg n9.1-7-gb19b76de55",
+      "file": "ffmpeg-n9.1-7-gb19b76de55-linuxarm64-gpl-9.1.tar.xz",
+      "size": 54513760,
+      "sha256": "4d1269102e02fc809d6564c8c914b955e8210c7cda4a0ae6abaa8601a6388c0f",
+      "license": "GPL-3.0-or-later",
+      "build": "https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-11-30-12-45",
+      "source": "https://github.com/FFmpeg/FFmpeg/tree/b19b76de55",
+      "extract": ["bin/ffmpeg", "bin/ffprobe"],
+      "urls": [
+        "https://github.com/burnersen/cryptbridge-v2/releases/download/ffmpeg-9.1/ffmpeg-n9.1-7-gb19b76de55-linuxarm64-gpl-9.1.tar.xz",
+        "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n9.1-7-gb19b76de55-linuxarm64-gpl-9.1.tar.xz"
       ]
     },
     {
@@ -45,7 +77,7 @@
       "source": "https://github.com/denoland/deno/tree/v2.9.8",
       "extract": ["deno.exe"],
       "urls": [
-        "https://github.com/burnersen/videocatcher-v2/releases/download/runtime-v1/deno-x86_64-pc-windows-msvc.zip",
+        "https://github.com/burnersen/VideoCatcher/releases/download/runtime-v1/deno-x86_64-pc-windows-msvc.zip",
         "https://github.com/denoland/deno/releases/download/v2.9.8/deno-x86_64-pc-windows-msvc.zip"
       ]
     },
@@ -61,8 +93,40 @@
       "source": "https://github.com/denoland/deno/tree/v2.9.8",
       "extract": ["deno.exe"],
       "urls": [
-        "https://github.com/burnersen/videocatcher-v2/releases/download/runtime-v1/deno-aarch64-pc-windows-msvc.zip",
+        "https://github.com/burnersen/VideoCatcher/releases/download/runtime-v1/deno-aarch64-pc-windows-msvc.zip",
         "https://github.com/denoland/deno/releases/download/v2.9.8/deno-aarch64-pc-windows-msvc.zip"
+      ]
+    },
+    {
+      "tool": "deno",
+      "platform": "linux/amd64",
+      "name": "Deno 2.9.10",
+      "file": "deno-x86_64-unknown-linux-gnu.zip",
+      "size": 43006120,
+      "sha256": "8ce63c0f2940d01c56d01c24669876398f2308ace98791f0648e882e09cb2b63",
+      "license": "MIT",
+      "build": "https://github.com/denoland/deno/releases/tag/v2.9.10",
+      "source": "https://github.com/denoland/deno/tree/v2.9.10",
+      "extract": ["deno"],
+      "urls": [
+        "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-2.9.10/deno-x86_64-unknown-linux-gnu.zip",
+        "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-unknown-linux-gnu.zip"
+      ]
+    },
+    {
+      "tool": "deno",
+      "platform": "linux/arm64",
+      "name": "Deno 2.9.10",
+      "file": "deno-aarch64-unknown-linux-gnu.zip",
+      "size": 40843093,
+      "sha256": "1bd35139f9c0834e9b79d251584109cbe645954262f6378de313dae527d98e2c",
+      "license": "MIT",
+      "build": "https://github.com/denoland/deno/releases/tag/v2.9.10",
+      "source": "https://github.com/denoland/deno/tree/v2.9.10",
+      "extract": ["deno"],
+      "urls": [
+        "https://github.com/burnersen/cryptbridge-v2/releases/download/deno-2.9.10/deno-aarch64-unknown-linux-gnu.zip",
+        "https://github.com/denoland/deno/releases/download/v2.9.10/deno-aarch64-unknown-linux-gnu.zip"
       ]
     }
   ]

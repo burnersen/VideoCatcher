@@ -2,15 +2,28 @@
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
-//go:build windows
-
-// VideoCatcher-v2 is a window and download manager for yt-dlp: paste a link or
-// send it from the browser, choose quality and subtitles, watch the queue.
+// VideoCatcher-v2 is a download manager for yt-dlp: paste a link or send it
+// from the browser, choose quality and subtitles, watch the queue. The
+// program runs in the background, its page opens in the browser: on Windows
+// and Linux, and on a server for other devices.
 //
-// Where things are (template go-wails of dev-starterkit):
+// Where things are:
 //
-//	main.go      start of the window; a failed start shows a message box
-//	app.go       everything the page may call; small methods, one job each
+//	main.go      start and end; a failed start is said in a message
+//	commands.go  what can be done in a terminal (password, status, install, setup)
+//	single.go    one program per user; a second start hands over (lock_*.go)
+//	server.go    the local page: which methods it may call, its files
+//	guard.go     who may use the page at this computer
+//	signin.go    the page for other devices: password, sessions
+//	watchdog.go  a service that does not answer any more starts again
+//	events.go    what the program tells the open pages
+//	app.go       what runs from start to end, and what it tells
+//	page.go      everything the page may call; small methods, one job each
+//	remotepage.go  the same for another device, with narrower limits
+//	folders.go   choosing folders on the page
+//	filelinks.go finished videos on their way to the device with the page
+//	logins.go    cookies of sites, given by the user (cookies.txt)
+//	oldsettings.go  the settings of the first VideoCatcher
 //	appinfo.go   name and version
 //	intake.go    links from outside: --add, videocatcher-v2://, request files
 //	headers.go   request headers a download borrows from the browser
@@ -23,19 +36,21 @@
 //	check.go     can this video be loaded, and in which quality (asked by the extension)
 //	keep.go      a finished file from parts that were left behind (live streams)
 //	mend.go      repairs downloads with a fault of their own (package repair)
-//	repairs.go   the window "Repair videos": the same for videos on the disk
+//	repairs.go   the dialog "Repair videos": the same for videos on the disk
 //	plugin.go    VideoCatcher-v2's own part of yt-dlp (plugin/)
 //	options.go   the settings of a download and yt-dlp's argument list
 //	probe.go     what is behind a link (yt-dlp -J), file name preview
 //	progress.go  reading yt-dlp's output
 //	ytdlp_errors.go  yt-dlp's errors in plain words
-//	proc*.go     starting yt-dlp (no console window, job object)
+//	proc*.go     starting yt-dlp (no console window, job object or process group)
 //	speed.go     the speed slider: a local relay that limits all downloads
 //	names.go     tidy file names (letters and digits, dots between)
 //	afterall.go  when all downloads are done: quit, sleep, shut down
 //	power_*.go   sleep, hibernate, shut down; keeping the PC awake
-//	tray_*.go    the icon in the notification area
-//	notify.go    what that icon tells while the window is away
+//	tray_*.go    the icon in the notification area (traytexts.go: its words)
+//	notify.go    what that icon tells while no page is in front
+//	clipboard_*.go  noticing copied links
+//	autostart*.go  start with the computer
 //	appupdate.go is a newer VideoCatcher-v2 out? (a note, nothing is installed)
 //	toolbox.go   yt-dlp, FFmpeg, Deno: status and preparation
 //	tools.go     pinned FFmpeg and Deno (runtime.json), tools.json
@@ -43,117 +58,159 @@
 //	pgp.go       the OpenPGP signature check (standard library only)
 //	download.go  checked downloads
 //	config.go    settings (INI) from one table
-//	open_*.go    Explorer, the videocatcher-v2:// registration
+//	open_*.go    file manager, browser, the videocatcher-v2:// registration
 //	errors.go    UserError and how errors reach the page
 //	logging.go   log file with rotation       (same as template go-cli)
 //	paths.go     where settings and log live  (same as template go-cli)
 //	files.go     atomic writes                (same as template go-cli)
 //	e2e/         the whole way tested: pages, a real browser, a finished film
+//	linux/       the setup of a server (carried inside the program)
 //	frontend/    plain HTML, CSS and JavaScript, no npm, no build step
 package main
 
 import (
-	"embed"
+	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
+	"os/signal"
 	"syscall"
-	"unsafe"
-
-	"github.com/wailsapp/wails/v2"
-	"github.com/wailsapp/wails/v2/pkg/options"
-	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
-	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"time"
 )
 
-//go:embed all:frontend/dist
-var assets embed.FS
+// serviceFlag: runs as the service of a server (linux/setup.sh): no icon, no
+// browser, and the watchdog.
+const serviceFlag = "--service"
 
-// singleInstanceID must never change, or a new version would not find an
-// older one that is still running. Make a new one per project (any UUID).
-const singleInstanceID = "VideoCatcher-v2-33ea85f3-9783-4a35-820b-913c5416f52c"
+func main() { os.Exit(run(os.Args[1:])) }
 
-func main() {
+func run(args []string) int {
 	paths, err := defaultPaths()
-	// Started by a browser for the extension: no window, only stdin and
+	// Started by a browser for the extension: no page, only stdin and
 	// stdout (nativehost.go). A message box would hang the browser's call.
-	if isNativeHostStart(os.Args[1:]) {
+	if isNativeHostStart(args) {
 		if err != nil {
 			writeNativeMessage(os.Stdout, nativeReply{Error: err.Error(), Code: "start"}) // ignore: nothing else to tell
-			os.Exit(1)
+			return 1
 		}
-		os.Exit(runNativeHost(paths, os.Stdin, os.Stdout))
+		return runNativeHost(paths, os.Stdin, os.Stdout)
 	}
 	if err != nil {
 		showFatal("could not find its folders", err)
-		return
+		return 1
 	}
+	if len(args) > 0 {
+		if cmd, ok := commands[args[0]]; ok {
+			return cmd(paths, args[1:])
+		}
+	}
+	service := len(args) == 1 && args[0] == serviceFlag
+	if service {
+		args = nil
+	} else if !hasDesktop() && !quietStart(args) {
+		// In a terminal of a server: nobody would see a page or an icon.
+		// (A running program still gets links: "--add" goes on below.)
+		if len(args) == 0 {
+			fmt.Fprintf(os.Stderr, "%s has no desktop here.\nTo set up this computer as a server: %s setup\n", displayName, os.Args[0])
+			return 1
+		}
+	}
+
 	logger := slog.New(slog.DiscardHandler)
 	if l, closeLog, err := openLog(paths.LogFile, slog.LevelInfo); err == nil {
 		logger = l
 		defer closeLog()
 	}
-	logger.Info("start", "version", version)
+	release, err := takeOver(paths.DataDir, args, openBrowser)
+	if errors.Is(err, errAlreadyRuns) {
+		return 0
+	}
+	if err != nil {
+		logger.Error("start", "err", err)
+		showFatal("could not start", err)
+		return 1
+	}
+	defer release()
+	logger.Info("start", "version", version, "service", service)
+	if err := serve(paths, logger, args, service); err != nil {
+		logger.Error("start", "err", err)
+		showFatal("could not start", err)
+		return 1
+	}
+	return 0
+}
+
+// serve runs the program until it is ended.
+func serve(paths appPaths, logger *slog.Logger, args []string, service bool) error {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
 
 	app := NewApp(paths, logger)
-	// The window opens as large as it was when it was last closed. Where it
-	// opens is left to Windows: a saved place can be on a screen that is
-	// no longer there.
-	win := savedWindow(paths.ConfigFile)
-	startState := options.Normal
-	if win.Maximised {
-		startState = options.Maximised
-	}
-	err = wails.Run(&options.App{
-		Title:            displayName,
-		Width:            win.Width,
-		Height:           win.Height,
-		MinWidth:         minWindowWidth,
-		MinHeight:        minWindowHeight,
-		WindowStartState: startState,
-		// Must match --bg in style.css, or the window flashes white.
-		BackgroundColour: &options.RGBA{R: 242, G: 245, B: 246, A: 255},
-		AssetServer:      &assetserver.Options{Assets: assets},
-		OnStartup:        app.startup,
-		OnShutdown:       app.shutdown,
-		OnBeforeClose:    app.beforeClose,
-		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId:               singleInstanceID,
-			OnSecondInstanceLaunch: app.onSecondInstance,
-		},
-		Windows: &windows.Options{
-			Theme:    windows.SystemDefault,
-			Messages: windowMessages(),
-		},
-		Bind: []any{app},
-	})
+	app.service = service
+	app.startup(ctx)
+	defer app.shutdown()
+
+	ln, port, err := listenLocal(app.cfg.Port, logger)
 	if err != nil {
-		logger.Error("window failed", "err", err)
-		showFatal("could not open its window", err)
+		return err
 	}
-}
-
-// windowMessages replaces Wails' wording for a crash of the Windows web view,
-// which reads as if the program itself had crashed. The other messages (for
-// example the WebView2 download) stay as Wails has them.
-func windowMessages() *windows.Messages {
-	m := windows.DefaultMessages()
-	m.WebView2ProcessCrash = "The Windows web view (WebView2) stopped. " + displayName + " itself did not crash, " +
-		"and nothing was changed. Please start it again. If this keeps happening, repair the web view: " +
-		"Settings > Apps > Installed apps > Microsoft Edge WebView2 Runtime > Modify > Repair."
-	return m
-}
-
-// showFatal tells the user why the window cannot start. A window program has
-// no console: log.Fatal or a panic here would end it without a word.
-func showFatal(what string, err error) {
-	text := fmt.Sprintf("%s %s.\n\n%v\n\nPlease report this at https://github.com/burnersen/%s/issues", appName, what, err, appName)
-	title, _ := syscall.UTF16PtrFromString(appName) // ignore: constant text without NUL
-	body, perr := syscall.UTF16PtrFromString(text)
-	if perr != nil {
-		body, _ = syscall.UTF16PtrFromString(appName + " " + what + ".") // ignore: constant text
+	g, err := loadGuard(keyFile(paths.DataDir), port)
+	if err != nil {
+		return err
 	}
-	const mbIconError = 0x10
-	syscall.NewLazyDLL("user32.dll").NewProc("MessageBoxW").Call(0,
-		uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), mbIconError)
+	app.openURL = g.PageURL
+	key, err := randomKey()
+	if err != nil {
+		return err
+	}
+	local := newHTTPServer(app.serveStart(key, app.localHandler(g)), logger)
+	failed := make(chan error, 2)
+	run := func(s *http.Server, l net.Listener) {
+		if err := s.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+			failed <- fmt.Errorf("the page stopped: %w", err)
+		}
+	}
+	go run(local, ln)
+	defer local.Close() // whoever still loads a film gets the end of the program
+	watched := []string{ln.Addr().String()}
+
+	if addr := app.cfg.ServerAddress; addr != "" {
+		far, err := net.Listen("tcp", addr)
+		if err != nil {
+			// The page of this computer still works and shows why.
+			app.logError(userError(err, "The page for other devices could not open "+addr, "Another program uses this address. Change serverAddress in the settings file."))
+		} else {
+			door := &farDoor{a: app, hosts: app.cfg.ServerHosts, in: newSignIn(paths.DataDir)}
+			s := newHTTPServer(door.handler(), logger)
+			go run(s, far)
+			defer s.Close() // see above
+			watched = append(watched, far.Addr().String())
+			logger.Info("page for other devices", "address", far.Addr().String())
+		}
+	}
+	if err := saveInstance(paths.DataDir, instance{Port: port, Key: key, PID: os.Getpid()}); err != nil {
+		return err
+	}
+	defer os.Remove(instanceFile(paths.DataDir)) // ignore: a leftover is written over at the next start
+
+	if service {
+		go watchdog(ctx, watched, paths.DataDir, logger, func() { failed <- errHangs })
+	} else {
+		app.showTray(!quietStart(args))
+	}
+	if app.secondStart(args) {
+		app.showPage()
+	}
+	select {
+	case <-ctx.Done():
+	case <-app.ended:
+	case err := <-failed:
+		return err
+	}
+	app.emit("quit", nil)
+	time.Sleep(300 * time.Millisecond) // the pages hear it before the line is cut
+	return nil
 }

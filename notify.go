@@ -21,7 +21,7 @@ import (
 func defaultTrayTexts() TrayTexts {
 	return TrayTexts{Open: "Open " + displayName, Quit: "Quit", Running: displayName + ": {n} downloads",
 		AllDoneTitle: "All downloads are done", AllDoneText: "{d} done", AllDoneBad: "{d} done, {f} failed",
-		FailedTitle: "A download failed", FailedText: "{t}"}
+		FailedTitle: "A download failed", FailedText: "{t}", AddedTitle: "Added to the downloads", CopiedTitle: "Copied link"}
 }
 
 // trayNews counts what ended since the downloads last began, and says when

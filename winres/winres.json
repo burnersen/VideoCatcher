@@ -1,0 +1,46 @@
+{
+  "RT_GROUP_ICON": {
+    "APP": {
+      "0000": [
+        "icon.png",
+        "icon48.png",
+        "icon32.png",
+        "icon16.png"
+      ]
+    }
+  },
+  "RT_MANIFEST": {
+    "#1": {
+      "0409": {
+        "identity": {
+          "name": "de.burnersen.videocatcher-v2",
+          "version": "0.0.0.0"
+        },
+        "description": "VideoCatcher-v2",
+        "minimum-os": "win10",
+        "execution-level": "as invoker",
+        "dpi-awareness": "system",
+        "long-path-aware": true
+      }
+    }
+  },
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "fixed": {
+          "file_version": "0.0.0.0",
+          "product_version": "0.0.0.0"
+        },
+        "info": {
+          "0409": {
+            "CompanyName": "burnersen",
+            "FileDescription": "VideoCatcher-v2",
+            "LegalCopyright": "Copyright (C) 2026 burnersen, GPL-3.0-only",
+            "OriginalFilename": "videocatcher-v2.exe",
+            "ProductName": "VideoCatcher-v2"
+          }
+        }
+      }
+    }
+  }
+}

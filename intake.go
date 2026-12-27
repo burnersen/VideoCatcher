@@ -18,7 +18,7 @@ package main
 //	                                       VideoCatcher-v2 with the file's name
 //
 // If VideoCatcher-v2 already runs, the new start only hands its arguments to
-// the running window (Wails single instance lock) and ends. A request file
+// the running program (single.go) and ends. A request file
 // keeps cookies off the command line, where other programs could read them
 // (08 S3). Its format is described in docs/browser-bridge.md.
 //
@@ -131,7 +131,7 @@ func newIntake(dataDir string, logger *slog.Logger) *intake {
 }
 
 // handleArgs reads the arguments of a start (this one or a second one).
-// Unknown arguments are ignored: Windows and Wails add their own.
+// Unknown arguments are ignored: a later version may know more.
 func (in *intake) handleArgs(args []string, accept func(intakeRequest)) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

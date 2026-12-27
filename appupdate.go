@@ -19,7 +19,7 @@ import (
 
 // appRepo is where the releases are. A variable only so tests can point it
 // at a local server.
-var appRepo = "https://github.com/burnersen/" + appName
+var appRepo = "https://github.com/burnersen/" + appID
 
 // A release tag is "v1.2.3"; a version is the same without the "v".
 // Anything else (a tag of another kind, a local build that says "dev") is

@@ -6,38 +6,186 @@
 
 package main
 
-// The file manager and the videocatcher-v2:// link on other systems: the file
-// manager through xdg-open; the link is not offered yet (Linux comes later).
+// The file manager, the browser and the videocatcher-v2:// link on Linux.
 
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+
+	"github.com/godbus/dbus/v5"
+	"golang.org/x/sys/unix"
 )
 
-func showInFolder(path string) error { return openFolder(filepath.Dir(path)) }
-
-func openFile(path string) error {
-	cmd := exec.Command("xdg-open", path)
+// xdgOpen hands something to the desktop.
+func xdgOpen(what string) error {
+	if !hasDesktop() {
+		return errors.New("no desktop")
+	}
+	cmd := exec.Command("xdg-open", what)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start xdg-open: %w", err)
 	}
-	go cmd.Wait() // ignore: the player runs on its own
+	go cmd.Wait() // ignore: what it opened runs on its own
 	return nil
 }
 
-func openFolder(dir string) error {
-	cmd := exec.Command("xdg-open", dir)
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start xdg-open: %w", err)
+func openBrowser(u string) error  { return xdgOpen(u) }
+func openFile(path string) error  { return xdgOpen(path) }
+func openFolder(dir string) error { return xdgOpen(dir) }
+
+// showInFolder asks the file manager to show the file marked in its folder;
+// one that cannot do that opens the folder.
+func showInFolder(path string) error {
+	conn, err := dbus.ConnectSessionBus()
+	if err == nil {
+		defer conn.Close() // only for this call
+		uri := (&url.URL{Scheme: "file", Path: path}).String()
+		if busCall(conn, "org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems", []string{uri}, "").Err == nil {
+			return nil
+		}
 	}
-	go cmd.Wait() // ignore: the file manager runs on its own
+	return openFolder(filepath.Dir(path))
+}
+
+// systemDownloads is the user's folder for downloads, by the name it has in
+// the user's language (~/.config/user-dirs.dirs, written by the desktop).
+func systemDownloads() string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	raw, err := readLimited(filepath.Join(configHome(home), "user-dirs.dirs"), 64<<10)
+	if err == nil {
+		for _, line := range strings.Split(string(raw), "\n") {
+			v, ok := strings.CutPrefix(strings.TrimSpace(line), "XDG_DOWNLOAD_DIR=")
+			if !ok {
+				continue
+			}
+			dir := filepath.Clean(strings.Replace(strings.Trim(v, `"`), "$HOME", home, 1))
+			if filepath.IsAbs(dir) && dir != filepath.Clean(home) { // the home folder itself means "none"
+				return dir
+			}
+		}
+	}
+	return filepath.Join(home, "Downloads")
+}
+
+func configHome(home string) string {
+	if d := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(d) {
+		return d
+	}
+	return filepath.Join(home, ".config")
+}
+
+func dataHome(home string) string {
+	if d := os.Getenv("XDG_DATA_HOME"); filepath.IsAbs(d) {
+		return d
+	}
+	return filepath.Join(home, ".local", "share")
+}
+
+// desktopQuote writes a path for the Exec key of a desktop file (Desktop
+// Entry Specification: in double quotes, a few characters with \ before;
+// % stands for itself only doubled).
+func desktopQuote(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`, `%`, `%%`).Replace(s) + `"`
+}
+
+// The link: a desktop file of its own that takes this kind of link, chosen
+// with xdg-mime, for this user only.
+const (
+	protocolFile = appID + "-link.desktop"
+	protocolMime = "x-scheme-handler/" + protocolScheme
+)
+
+func protocolEntry(exe string) string {
+	return "[Desktop Entry]\nType=Application\nName=" + displayName + "\nExec=" + desktopQuote(exe) + " %u\n" +
+		"Icon=" + appID + "\nTerminal=false\nNoDisplay=true\nMimeType=" + protocolMime + ";\n"
+}
+
+func protocolPath() (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dataHome(home), "applications", protocolFile), nil
+}
+
+func protocolRegistered() bool {
+	p, err := protocolPath()
+	if err != nil {
+		return false
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	raw, err := readLimited(p, 64<<10)
+	return err == nil && string(raw) == protocolEntry(exe)
+}
+
+func registerProtocol() error {
+	p, err := protocolPath()
+	if err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("find own program: %w", err)
+	}
+	if err := writeFileAtomic(p, []byte(protocolEntry(exe)), 0o644); err != nil {
+		return err
+	}
+	if out, err := exec.Command("xdg-mime", "default", protocolFile, protocolMime).CombinedOutput(); err != nil {
+		os.Remove(p) // ignore: cleanup after the error that is returned
+		return fmt.Errorf("xdg-mime: %w: %s", err, clip(string(out), 200))
+	}
+	if tool, err := exec.LookPath("update-desktop-database"); err == nil {
+		exec.Command(tool, filepath.Dir(p)).Run() // ignore: only helps desktops that keep a cache
+	}
 	return nil
 }
 
-var errNoProtocol = errors.New("browser links are only available on Windows for now")
+func unregisterProtocol() error {
+	p, err := protocolPath()
+	if err != nil {
+		return err
+	}
+	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil // the choice in mimeapps.list names a file that is gone, which desktops pass over
+}
 
-func protocolRegistered() bool  { return false }
-func registerProtocol() error   { return errNoProtocol }
-func unregisterProtocol() error { return errNoProtocol }
+// escapeMarkup: the text of a message is a little HTML on many desktops.
+func escapeMarkup(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// showFatal tells why the program cannot start: in the terminal it was
+// started in, and as a message of the desktop.
+func showFatal(what string, err error) {
+	text := errorLine(err)
+	fmt.Fprintf(os.Stderr, "%s %s.\n%s\n", displayName, what, text)
+	conn, berr := dbus.ConnectSessionBus()
+	if berr != nil || !hasDesktop() {
+		return
+	}
+	defer conn.Close()                                                                         // only for this message
+	busCall(conn, notifyDest, notifyPath, notifyDest+".Notify", displayName, uint32(0), appID, // ignore: the terminal has it too
+		displayName+" "+what, escapeMarkup(text), []string{}, map[string]dbus.Variant{}, int32(0))
+}
+
+func diskSpace(dir string) (free, total int64, err error) {
+	var st unix.Statfs_t
+	if err := unix.Statfs(dir, &st); err != nil {
+		return 0, 0, err
+	}
+	return int64(st.Bavail) * int64(st.Bsize), int64(st.Blocks) * int64(st.Bsize), nil
+}

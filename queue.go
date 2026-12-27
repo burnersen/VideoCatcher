@@ -206,6 +206,9 @@ type queue struct {
 	logger    *slog.Logger
 	onChange  func(Job)     // the window; may be nil
 	proxy     func() string // the relay for the speed limit (speed.go); may be nil
+	// logins gives a file with the kept cookies for a link and their
+	// User-Agent, or "" (logins.go); may be nil.
+	logins func(link string) (file, agent string, err error)
 
 	mu       sync.Mutex
 	jobs     []*Job
@@ -634,6 +637,18 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		jp.Proxy = q.proxy()
 	}
 	link, referer, userAgent, jp := j.plan(jp, list)
+	if jp.Cookies == "" && j.Options.Cookies == "none" && q.logins != nil {
+		file, agent, err := q.logins(j.URL)
+		if err != nil {
+			q.logger.Warn("kept logins not used", "id", id, "err", err) // the video may load without
+		}
+		if file != "" {
+			defer os.Remove(file) // ignore: a leftover is removed after a day (removeOldCookies)
+			if jp.Cookies = file; userAgent == "" && jp.Impersonate == "" {
+				userAgent = agent
+			}
+		}
+	}
 	if j.RunName != "" {
 		j.Options.FileName = j.RunName
 	}

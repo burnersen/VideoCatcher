@@ -25,80 +25,13 @@ type config struct {
 	CheckUpdates   bool
 	Language       string // auto, en, de
 	WatchClipboard bool
-	CloseAction    string // closeChoices
 	SpeedPercent   int    // the speed slider, 1 to 100
 	MeasuredSpeed  int64  // bytes per second: 100 % of the slider (speed.go); 0 = not measured yet
-	Window         string // size of the window when it was last closed (parseWindow); "" = the default
+	Port           int    // of the page on this computer
+	ServerAddress  string // the page for other devices (signin.go); "" = there is none
+	ServerHosts    []string
+	ServerFolder   string // what a page from another device may use; "" = the folder for downloads
 }
-
-// The window: its size at the start and the smallest it can get. A saved
-// size outside these limits is a typo or a broken screen setup.
-const (
-	defaultWindowWidth, defaultWindowHeight = 1240, 820
-	minWindowWidth, minWindowHeight         = 940, 620
-	maxWindowSide                           = 16384
-)
-
-// windowState is the saved size of the window.
-type windowState struct {
-	Width, Height int
-	Maximised     bool
-}
-
-var windowPattern = regexp.MustCompile(`^([0-9]{3,5})x([0-9]{3,5})(,max)?$`)
-
-// parseWindow reads "1240x820" or "1240x820,max". "" is the default size.
-func parseWindow(v string) (windowState, error) {
-	w := windowState{Width: defaultWindowWidth, Height: defaultWindowHeight}
-	if v == "" {
-		return w, nil
-	}
-	m := windowPattern.FindStringSubmatch(v)
-	if m == nil {
-		return w, errors.New("use width x height, e.g. 1240x820, or leave it empty")
-	}
-	width, _ := strconv.Atoi(m[1])  // ignore: the pattern allows only digits
-	height, _ := strconv.Atoi(m[2]) // ignore: the pattern allows only digits
-	if width < minWindowWidth || height < minWindowHeight || width > maxWindowSide || height > maxWindowSide {
-		return w, fmt.Errorf("use at least %dx%d", minWindowWidth, minWindowHeight)
-	}
-	return windowState{Width: width, Height: height, Maximised: m[3] != ""}, nil
-}
-
-func (w windowState) String() string {
-	s := strconv.Itoa(w.Width) + "x" + strconv.Itoa(w.Height)
-	if w.Maximised {
-		s += ",max"
-	}
-	return s
-}
-
-// savedWindow reads only the window size from the settings file, before
-// the window exists and without changing the file. Anything that is wrong
-// gives the default; loadConfig reports it a moment later.
-func savedWindow(path string) windowState {
-	def, _ := parseWindow("") // ignore: the default has no error
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return def
-	}
-	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
-		key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-		if ok && strings.EqualFold(strings.TrimSpace(key), "window") {
-			if w, err := parseWindow(strings.TrimSpace(value)); err == nil {
-				return w
-			}
-			return def
-		}
-	}
-	return def
-}
-
-// closeChoices: what the close button of the window does. quit ends
-// VideoCatcher-v2 (running downloads pause and continue at the next start);
-// tray-if-running keeps it in the notification area while downloads run;
-// tray always does.
-var closeChoices = []string{"quit", "tray-if-running", "tray"}
 
 // setting is one key of the INI file. This table is the only place a key is
 // described: defaults, the comments in a new file and the checks all come
@@ -138,10 +71,10 @@ func boolSetting(set func(c *config, v bool)) func(c *config, v string) error {
 func onOff(b bool) string { return strconv.FormatBool(b) }
 
 var settings = []setting{
-	{key: "downloadFolder", def: "", comment: "Folder for downloads. Empty: Downloads\\VideoCatcher-v2 in your user folder.",
+	{key: "downloadFolder", def: "", comment: "Folder for downloads. Empty: VideoCatcher-v2 in your folder for downloads.",
 		apply: func(c *config, v string) error {
 			if v != "" && !filepath.IsAbs(v) {
-				return errors.New("use a full path like D:\\Videos, or leave it empty")
+				return errors.New("use a full path (D:\\Videos, /home/me/Videos), or leave it empty")
 			}
 			c.DownloadDir = v
 			return nil
@@ -206,14 +139,12 @@ var settings = []setting{
 		}, get: func(c config) string { return strconv.Itoa(c.Parallel) }},
 	{key: "checkUpdatesAtStart", def: "true", comment: "Look for a new yt-dlp at every start (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.CheckUpdates = v }), get: func(c config) string { return onOff(c.CheckUpdates) }},
-	{key: "language", def: "auto", comment: "Language of the window: auto (like Windows), en, de.",
+	{key: "language", def: "auto", comment: "Language of the page: auto (like the browser), en, de.",
 		apply: choice([]string{"auto", "en", "de"}, func(c *config, v string) { c.Language = v }), get: func(c config) string { return c.Language }},
 	{key: "watchClipboard", def: "false", comment: "Offer a link as soon as one is copied (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.WatchClipboard = v }), get: func(c config) string { return onOff(c.WatchClipboard) }},
 	{key: "tidyFileNames", def: "true", comment: "Rename downloaded files: letters and digits stay, everything else becomes one dot (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.Defaults.CleanNames = v }), get: func(c config) string { return onOff(c.Defaults.CleanNames) }},
-	{key: "closeButton", def: "tray-if-running", comment: "The close button of the window: quit (downloads pause and go on at the next start), tray-if-running (keep running in the notification area while downloads run), tray (always keep running there).",
-		apply: choice(closeChoices, func(c *config, v string) { c.CloseAction = v }), get: func(c config) string { return c.CloseAction }},
 	{key: "speedPercent", def: "100", comment: "The speed slider: share of the fastest speed measured, 1 to 100. 100: no limit.",
 		apply: func(c *config, v string) (err error) {
 			c.SpeedPercent, err = parseIntRange(v, minSpeedPercent, maxSpeedPercent)
@@ -228,15 +159,44 @@ var settings = []setting{
 			c.MeasuredSpeed = n
 			return nil
 		}, get: func(c config) string { return strconv.FormatInt(c.MeasuredSpeed, 10) }},
-	{key: "window", def: "", comment: "Size of the window when it was last closed, e.g. 1240x820 or 1240x820,max for a maximised window. Written by " + appName + " itself. Empty: the default size.",
+	{key: "port", def: "47924", comment: "Port of the page on this computer (http://127.0.0.1:47924). Change it only when another program needs this one.",
+		apply: func(c *config, v string) (err error) {
+			c.Port, err = parseIntRange(v, 1024, 65535)
+			return err
+		}, get: func(c config) string { return strconv.Itoa(c.Port) }},
+	{key: "serverAddress", def: "", comment: "Only for a server, written by its setup: where the page for other devices waits for the web server on this computer, e.g. 127.0.0.1:47925. Empty: no access from other devices.",
 		apply: func(c *config, v string) error {
-			if _, err := parseWindow(v); err != nil {
-				return err
+			if v != "" && !isLoopback(v) {
+				return errors.New("use 127.0.0.1 and a port; a web server with HTTPS stands in front of it")
 			}
-			c.Window = v
+			c.ServerAddress = v
 			return nil
-		}, get: func(c config) string { return c.Window }},
+		}, get: func(c config) string { return c.ServerAddress }},
+	{key: "serverHosts", def: "", comment: "Only for a server: the names it is reached by, separated by commas, e.g. videos.example.org.",
+		apply: func(c *config, v string) error {
+			c.ServerHosts = nil
+			for _, h := range strings.Split(v, ",") {
+				if h = strings.ToLower(strings.TrimSpace(h)); h == "" {
+					continue
+				}
+				if !hostNamePattern.MatchString(h) {
+					return fmt.Errorf("%q is not a host name", h)
+				}
+				c.ServerHosts = append(c.ServerHosts, h)
+			}
+			return nil
+		}, get: func(c config) string { return strings.Join(c.ServerHosts, ",") }},
+	{key: "serverFolder", def: "", comment: "Only for a server: the folder a page from another device may use, with everything below it. Empty: the folder for downloads.",
+		apply: func(c *config, v string) error {
+			if v != "" && !filepath.IsAbs(v) {
+				return errors.New("use a full path, or leave it empty")
+			}
+			c.ServerFolder = v
+			return nil
+		}, get: func(c config) string { return c.ServerFolder }},
 }
+
+var hostNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$`)
 
 // maxMeasuredSpeed: 100 GB/s, far beyond any line; a bigger number is a typo.
 const maxMeasuredSpeed = 100 << 30

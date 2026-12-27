@@ -104,3 +104,6 @@ func shutdownPC() error {
 	return windows.ExitWindowsEx(windows.EWX_SHUTDOWN|windows.EWX_POWEROFF,
 		windows.SHTDN_REASON_MAJOR_APPLICATION|windows.SHTDN_REASON_MINOR_OTHER|windows.SHTDN_REASON_FLAG_PLANNED)
 }
+
+// powerChoices: what can be offered when all downloads are done.
+func powerChoices() []string { return []string{"sleep", "hibernate", "shutdown"} }
