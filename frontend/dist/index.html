@@ -1,28 +1,35 @@
 <!DOCTYPE html>
-<!-- VideoCatcher (https://github.com/burnersen/VideoCatcher)
+<!-- VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
      Copyright (C) 2026 burnersen
      SPDX-License-Identifier: GPL-3.0-only -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Video-Catcher</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VideoCatcher-v2</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0f4c5c">
+  <link rel="icon" href="favicon.ico">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="bar">
     <div class="brand">
-      <span class="wordmark">Video-Catcher</span>
+      <span class="wordmark">VideoCatcher-v2</span>
       <span class="tagline" data-i18n="app.tagline"></span>
     </div>
     <div id="tools" class="tools" aria-live="polite"></div>
     <div class="bar-actions">
+      <a id="link-to" class="as-button ghost" target="_blank" rel="noopener noreferrer" hidden></a>
       <button id="check-updates" type="button" class="ghost" data-i18n="tools.check"></button>
       <button id="open-repair" type="button" class="ghost" data-i18n="rp.open"></button>
       <button id="open-settings" type="button" class="ghost" data-i18n="settings.open"></button>
     </div>
   </header>
 
+  <p id="offline" class="banner" role="status" data-i18n="offline" hidden></p>
   <section id="clip-banner" class="banner" hidden>
     <span data-i18n="clip.found"></span> <span id="clip-url" class="clip-url"></span>
     <button id="clip-use" type="button" class="small" data-i18n="clip.use"></button>
@@ -153,6 +160,7 @@
       <div class="jobs-head">
         <h2 id="jobs-title" data-i18n="jobs.title"></h2>
         <span id="jobs-counts" class="muted"></span>
+        <span id="space" class="muted num"></span>
         <span class="spacer"></span>
         <input id="jobs-search" type="text" class="search" autocomplete="off" spellcheck="false" data-i18n-ph="jobs.search">
         <button id="open-folder" type="button" class="ghost small" data-i18n="jobs.openFolder"></button>
@@ -166,7 +174,7 @@
           <input id="speed" type="range" min="1" max="100" step="1">
           <span id="speed-pct" class="num"></span></label>
         <span id="speed-info" class="muted num"></span>
-        <span class="after"><label for="after-all" class="muted" data-i18n="after.label"></label>
+        <span id="after-box" class="after"><label for="after-all" class="muted" data-i18n="after.label"></label>
           <select id="after-all"></select></span>
       </div>
       <p id="after-waiting" class="hint-small after-waiting" data-i18n="after.waiting" hidden></p>
@@ -203,22 +211,53 @@
         <button id="set-choose-folder" type="button" class="ghost" data-i18n="opt.choose"></button>
       </div>
     </div>
-    <div class="opt" id="opt-close-button">
-      <label for="set-close-button" data-i18n="set.closeButton"></label>
-      <select id="set-close-button"></select>
+    <div class="opt">
+      <label for="set-link-to" data-i18n="set.linkTo"></label>
+      <input id="set-link-to" type="url" autocomplete="off" spellcheck="false" placeholder="https://">
+      <p class="hint-small" data-i18n="set.linkToHint"></p>
     </div>
     <label class="check"><input id="set-check-updates" type="checkbox"> <span data-i18n="set.checkUpdates"></span></label>
-    <label class="check"><input id="set-watch-clipboard" type="checkbox"> <span data-i18n="set.watchClipboard"></span></label>
+    <div id="local-settings">
+    <label id="opt-watch-clipboard" class="check"><input id="set-watch-clipboard" type="checkbox"> <span data-i18n="set.watchClipboard"></span></label>
+    <label id="opt-autostart" class="check"><input id="set-autostart" type="checkbox"> <span data-i18n="set.autostart"></span></label>
     <label class="check"><input id="set-browser-links" type="checkbox"> <span data-i18n="set.browserLinks"></span></label>
     <p class="hint-small" data-i18n="set.browserLinksHint"></p>
     <label class="check"><input id="set-browser-ext" type="checkbox"> <span data-i18n="set.browserExt"></span></label>
     <p class="hint-small" data-i18n="set.browserExtHint"></p>
+    <p id="old-box" hidden><button id="old-settings" type="button" class="ghost small" data-i18n="set.old"></button></p>
+    </div>
     <label class="check"><input id="set-use-current" type="checkbox"> <span data-i18n="set.useCurrent"></span></label>
+    <details id="logins" class="part">
+      <summary data-i18n="login.title"></summary>
+      <p class="hint-small" data-i18n="login.hint"></p>
+      <ul id="login-list" class="login-list"></ul>
+      <input id="login-file" type="file" accept=".txt,text/plain" class="file-input" aria-labelledby="login-pick">
+      <label id="login-pick" for="login-file" class="as-button" data-i18n="login.add"></label>
+      <section id="login-error" class="notice error" role="alert" hidden>
+        <p id="login-error-msg" class="msg"></p>
+        <p id="login-error-hint" class="hint"></p>
+      </section>
+    </details>
+    <details id="remote-settings" class="part" hidden>
+      <summary data-i18n="bm.title"></summary>
+      <p class="hint-small" data-i18n="bm.hint"></p>
+      <button id="bookmark-copy" type="button" class="small" data-i18n="bm.copy"></button>
+      <ol class="steps">
+        <li data-i18n="bm.step1"></li>
+        <li data-i18n="bm.step2"></li>
+        <li data-i18n="bm.step3"></li>
+        <li data-i18n="bm.step4"></li>
+      </ol>
+      <p class="hint-small" data-i18n="bm.limits"></p>
+    </details>
     <section id="set-error" class="notice error" role="alert" hidden>
       <p id="set-error-msg" class="msg"></p>
       <p id="set-error-hint" class="hint"></p>
     </section>
     <div class="dialog-actions">
+      <button id="quit" type="button" class="ghost" data-i18n="set.quit"></button>
+      <button id="sign-out" type="button" class="ghost" data-i18n="set.signOut" hidden></button>
+      <span class="spacer"></span>
       <button id="set-cancel" type="button" class="ghost" data-i18n="set.cancel"></button>
       <button id="set-save" type="button" class="primary" data-i18n="set.save"></button>
     </div>
@@ -246,13 +285,73 @@
     </div>
   </dialog>
 
+  <dialog id="picker" class="settings picker">
+    <h2 id="pk-title"></h2>
+    <div id="pk-places" class="chips"></div>
+    <div class="link-row pk-row"><button id="pk-up" type="button" class="ghost small" data-i18n="pk.up"></button><span id="pk-path" class="pk-path"></span></div>
+    <ul id="pk-list" class="pk-list"></ul>
+    <div id="pk-make-row" class="link-row">
+      <input id="pk-new" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="pk.newName">
+      <button id="pk-make" type="button" class="ghost" data-i18n="pk.make"></button>
+    </div>
+    <section id="pk-error" class="notice error" role="alert" hidden>
+      <p id="pk-error-msg" class="msg"></p>
+      <p id="pk-error-hint" class="hint"></p>
+    </section>
+    <div class="dialog-actions">
+      <button id="pk-cancel" type="button" class="ghost" data-i18n="set.cancel"></button>
+      <button id="pk-files" type="button"></button>
+      <button id="pk-take" type="button" class="primary"></button>
+    </div>
+  </dialog>
+
+  <dialog id="play" class="settings play">
+    <h2 id="play-title"></h2>
+    <video id="play-video" controls playsinline></video>
+    <p id="play-hint" class="notice error" data-i18n="play.cannot" hidden></p>
+    <div class="dialog-actions"><button id="play-close" type="button" class="ghost" data-i18n="rp.close"></button></div>
+  </dialog>
+
+  <dialog id="send" class="settings send">
+    <h2 data-i18n="send.title"></h2>
+    <p id="send-title" class="send-name"></p>
+    <p id="send-host" class="muted"></p>
+    <div id="send-ask">
+      <p id="send-found" class="hint-small"></p>
+      <div class="opt">
+        <label for="send-quality" data-i18n="opt.quality"></label>
+        <select id="send-quality"></select>
+      </div>
+      <section id="send-error" class="notice error" role="alert" hidden>
+        <p id="send-error-msg" class="msg"></p>
+        <p id="send-error-hint" class="hint"></p>
+      </section>
+      <div class="dialog-actions">
+        <button id="send-no" type="button" class="ghost" data-i18n="set.cancel"></button>
+        <button id="send-yes" type="button" class="primary" data-i18n="job.yes"></button>
+      </div>
+    </div>
+    <div id="send-done" hidden>
+      <p data-i18n="send.done"></p>
+      <div class="dialog-actions">
+        <button id="send-back" type="button" class="ghost" data-i18n="send.back"></button>
+        <button id="send-list" type="button" class="primary" data-i18n="send.list"></button>
+      </div>
+    </div>
+  </dialog>
+
+  <section id="ended" class="ended" role="alert" hidden><div><h2 data-i18n="ended.title"></h2><p data-i18n="ended.text"></p></div></section>
   <div id="drop-zone" class="drop-zone" hidden><span data-i18n="drop.here"></span></div>
 
-  <footer class="foot">Video-Catcher <span id="version"></span>
+  <footer class="foot">VideoCatcher-v2 <span id="version"></span>
     <button id="update-note" type="button" class="update-note" hidden></button></footer>
   <script src="i18n.js"></script>
+  <script src="bridge.js"></script>
   <script src="app.js"></script>
   <script src="jobs.js"></script>
   <script src="repair.js"></script>
+  <script src="picker.js"></script>
+  <script src="device.js"></script>
+  <script src="send.js"></script>
 </body>
 </html>

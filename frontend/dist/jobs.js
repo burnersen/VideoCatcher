@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -12,8 +12,8 @@
 
 /* global t, esc, ui, formatSize, formatDuration, hostOf, clipLong */
 
-// formatWhen is the day and time a download ended, written the way Windows
-// is set up to write dates ("14.11.26, 16:40"). No date gives "".
+// formatWhen is the day and time a download ended, written the way the
+// browser is set up to write dates ("14.11.26, 16:40"). No date gives "".
 function formatWhen(iso) {
   const d = new Date(iso || "");
   if (isNaN(d.getTime()) || d.getFullYear() < 2000) return "";
@@ -79,8 +79,13 @@ Object.assign(ui, {
     if (j.status === "paused") actions.push(btn("resume", "job.resume"), btn("cancel", "job.stop"));
     if (j.status === "confirm") actions.push(btn("confirm", "job.yes"), btn("cancel", "job.stop"));
     if (j.status === "failed" || j.status === "cancelled") actions.push(btn("retry", "job.retry"));
-    if (j.status === "done" && files.length === 1) actions.push(btn("open", "job.play", ' data-index="0"'));
-    if (j.status === "done" && files.length > 0) actions.push(btn("show", "job.show", ' data-index="0"'));
+    if (this.away && j.status === "done") {
+      if (files.length === 1) actions.push(btn("to-device", "job.toDevice", ' data-index="0"').replace("ghost small", "small main"), btn("play-here", "job.play", ' data-index="0"'));
+      if (files.length > 0) actions.push(btn("delete-files", "job.delete"));
+    } else if (j.status === "done") {
+      if (files.length === 1) actions.push(btn("open", "job.play", ' data-index="0"'));
+      if (files.length > 0) actions.push(btn("show", "job.show", ' data-index="0"'));
+    }
     if (j.status !== "running") actions.push(btn("remove", "job.remove"));
 
     let below = "";
@@ -91,9 +96,10 @@ Object.assign(ui, {
     }
     if (j.status === "done" && files.length > 1) {
       // Every file of a playlist: a click plays it (or shows it in its
-      // folder, when it is no video or audio file).
+      // folder, when it is no video or audio file); on another device it
+      // is saved there.
       const rows = files.slice(0, maxFilesShown).map((f, i) =>
-        `<li><button type="button" class="file" data-action="open" data-id="${id}" data-index="${i}" title="${esc(f)}">${esc(fileName(f))}</button></li>`);
+        `<li><button type="button" class="file" data-action="${this.away ? "to-device" : "open"}" data-id="${id}" data-index="${i}" title="${esc(f)}">${esc(fileName(f))}</button></li>`);
       below += `<details class="files"><summary>${esc(t("job.files", { n: files.length }))}</summary><ul>${rows.join("")}</ul></details>`;
     }
     const hasDetails = (j.details || []).length > 0 && (j.status === "failed" || j.status === "done");
@@ -215,8 +221,11 @@ Object.assign(ui, {
         case "show": await app.ShowFile(id, Number(target.dataset.index) || 0); break;
         case "open": await app.OpenFile(id, Number(target.dataset.index) || 0); break;
         case "next": await app.StartNext(id); break;
-        case "copy-link": await app.CopyLink(id); this.sayCopied(target); break;
-        case "copy-details": await app.CopyDetails(id); this.sayCopied(target); break;
+        case "to-device": await this.toDevice(id, Number(target.dataset.index) || 0); break;
+        case "play-here": await this.playHere(id, Number(target.dataset.index) || 0); break;
+        case "delete-files": await this.twice(target, () => this.deleteFiles(id)); break;
+        case "copy-link": await this.copyText((this.jobs.get(id) || {}).url || "", target); break;
+        case "copy-details": await this.copyText(app.JobReport(id), target); break;
         case "remove":
           await app.Remove(id);
           this.jobs.delete(id);

@@ -1,17 +1,19 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// Explorer and the videocatcher:// link, on Windows.
+// Explorer, the browser and the videocatcher-v2:// link, on Windows.
 
 import (
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -45,6 +47,52 @@ func openFile(path string) error {
 	return nil
 }
 
+// openBrowser opens a page in the default browser. The address is made by
+// this program (single.go, app.go), never by a site.
+func openBrowser(u string) error { return openFile(u) }
+
+// systemDownloads is the user's folder for downloads, also when it was moved
+// to another drive.
+func systemDownloads() string {
+	if dir, err := windows.KnownFolderPath(windows.FOLDERID_Downloads, 0); err == nil {
+		return dir
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "Downloads")
+}
+
+func diskSpace(dir string) (free, total int64, err error) {
+	p, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return 0, 0, err
+	}
+	var mine, all, any uint64
+	if err := windows.GetDiskFreeSpaceEx(p, &mine, &all, &any); err != nil {
+		return 0, 0, err
+	}
+	return int64(mine), int64(all), nil
+}
+
+// hasDesktop: Windows always has one.
+func hasDesktop() bool { return true }
+
+// showFatal tells why the program cannot start. It has no console: a log
+// line alone would end it without a word.
+func showFatal(what string, err error) {
+	text := fmt.Sprintf("%s %s.\n\n%s\n\nIf it stays: https://github.com/burnersen/%s/issues", displayName, what, errorLine(err), appID)
+	title, _ := syscall.UTF16PtrFromString(displayName) // ignore: constant text without NUL
+	body, perr := syscall.UTF16PtrFromString(text)
+	if perr != nil {
+		body, _ = syscall.UTF16PtrFromString(displayName + " " + what + ".") // ignore: constant text
+	}
+	const mbIconError = 0x10
+	windows.NewLazySystemDLL("user32.dll").NewProc("MessageBoxW").Call(0,
+		uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), mbIconError)
+}
+
 func openFolder(dir string) error {
 	cmd := exec.Command("explorer.exe", dir)
 	if err := cmd.Start(); err != nil {
@@ -54,7 +102,7 @@ func openFolder(dir string) error {
 	return nil
 }
 
-// The videocatcher:// link is registered for the current user only
+// The videocatcher-v2:// link is registered for the current user only
 // (HKEY_CURRENT_USER, no administrator rights, 08 S9), and only when the
 // user turns it on in the settings.
 const protocolKey = `Software\Classes\` + protocolScheme

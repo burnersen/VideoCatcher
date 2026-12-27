@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,7 +11,7 @@ package main
 var version = "dev"
 
 const (
-	appName     = "VideoCatcher"  // file and folder names
-	appID       = "videocatcher"  // lower case: log file name
-	displayName = "Video-Catcher" // window title and texts for users
+	appName     = "VideoCatcher-v2" // file and folder names
+	appID       = "videocatcher-v2" // lower case: log file name
+	displayName = "VideoCatcher-v2" // window title and texts for users
 )

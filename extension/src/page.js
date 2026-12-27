@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -29,7 +29,7 @@
 (() => {
   "use strict";
 
-  const eventName = "videocatcher-found";
+  const eventName = "videocatcher-v2-found";
   function tell(detail) {
     document.dispatchEvent(new CustomEvent(eventName, { detail: JSON.stringify(detail) }));
   }
@@ -565,7 +565,7 @@
   // --- copy protection ---
 
   // A player that sets keys on its video (EME: Widevine, PlayReady and the
-  // like) shows a copy protected film. That is where Video-Catcher stops.
+  // like) shows a copy protected film. That is where VideoCatcher-v2 stops.
   function hookLocks(win) {
     const locked = () => {
       record.locked();
@@ -604,7 +604,7 @@
     let waitingBytes = 0;
     let isLocked = false;
     let sources = 0;
-    let taken = null; // called when a piece has arrived in Video-Catcher
+    let taken = null; // called when a piece has arrived in VideoCatcher-v2
     const info = new WeakMap(); // SourceBuffer -> { source, track, cut, media }
     const sourceIds = new WeakMap(); // MediaSource -> number
     let medias = []; // the MediaSources that are in use

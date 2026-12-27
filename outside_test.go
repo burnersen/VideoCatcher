@@ -1,0 +1,86 @@
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+// What a phone and a cookies.txt bring: input from outside.
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+const sampleCookies = "# Netscape HTTP Cookie File\r\n# User-Agent: Mozilla/5.0 (iPhone)\r\n" +
+	".example.org\tTRUE\t/\tTRUE\t4102444800\tsession\tgeheim\r\n" +
+	"#HttpOnly_www.example.org\tFALSE\t/\tTRUE\t0\tid\t7\r\n" +
+	".login.example.net\tTRUE\t/\tFALSE\t100\told\tx\r\n" +
+	"no cookie at all\r\n"
+
+func TestLogins(t *testing.T) {
+	a := pageApp(t)
+	list, err := a.SaveLogins(sampleCookies)
+	if err != nil || len(list) != 2 || list[1].Site != "example.org" || list[1].Cookies != 2 || list[1].Expired || !list[0].Expired {
+		t.Fatalf("%+v %v", list, err)
+	}
+	file, agent, err := a.logins.fileFor("https://video.example.org/watch?v=1")
+	if err != nil || file == "" || agent != "Mozilla/5.0 (iPhone)" {
+		t.Fatalf("%q %q %v", file, agent, err)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil || !strings.HasPrefix(string(raw), "# Netscape") || !strings.Contains(string(raw), "geheim") || !strings.Contains(string(raw), "login.example.net") {
+		t.Errorf("file: %v\n%s", err, raw)
+	}
+	if file, _, err := a.logins.fileFor("https://other.example/"); file != "" || err != nil {
+		t.Errorf("cookies for a site without a login: %q %v", file, err)
+	}
+	for _, bad := range []string{"", `[{"name":"a"}]`, strings.Repeat("x", maxCookiesText+1)} {
+		if _, err := a.SaveLogins(bad); err == nil {
+			t.Errorf("%.20q was taken", bad)
+		}
+	}
+	if list, err = a.DeleteLogin("example.org"); err != nil || len(list) != 1 {
+		t.Errorf("%+v %v", list, err)
+	}
+}
+
+func TestSiteOf(t *testing.T) {
+	for in, want := range map[string]string{".example.org": "example.org", "www.zdf.de": "zdf.de", "news.bbc.co.uk": "bbc.co.uk", "a.b.example.com": "example.com", "localhost": "localhost"} {
+		if got := siteOf(in); got != want {
+			t.Errorf("%s: %s", in, got)
+		}
+	}
+}
+
+func TestSentPage(t *testing.T) {
+	page := "https://site.example/watch"
+	s := SentPage{Page: page, Title: "  A film ", Links: []string{"https://cdn.example/a.m3u8", "javascript:alert(1)", "file:///etc/passwd", page, "https://cdn.example/a.mp4"},
+		Frames: []string{"https://player.example/e/1"}, Agent: "Mozilla/5.0 (iPhone)", Language: "de-DE,de;q=0.9"}
+	r, err := s.request()
+	if err != nil || r.URL != "https://cdn.example/a.m3u8" || r.Referer != page || r.PageURL != page || r.FileName != "A film" || len(r.OtherLinks) != 2 ||
+		r.OtherLinks[0].URL != "https://cdn.example/a.mp4" || r.OtherLinks[1].UserAgent != s.Agent {
+		t.Errorf("%+v %v", r, err)
+	}
+	s.Links = nil
+	if r, err = s.request(); err != nil || r.URL != page || r.FileName != "" || len(r.OtherLinks) != 1 {
+		t.Errorf("without a link: %+v %v", r, err)
+	}
+	s.Agent, s.Language = "x\r\nCookie: a", "de\r\nX: y"
+	if r, err = s.request(); err != nil || r.UserAgent != "" || r.Language != "" {
+		t.Errorf("headers slipped through: %+v %v", r, err)
+	}
+	for _, bad := range []string{"", "file:///etc/passwd", "videocatcher://pair?v=x"} {
+		if _, err := (SentPage{Page: bad}).request(); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	a := pageApp(t)
+	j, err := a.Send(SentPage{Page: page, Title: "A film", Links: []string{"https://cdn.example/a.m3u8"}}, "720")
+	if err != nil || j.Source != "bookmark" || j.Options.Quality != "720" || j.Options.OutputDir != a.cfg.DownloadDir {
+		t.Errorf("%+v %v", j, err)
+	}
+	if _, err := a.Send(SentPage{Page: page}, "; rm"); err == nil {
+		t.Error("a quality nobody offers")
+	}
+}

@@ -1,67 +1,69 @@
-# How links reach VideoCatcher from outside
+# How links reach VideoCatcher-v2 from outside
 
-VideoCatcher is built to be the one download manager for links from
-everywhere: its own window, the command line, web pages and the browser
+VideoCatcher-v2 is built to be the one download manager for links from
+everywhere: its own page, the command line, web pages and the browser
 extension. All ways end in the same place (`App.accept` in `app.go`) and use
-the settings of the window for quality, folder and file name.
+the settings of the page for quality, folder and file name.
 
 ## 1. Command line
 
 ```
-VideoCatcher.exe --add "https://www.youtube.com/watch?v=..."
+videocatcher-v2 --add "https://www.youtube.com/watch?v=..."
 ```
 
-If VideoCatcher is already running, the new start hands the link to the
-running window and ends at once. If not, VideoCatcher starts and takes the
+If VideoCatcher-v2 is already running, the new start hands the link to the
+running program and ends at once. If not, VideoCatcher-v2 starts and takes the
 link. The download starts by itself.
 
-## 2. `videocatcher://` links
+## 2. `videocatcher-v2://` links
 
-After "Open videocatcher:// links from web pages" is turned on in the
-settings, a link like this opens VideoCatcher:
+After "Open videocatcher-v2:// links from web pages" is turned on in the
+settings, a link like this opens VideoCatcher-v2:
 
 ```
-videocatcher://add?url=<link, URL-encoded>&title=<title>&referer=<page>
+videocatcher-v2://add?url=<link, URL-encoded>&title=<title>&referer=<page>
 ```
 
 A bookmarklet that sends the page you are on:
 
 ```
-javascript:location.href='videocatcher://add?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)
+javascript:location.href='videocatcher-v2://add?url='+encodeURIComponent(location.href)+'&title='+encodeURIComponent(document.title)
 ```
 
 **Links from web pages never start by themselves.** Any web page can create
 such a link, so the job waits in the list with "A web page sent this link.
 Download it?" until you click "Download". The registration lives only in
-your user's part of the registry (`HKEY_CURRENT_USER\Software\Classes\videocatcher`)
+your user's part of the system (Windows: `HKEY_CURRENT_USER\Software\Classes\videocatcher-v2`,
+Linux: an entry in `~/.local/share/applications`)
 and needs no administrator rights; turning the setting off removes it.
 
 ## 3. The browser extension
 
 The extension (`extension/`, for Firefox, Chrome and Edge) talks to a helper
 through the browser's [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
-The helper is `VideoCatcher.exe` itself, started by the browser without a
-window (`nativehost.go`). The browser starts it only for the extension named
-in the helper's manifest (Chrome and Edge: ID `lmloindgceipinokjbodjgcbfmihmlhd`,
+The helper is the program itself, started by the browser without a page (`nativehost.go`). The browser starts it only for the extension named
+in the helper's manifest (Chrome and Edge: ID `nkaiggjbpiodjfgfnndjfdfjaebmknkl`,
 fixed by the `key` in the extension's manifest; Firefox:
-`videocatcher@burnersen.de`); the extension needs no network port. (The only
-port Video-Catcher opens is the relay for the speed slider, on 127.0.0.1 and
-for yt-dlp only: it answers nothing without its password, which is new at
-every start. README, "What it does on the network".)
+`videocatcher-v2@burnersen.de`); the extension needs no network port. (VideoCatcher-v2 opens
+two on 127.0.0.1: its page, which answers nobody without its key, and the relay for the
+speed slider for yt-dlp only, with a password that is new at every start. README, "What it does on the network".)
 
 "Allow the browser extension" in the settings writes the two manifests to
-`%LOCALAPPDATA%\VideoCatcher\native\` and points these keys at them, all
+`%LOCALAPPDATA%\VideoCatcher-v2\native\` and points these keys at them, all
 below `HKEY_CURRENT_USER`:
 
 ```
-Software\Google\Chrome\NativeMessagingHosts\de.burnersen.videocatcher
-Software\Chromium\NativeMessagingHosts\de.burnersen.videocatcher
-Software\Microsoft\Edge\NativeMessagingHosts\de.burnersen.videocatcher
-Software\Mozilla\NativeMessagingHosts\de.burnersen.videocatcher
+Software\Google\Chrome\NativeMessagingHosts\de.burnersen.videocatcher_v2
+Software\Chromium\NativeMessagingHosts\de.burnersen.videocatcher_v2
+Software\Microsoft\Edge\NativeMessagingHosts\de.burnersen.videocatcher_v2
+Software\Mozilla\NativeMessagingHosts\de.burnersen.videocatcher_v2
 ```
 
-Turning it off removes the keys. A copy of `VideoCatcher.exe` in another
-folder takes the keys over at its start.
+On Linux the manifests go into the folders the browsers read, such as
+`~/.mozilla/native-messaging-hosts/` and `~/.config/google-chrome/NativeMessagingHosts/`.
+
+Turning it off removes them. The program in another folder takes them over
+at its start.
 
 ### How the extension finds videos
 
@@ -90,20 +92,21 @@ Each message is 4 bytes of length (little endian) and then JSON, both ways.
 
 | `{"type":"check", ...}`, the same fields as `add` | `{"ok":true,"check":{"state":"yes"\|"no"\|"maybe","by":...,"why":...,"error":...,"qualities":[{"width":...,"height":...,"rate":...,"size":...}],"duration":...,"live":...}}`; see "Checking a video" below |
 
-The messages of a recording are in "Recording" below. `code` `start` means the window could not be started; the request stays in
+The messages of a recording are in "Recording" below. `code` `start` means the program could not be started; the request stays in
 the inbox and is taken at the next start.
 
 ### Request files
 
 For an `add`, the helper:
 
-1. writes the request as a file into `%LOCALAPPDATA%\VideoCatcher\inbox\`,
+1. writes the request as a file into the folder `inbox` of its data
+   (`%LOCALAPPDATA%\VideoCatcher-v2\`, Linux `~/.local/state/videocatcher-v2/`),
    named `<8 to 64 letters, digits or dashes>.json`,
-2. starts `VideoCatcher.exe --request <that name>`.
+2. starts `videocatcher-v2 --request <that name>`.
 
-VideoCatcher reads the file, removes it and takes the link. Only plain names
+VideoCatcher-v2 reads the file, removes it and takes the link. Only plain names
 inside the inbox are accepted, never a path. Request files that were left
-behind are picked up within a few seconds while VideoCatcher runs.
+behind are picked up within a few seconds while VideoCatcher-v2 runs.
 
 The file holds, in version 1:
 
@@ -131,7 +134,7 @@ The file holds, in version 1:
 | `url` | The link for yt-dlp: a page or a media stream (m3u8, mpd, mp4). http and https only. |
 | `pageUrl`, `title`, `referer` | Optional. The title is shown in the list, the referer is sent with the download (some sites need it for streams). When the site refuses `url` (see "Links with a token" below), `pageUrl` is tried instead. |
 | `fileName` | Optional. A name for the file without ending; characters Windows does not allow become spaces. The extension sends the page title for streams, whose links have no name of their own. Not used for a whole playlist. |
-| `source` | `extension` starts the download like a link from the window. Anything else waits for the user's OK. |
+| `source` | `extension` starts the download like a link from the page. Anything else waits for the user's OK. |
 | `cookies` | Optional. The cookies of the site in the Netscape cookie file format, for videos you only see when logged in. Without that option, only the proof of a bot check (see "Sites behind a bot check" below). |
 | `headers` | Optional. Request headers the browser sent for the video, name to value (see below). Added in 0.6.0; older versions ignore the field. |
 | `list` | Optional. An HLS list the player built in the page's memory, as text; `url` is then the page of the player (see "A list built in memory" below). Added in 0.8.0; older versions ignore the field and try the page. |
@@ -141,8 +144,8 @@ The file holds, in version 1:
 | `others` | Optional. More links of the same video, the best first, at most 6, each with `url`, `referer`, `headers`, `list`, `lists` and `soundUrl` of its own. Tried one after the other when `url` does not work, before `pageUrl`. Added in 0.11.0. |
 | `recording` | Optional. The name of a recording below `recordings\` in the data folder; only the helper writes it. Added in 0.10.0. |
 
-**Cookies** are logins. VideoCatcher writes them into a file of its own for
-exactly one download (`%LOCALAPPDATA%\VideoCatcher\cookies\`, a folder only
+**Cookies** are logins. VideoCatcher-v2 writes them into a file of its own for
+exactly one download (`%LOCALAPPDATA%\VideoCatcher-v2\cookies\`, a folder only
 your user can read), passes the file to yt-dlp and deletes it when the
 download ends, however it ends. They never go into the log, the download list
 or a command line. Leftover files from a crash are deleted after a day.
@@ -198,7 +201,7 @@ download through:
    its own (`X-...`). Headers yt-dlp sets itself for each request (`Host`,
    `Range`, `Accept` ...), `Cookie`, `Referer` and the browser's `Sec-...`
    headers are left out; the list is `skipHeaders` in `headers.go`, and the
-   window checks every header again (name, printable ASCII, length, at most
+   program checks every header again (name, printable ASCII, length, at most
    12). The `User-Agent` and the `Accept-Language` are kept with the job and
    passed to yt-dlp as arguments: some sites make a link for exactly these
    two and refuse it to any other. A link that is sent before the player
@@ -243,7 +246,7 @@ link. Three things help such a download through, in this order:
    answers like the other browser (Firefox instead of Chrome, or the other
    way round), without the first one's `User-Agent`.
 3. **A clear word at the end.** If the wall stays shut, the download fails
-   with "The site checks for a real browser and did not let Video-Catcher
+   with "The site checks for a real browser and did not let VideoCatcher-v2
    in", and "What yt-dlp said" keeps the lines of every try. A yt-dlp build
    without the part for this (possible on Windows on ARM) is told apart:
    "The site wants a real browser, and this yt-dlp cannot answer like one".
@@ -264,14 +267,14 @@ the files written for this one job (the qualities, and a key that was
 written into the list itself). A list that names anything else, such as a
 file of this PC, is refused as a whole. yt-dlp gets the first file with
 `--enable-file-urls`; that option is on for such a job only, where every
-`file:` link is one Video-Catcher wrote itself. The files are deleted with
+`file:` link is one VideoCatcher-v2 wrote itself. The files are deleted with
 the job's cookies, and their folder is taken out of what yt-dlp says before
 it reaches the details. The parts are asked for the way the player asks:
 with the player's page as `Referer` and `Origin`, as the same browser.
 
 What this does not do: take a key out of a player. If the parts are locked
 and the key is not a link a downloader can ask for (a `blob:` link), the
-window says "The site keeps the key of this video in its player" and
+page says "The site keeps the key of this video in its player" and
 nothing is downloaded. If the site hands the key only to its own script,
 yt-dlp asks for it, is refused, and the download fails with the site's
 answer.
@@ -282,7 +285,7 @@ Some sites hand out the list of a stream once, or for a few seconds: the
 player gets it, and yt-dlp, which comes second, is refused. `page.js` keeps
 the text of the HLS lists the player loaded, the extension stores them with
 the tab (in memory, at most 2 MB), and sends those that belong to the chosen
-stream as `lists`. Video-Catcher checks them by the same rules as a list
+stream as `lists`. VideoCatcher-v2 checks them by the same rules as a list
 built in memory and keeps them with the job. The link is tried first; when it
 is refused, the download runs once more with the copy ("link refused, trying
 the player's list"). Lists of a live stream are not used: they name only the
@@ -392,7 +395,7 @@ why. The pieces of such a video would be locked anyway.
 
 ### Pages of sites yt-dlp does not know
 
-yt-dlp has a general reader for them. Video-Catcher gives it a plugin
+yt-dlp has a general reader for them. VideoCatcher-v2 gives it a plugin
 (`plugin/`, handed over with `--plugin-dirs`; yt-dlp itself is not changed)
 that looks closer when that reader finds nothing: links to streams and files
 in scripts (also packed ones, escaped or in base64), in settings of players,

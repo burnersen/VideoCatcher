@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,9 +11,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/wailsapp/wails/v2/pkg/options"
 )
 
 // The page gets message and hint on two lines, never the technical cause.
@@ -81,22 +78,25 @@ func TestAcceptSkipsALinkThatStillWaits(t *testing.T) {
 	}
 }
 
-// Wails hands second starts over from the thread of the window: a start that
-// waits for anything here stops the window, and with it everything it waits
-// for. (The whole way is the case "crowd" of the end to end test.)
-func TestSecondStartNeverWaits(t *testing.T) {
-	app := NewApp(appPaths{LogFile: "x.log", DataDir: t.TempDir()}, slog.New(slog.DiscardHandler))
-	returned := make(chan struct{})
-	go func() {
-		for range 5 {
-			app.onSecondInstance(options.SecondInstanceData{}) // the window is not ready
+// A second start says whether the page opens: always for a plain one, for a
+// link only when it waits for an OK, never for the start with the computer.
+func TestSecondStartOpensThePage(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want bool
+	}{
+		{nil, true},
+		{[]string{autostartFlag}, false},
+		{[]string{"--add", "https://example.org/a"}, false},
+		{[]string{protocolScheme + "://add?url=https%3A%2F%2Fexample.org%2Fb"}, true},
+	} {
+		app := NewApp(appPaths{LogFile: "x.log", DataDir: t.TempDir()}, slog.New(slog.DiscardHandler))
+		app.cfg.DownloadDir = t.TempDir()
+		app.queue.Hold()
+		close(app.ready)
+		if got := app.secondStart(c.args); got != c.want {
+			t.Errorf("%q: opens the page: %v", c.args, got)
 		}
-		close(returned)
-	}()
-	select {
-	case <-returned:
-	case <-time.After(5 * time.Second):
-		t.Fatal("a second start waits for the window")
 	}
 }
 
@@ -106,9 +106,9 @@ func TestWindowTitle(t *testing.T) {
 		percent float64
 		want    string
 	}{
-		{0, 0, "Video-Catcher"},
-		{1, 42.9, "42 % · Video-Catcher"},
-		{3, 7, "7 % · 3 downloads · Video-Catcher"},
+		{0, 0, "VideoCatcher-v2"},
+		{1, 42.9, "42 % · VideoCatcher-v2"},
+		{3, 7, "7 % · 3 downloads · VideoCatcher-v2"},
 	} {
 		if got := windowTitle(c.running, c.percent); got != c.want {
 			t.Errorf("windowTitle(%d, %v) = %q", c.running, c.percent, got)
@@ -121,7 +121,7 @@ func TestJobReport(t *testing.T) {
 	got := jobReport(Job{URL: "https://example.org/v", Title: "A video", Status: jobFailed, Stage: "failed",
 		Error: "The site refused the download\nClick \"Check for updates\".", Details: []string{"Error: HTTP Error 403: Forbidden"},
 		CookieName: "secret-cookies.txt"})
-	for _, want := range []string{"Video-Catcher " + version, "Title: A video", "Link: https://example.org/v", "State: failed",
+	for _, want := range []string{"VideoCatcher-v2 " + version, "Title: A video", "Link: https://example.org/v", "State: failed",
 		"Message: The site refused the download Click", "  Error: HTTP Error 403: Forbidden"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)

@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -22,7 +22,7 @@ type appPaths struct {
 
 // homeEnv moves everything below one folder. Tests set it; users may set it
 // too, to keep the program's files on another drive.
-const homeEnv = "VIDEOCATCHER_HOME"
+const homeEnv = "VIDEOCATCHER_V2_HOME"
 
 // portableMarker: an empty file of this name next to the exe keeps all
 // files next to the exe (USB stick, no traces on the PC).

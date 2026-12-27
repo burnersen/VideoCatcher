@@ -1,8 +1,8 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Asks Video-Catcher whether it can load what was found, before the user
+// Asks VideoCatcher-v2 whether it can load what was found, before the user
 // sends it: the helper (check.go) loads the first piece of a video the way
 // a download would, and says yes, no and why, or that it cannot tell. The
 // popup asks for it (vc-check); it runs here, because the popup closes with

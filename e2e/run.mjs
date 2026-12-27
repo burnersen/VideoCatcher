@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -8,11 +8,12 @@
 //
 //   node e2e/run.mjs [name ...]        only these cases
 //
-// Needs: playwright with its Chromium, yt-dlp (YTDLP=path), FFmpeg, Go; on
-// Windows VideoCatcher.exe instead of the last three (E2E_EXE=path, built with testbuild.mjs), see
-// program.mjs. E2E_FIREFOX=path does it with that Firefox instead (Linux; no
-// Playwright needed), without the cases the extension has no part in. Works in a folder of its own (E2E_DIR, or a new one in the
-// temp folder). E2E_NODE_MODULES: a folder with playwright installed.
+// Needs: playwright with its Chromium, and Go or the finished program
+// (E2E_EXE=path); yt-dlp and FFmpeg the program fetches itself (program.mjs).
+// E2E_FIREFOX=path does it with that Firefox instead (Linux; no Playwright
+// needed), without the cases the extension has no part in. Works in a folder
+// of its own (E2E_DIR, or a new one in the temp folder; the programs are kept
+// there for the next run). E2E_NODE_MODULES: a folder with playwright installed.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import fs from "node:fs";
@@ -21,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeMedia } from "./media.mjs";
 import { startChromium, startFirefox } from "./browser.mjs";
-import { startLogic, startWindow } from "./program.mjs";
+import { startProgram } from "./program.mjs";
 import { startSite } from "./site.mjs";
 
 const require = createRequire(path.join(process.env.E2E_NODE_MODULES || path.dirname(fileURLToPath(import.meta.url)), "x.js"));
@@ -36,12 +37,11 @@ fs.rmSync(run, { recursive: true, force: true });
 const out = path.join(run, "out"), profile = path.join(run, "profile");
 for (const d of [out, profile]) fs.mkdirSync(d, { recursive: true });
 
-const windowed = !!process.env.E2E_EXE;
-let windowPage = null;
-const shot = async (name) => { if (windowPage) await windowPage.screenshot({ path: path.join(run, name + ".png") }).catch((e) => console.log("no picture:", e.message)); };
-const program = await (windowed ? startWindow({ exe: process.env.E2E_EXE, run, out, chromium, onWindow: (p) => { windowPage = p; } }).catch(async (e) => { await shot("window-start"); throw e; }) : startLogic({ root, run, out, profile }));
+let page = null;
+const shot = async (name) => { if (page) await page.screenshot({ path: path.join(run, name + ".png") }).catch((e) => console.log("no picture:", e.message)); };
+const program = await startProgram({ root, work, run, out, profile, chromium, onPage: (p) => { page = p; } }).catch(async (e) => { await shot("page-start"); throw e; });
 const jobs = program.jobs;
-if (windowed) process.env.PATH = program.bin + path.delimiter + process.env.PATH; // its FFmpeg makes and checks the films
+process.env.PATH = program.bin + path.delimiter + process.env.PATH; // its FFmpeg makes and checks the films
 const media = path.join(work, "media");
 makeMedia(media);
 
@@ -200,10 +200,8 @@ async function one(c) {
   return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}` };
 }
 
-// Every click in the extension starts VideoCatcher.exe once more, which hands
-// its link to the open window: many at once must neither be lost nor stop
-// the window. On Linux the links come one after the other; the names and
-// files are tested all the same.
+// Every click in the extension starts the program once more, which hands its
+// link to the running one: many at once must neither be lost nor stop it.
 async function crowd() {
   const links = Array.from({ length: 12 }, (_, i) => `${site.A}/m/movie.mp4?crowd=${i}`);
   program.crowd(links);
@@ -214,7 +212,24 @@ async function crowd() {
   // All twelve have the same name; each must end as a film of its own.
   const films = new Set(got.flatMap((j) => j.files || []).filter((f) => fs.existsSync(f) && !look(f).broken));
   return { name: "crowd", ok: got.length === links.length && done === links.length && films.size === links.length && answers === true,
-    why: `${links.length} starts at once: ${got.length} in the list, ${done} done, ${films.size} films, the window ${answers ? "answers" : "stands still"}` };
+    why: `${links.length} starts at once: ${got.length} in the list, ${done} done, ${films.size} films, the program ${answers ? "answers" : "stands still"}` };
+}
+
+// The browser with the page crashes in the middle of a download: the
+// download goes on, and a new page shows it.
+async function lostPage() {
+  const link = `${site.A}/slow/movie.mp4`;
+  await program.add(link);
+  const mine = () => jobs().find((j) => j.url === link);
+  const until = async (ok, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (ok()) return true; return false; };
+  if (!await until(() => mine() && mine().status === "running", 20000)) return { name: "lost-page", ok: false, why: "does not start" };
+  await sleep(1500);
+  await program.losePage();
+  const went = mine().status === "running";
+  const done = await until(() => ["done", "failed"].includes(mine().status), 60000) && mine().status === "done" && !look(mine().files[0]).broken;
+  await program.newPage();
+  const text = await program.seen(mine().id);
+  return { name: "lost-page", ok: went && done && /Done/.test(text), why: `running when the browser went: ${went}, film whole: ${done}, new page says: ${text.split("\n").slice(0, 3).join(" ")}` };
 }
 
 try {
@@ -230,14 +245,15 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
-  if ((only.length === 0 && !firefox) || only.includes("crowd")) {
-    const t = Date.now(), r = await crowd().catch((e) => ({ name: "crowd", ok: false, why: "test broke: " + (e && e.stack || e) }));
+  for (const [name, test] of [["crowd", crowd], ["lost-page", lostPage]]) {
+    if (firefox || (only.length > 0 && !only.includes(name))) continue;
+    const t = Date.now(), r = await test().catch((e) => ({ name, ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);
     console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);
   }
 } finally {
   await browser.stop();
-  await shot("window");
+  await shot("page");
   await program.stop();
   site.close();
 }

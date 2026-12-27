@@ -1,0 +1,94 @@
+# VideoCatcher-v2 on a server
+
+[← Back to the README](../README.md)
+
+A small Linux server can run VideoCatcher-v2 day and night. You open its page from PC, tablet or phone
+at a name of your own, over HTTPS and with a password. Downloads run on the server; a finished video
+goes to the device you are holding when you want it there.
+
+<img src="phone.png" alt="The page on a phone: a finished download with the buttons To this device, Play and Delete" width="300">
+
+## Before you start
+
+- **Ubuntu 24.04 or 26.04, or Debian 12 or 13,** on x86_64 or ARM64, with or without a desktop.
+- A **host name** that points to the server, such as `videos.example.org` (an A record with the server's
+  IP at the provider of your domain). It must be a name of its own: other programs on the same server,
+  also CryptBridge-v2, keep theirs.
+- **Ports 80 and 443** reachable from the internet. A website on nginx or Apache can keep them; the setup
+  then prints the site to add.
+- A **normal user** on the server, not root (`sudo adduser NAME` makes one). Signing in to SSH as root is
+  fine, the setup asks for the user. If the server has a desktop, take the user of that desktop.
+
+## Setup
+
+One command. It can be run again at any time: it changes or repairs, and keeps every answer.
+
+```bash
+curl -fLo videocatcher-v2 https://github.com/burnersen/videocatcher-v2/releases/latest/download/videocatcher-v2-linux-$(uname -m) && chmod +x videocatcher-v2 && ./videocatcher-v2 setup
+```
+
+It asks for the user, the folder for the videos, the host name and a password (at least 10 characters).
+Then it installs Caddy (HTTPS, with a free certificate of Let's Encrypt), a service that starts with the
+server and again after a crash, the firewall rules, and fail2ban against password guessing. What it did
+is in `/var/log/videocatcher-v2-setup.log`.
+
+**Beside other programs:** Caddy tells the programs apart by their host names. VideoCatcher-v2 has a site
+file of its own and one line in the Caddyfile; everything else in there stays as it is.
+
+## Using it
+
+- Open `https://videos.example.org` and sign in. A device stays signed in for 30 days after you last used it.
+- **To this device** saves a finished video on the device you are holding, **Play** plays it there, **Delete**
+  removes it from the server (asked twice). **Remove from list** and **Clear finished** leave the file on
+  the server.
+- For iPhone and iPad choose **MP4 that every phone plays** at *File format*: they do not play MKV or WebM.
+- On the iPhone, **Share**, **Add to Home Screen** gives the page a symbol of its own.
+- A page from another device reaches only the folder for the videos and what is below it. It cannot switch
+  the server off or change where the program looks for things.
+- **Settings**, **Link in the top bar** leads to another page of yours, for example CryptBridge-v2.
+
+### Sending a video from the iPhone
+
+**Settings**, **Send videos from the iPhone** gives you a bookmark for Safari. Tap it on a page with a video:
+your page opens with what it found and asks before it downloads. The bookmark holds no password and no
+key; without being signed in it does nothing.
+
+### Videos behind a login
+
+Two ways, both kept on the server only:
+
+- **A `cookies.txt`** of the site, added under **Settings**, **Logins of sites**. It is used for that site only.
+- **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*
+  (More options). VideoCatcher-v2 runs as the same user and reads them for each download. This also helps
+  with sites that tie a login to an internet address, because the server's is the right one.
+
+Some sites, YouTube above all, let servers in less gladly than a line at home. Then a login helps, or a
+download on your own PC.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `videocatcher-v2 setup status` | What runs, where, and how many addresses are blocked |
+| `videocatcher-v2 setup password` | A new password; every device has to sign in again |
+| `videocatcher-v2 setup update` | The newest version, checked against the checksums of the release |
+| `videocatcher-v2 setup back` | The version of before the last update |
+| `videocatcher-v2 setup` | The whole setup again, with your answers as suggestions |
+| `videocatcher-v2 uninstall` | Removes the program; videos and settings stay |
+
+Use `sudo` in front if you are not root; the command asks by itself otherwise.
+
+## How it is protected
+
+- The program itself listens on `127.0.0.1` only. From outside there is only Caddy with HTTPS.
+- The password is kept as an Argon2id hash. Wrong ones slow down per address, and after 8 in 10 minutes
+  fail2ban blocks the address for an hour.
+- A download link for a device is made when you tap, is good for that one file, and for a limited time.
+- Logins of sites are files only the program's user can read. They never go back to a page.
+
+## When something does not work
+
+- **The page does not open:** does the name point to the server, and are ports 80 and 443 open at your
+  provider? `journalctl -u caddy` says why there is no certificate.
+- **The service:** `journalctl -u videocatcher-v2`. The program's own log is
+  `~/.local/state/videocatcher-v2/videocatcher-v2.log`.

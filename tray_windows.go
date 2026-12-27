@@ -1,14 +1,12 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// The icon in the notification area, shown while the window is closed but
-// downloads go on. Wails v2 has none of its own, so this is plain Win32: a
-// hidden window of its own on a thread of its own receives the clicks.
-// Left click opens the window again, the right-click menu has "Open" and
-// "Quit".
+// The icon in the notification area, there as long as the program runs, in
+// plain Win32: a hidden window on a thread of its own receives the clicks.
+// Left click opens the page, the right-click menu has "Open" and "Quit".
 //
 // Calls from other threads go to that window with SendMessage, so the icon
 // is only ever changed on its own thread, and the caller learns whether it
@@ -132,22 +130,6 @@ type winMsg struct {
 	Private uint32
 }
 
-// TrayTexts come from the page, in its language.
-type TrayTexts struct {
-	Open         string `json:"open"`         // menu: open the window
-	Quit         string `json:"quit"`         // menu: quit VideoCatcher
-	Running      string `json:"running"`      // tooltip while downloads run, "{n}" is their number
-	BalloonTitle string `json:"balloonTitle"` // once per run, when the window goes into the tray
-	BalloonText  string `json:"balloonText"`
-	// What happened while the window was away (notify.go): "{d}" downloads
-	// done, "{f}" failed, "{t}" the title of the one that failed.
-	AllDoneTitle string `json:"allDoneTitle"`
-	AllDoneText  string `json:"allDoneText"`
-	AllDoneBad   string `json:"allDoneBad"` // the text when some failed
-	FailedTitle  string `json:"failedTitle"`
-	FailedText   string `json:"failedText"`
-}
-
 type trayIcon struct {
 	mu      sync.Mutex
 	hwnd    uintptr
@@ -200,7 +182,7 @@ func (t *trayIcon) loop(ready chan<- error) {
 	}()
 
 	inst, _, _ := procGetModuleHandleW.Call(0)
-	class := windows.StringToUTF16Ptr("VideoCatcherTray")
+	class := windows.StringToUTF16Ptr("VideoCatcherV2Tray")
 	wc := wndClassEx{WndProc: trayWndProc, Instance: inst, ClassName: class}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !errors.Is(err, windows.ERROR_CLASS_ALREADY_EXISTS) {
@@ -232,7 +214,7 @@ func (t *trayIcon) loop(ready chan<- error) {
 	}
 }
 
-// loadAppIcon takes the small icon of VideoCatcher.exe, or the standard
+// loadAppIcon takes the small icon of videocatcher-v2.exe, or the standard
 // program icon.
 func loadAppIcon() uintptr {
 	if exe, err := os.Executable(); err == nil {
@@ -287,7 +269,7 @@ func trayWindowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		t.visible = false
 		t.mu.Unlock()
 		if again {
-			t.add() // ignore: if Explorer is not ready, the window can still be opened by starting VideoCatcher again
+			t.add() // ignore: if Explorer is not ready, the window can still be opened by starting VideoCatcher-v2 again
 		}
 		return 0
 	}
@@ -411,7 +393,7 @@ func (t *trayIcon) SetTexts(x TrayTexts) {
 }
 
 // Show puts the icon into the notification area. balloon: tell the user
-// once that VideoCatcher goes on there.
+// once that VideoCatcher-v2 goes on there.
 func (t *trayIcon) Show(tip string, balloon bool) error {
 	t.mu.Lock()
 	t.tip, t.balloon = tip, balloon && t.texts.BalloonText != ""

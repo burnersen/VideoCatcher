@@ -1,0 +1,35 @@
+# Where the project stands
+
+For whoever goes on with it, person or AI. How it is built and which rules count is in `CLAUDE.md`.
+
+**VideoCatcher-v2** is the successor of [VideoCatcher](https://github.com/burnersen/VideoCatcher) for Windows,
+Linux desktops and Linux servers: a program in the background (Go, no cgo), a page in the browser (plain
+HTML, CSS, JavaScript), an extension for Firefox, Chrome and Edge. The first VideoCatcher stays untouched
+until this one has proved itself.
+
+| | |
+|---|---|
+| Version | 1.0.0-beta.1 (first one for testing) |
+| Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
+| Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
+
+## Decided
+
+- No Wails, no window of its own. Stability comes first: neither a closed nor a crashed browser ends a download.
+- Server: one account with a password, a host name of its own beside CryptBridge-v2, HTTPS by Caddy.
+- A finished video can be saved on the device that has the page open; it stays on the server until it is deleted.
+- The iPhone sends videos with a bookmark that holds no key. Logins of sites are kept on the server.
+- Own names, folders and extension IDs beside the first VideoCatcher.
+- A pre-release first, tested by the user on their machines, then 1.0.0.
+
+## Must not change by accident
+
+- `plugin/` and `repair/` are shared with VideoCatcher, CryptBridge-v2 and ShrinkForge.
+- Copy protection ends a recording. Downloads never overwrite a file and never leave the chosen folder.
+- What a page from afar may do (`remotepage.go`), and that the program listens on 127.0.0.1 only.
+
+## Open
+
+- To be tried by the user: Windows, Ubuntu desktop, the server, a real iPhone (bookmark, saving to Files).
+- The extension for Firefox needs Mozilla's signature: secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` in this repository.
+- Ideas, only when wished for: a button in the extension that sends a site's login to the server.

@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -7,20 +7,20 @@ package main
 // Keeps yt-dlp up to date without trusting the download blindly.
 //
 // yt-dlp has to be new: sites change, and an old yt-dlp simply stops working
-// for them. So VideoCatcher does not pin one version like FFmpeg, it takes
+// for them. So VideoCatcher-v2 does not pin one version like FFmpeg, it takes
 // the newest stable release. A deliberate exception to 08 S4, made safe like
 // this:
 //
 //  1. The newest release tag comes from the redirect of /releases/latest.
 //  2. SHA2-256SUMS and SHA2-256SUMS.sig of exactly that release are fetched.
 //  3. The signature must be valid and made by the yt-dlp release key, which
-//     is built into VideoCatcher (ytdlp-signing-key.asc) and checked against
+//     is built into VideoCatcher-v2 (ytdlp-signing-key.asc) and checked against
 //     the fingerprint below. No key, no update.
 //  4. yt-dlp.exe must match its line in the signed list.
 //  5. Only then it replaces the old one, which stays as yt-dlp.exe.old.
 //
 // yt-dlp's own "yt-dlp -U" is never used: it would replace the program
-// without VideoCatcher having checked it.
+// without VideoCatcher-v2 having checked it.
 
 import (
 	"bufio"
@@ -204,6 +204,10 @@ func updateYtDlp(ctx context.Context, client *http.Client, logger *slog.Logger, 
 	f := pinnedFile{Name: "yt-dlp " + tag, URL: base + asset, MaxSize: ytdlpExeLimit, SHA256: sum}
 	if err := downloadVerified(ctx, client, f, fresh, show); err != nil {
 		return ytdlpUpdate{}, err
+	}
+	if err := os.Chmod(fresh, 0o755); err != nil { // Linux starts only what is marked as a program
+		os.Remove(fresh) // ignore: cleanup after the error that is returned
+		return ytdlpUpdate{}, fileError(err, "install", ts.YtDlp)
 	}
 	if err := replaceKeepingOld(ts.YtDlp, fresh); err != nil {
 		os.Remove(fresh) // ignore: cleanup after the error that is returned

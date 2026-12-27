@@ -1,14 +1,13 @@
-/* VideoCatcher (https://github.com/burnersen/VideoCatcher)
+/* VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
    Copyright (C) 2026 burnersen
    SPDX-License-Identifier: GPL-3.0-only
 
    Look: a quiet work surface in mist and petrol, like a harbour on a grey
    day; the one loud thing is the progress of the downloads, in signal
    yellow with big Bahnschrift numbers (the DIN-like face that comes with
-   Windows). No web fonts: everything is on the PC already.
+   Windows; elsewhere its nearest relative). No web fonts.
 
-   Colours are variables: light by default, dark when Windows is dark.
-   --bg must match BackgroundColour in main.go, or the window flashes. */
+   Colours are variables: light by default, dark when the system is dark. */
 :root {
   --bg: #f2f5f6;
   --surface: #ffffff;
@@ -23,8 +22,8 @@
   --bad: #b43a26;
   --bad-bg: #fbebe7;
   --focus: #1d7fd6;
-  --num: "Bahnschrift SemiCondensed", "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", sans-serif;
-  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --num: "Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate", "Ubuntu Condensed", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --text: "Segoe UI Variable Text", "Segoe UI", system-ui, "Ubuntu", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -47,7 +46,7 @@ html, body { height: 100%; }
 body {
   margin: 0;
   display: grid;
-  grid-template-rows: auto auto 1fr auto auto;
+  grid-template-rows: auto auto auto 1fr auto auto;
   /* minmax(0, ...) everywhere: a plain 1fr column is never narrower than its
      longest word, and a long link is one word. It made the window as wide as
      the link, with the buttons far off to the right (0.2.0). */
@@ -115,7 +114,8 @@ input[readonly] { color: var(--muted); }
 .tool.downloading .dot, .tool.checking .dot { background: var(--signal); opacity: 1; }
 .tool .ver { font-family: var(--num); opacity: 0.8; }
 .bar .ghost { border-color: rgba(255, 255, 255, 0.28); }
-.bar-actions { display: flex; gap: 8px; }
+.bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bar-actions a { color: inherit; text-decoration: none; }
 
 .banner {
   display: flex; align-items: center; gap: 10px;
@@ -316,7 +316,77 @@ input[readonly] { color: var(--muted); }
 .repair-list .what .ok { color: var(--ok); }
 .repair-list button { grid-column: 3; grid-row: 1; }
 
+/* --- the page in the browser: folders, player, sent videos, logins --- */
+/* Rows of the page have fixed places: hidden banners would shift them. */
+.bar { grid-row: 1; }
+#offline { grid-row: 2; }
+#clip-banner { grid-row: 3; }
+.layout { grid-row: 4; }
+.log { grid-row: 5; }
+.foot { grid-row: 6; }
+button.small.main { background: var(--petrol); }
+button.danger, button.ghost.danger { background: var(--bad); color: var(--surface); border-color: transparent; }
+.dialog-actions .spacer { flex: 1; }
+.settings { max-height: 92vh; overflow-y: auto; }
+.part { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.part summary { cursor: pointer; font-weight: 600; }
+.part > * + * { margin-top: 8px; }
+.steps { margin: 8px 0; padding-left: 20px; font-size: 13px; }
+.steps li { margin: 4px 0; }
+.login-list, .pk-list { list-style: none; margin: 8px 0; padding: 0; }
+.login-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+/* The file field itself is not shown, its label is the button; it can
+   still be reached with the keyboard. */
+.file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.as-button { display: inline-block; padding: 4px 11px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; cursor: pointer; }
+.file-input:focus-visible + .as-button { outline: 2px solid var(--focus); outline-offset: 2px; }
+.settings.picker { width: min(640px, 94vw); }
+.pk-row { align-items: center; margin: 10px 0 6px; }
+.pk-path { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.pk-list { height: 40vh; min-height: 140px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; }
+.pk-list li { padding: 0 10px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.pk-list li.muted { padding: 8px 10px; }
+.pk-list .folder { width: 100%; padding: 7px 0; border: 0; background: none; color: inherit; text-align: left; white-space: normal; }
+.pk-list .folder::after { content: "\203A"; float: right; color: var(--muted); }
+.settings.play { width: min(960px, 96vw); }
+.play video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: 6px; }
+.play h2, .send-name { overflow-wrap: anywhere; }
+.send-name { font-weight: 600; }
+.send .opt { margin-top: 12px; }
+.ended { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: var(--bg); text-align: center; }
+.ended h2 { font: 600 26px/1.2 var(--num); margin-bottom: 8px; }
+
 @media (max-width: 980px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .catch { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+
+/* A phone: everything below each other, the page scrolls as a whole, and
+   fields are large enough that iOS does not zoom in when they are tapped. */
+@media (max-width: 700px) {
+  html, body { height: auto; }
+  body { min-height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
+  .bar { flex-wrap: wrap; gap: 8px 12px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; }
+  .tagline { display: none; }
+  .tools { order: 3; flex-basis: 100%; gap: 4px 12px; }
+  .bar-actions { margin-left: auto; }
+  #check-updates { display: none; }
+  .catch, .jobs { padding: 14px; overflow: visible; }
+  .job-list { overflow: visible; }
+  input[type="text"], input[type="url"], input[type="number"], select, #link { font-size: 16px; }
+  .catch > .link-row { flex-wrap: wrap; }
+  .catch > .link-row input { flex-basis: 100%; }
+  .catch > .link-row button { flex: 1; }
+  .info { grid-template-columns: 104px 1fr; }
+  .thumb { width: 104px; }
+  button.small { padding: 7px 12px; }
+  .jobs-head .search { flex-basis: 100%; }
+  .speed { margin-left: 0; flex-basis: 100%; }
+  .speed input[type="range"] { flex: 1; }
+  .job { grid-template-columns: 62px minmax(0, 1fr); gap: 2px 10px; }
+  .job .pct { font-size: 22px; }
+  .job .title { white-space: normal; overflow-wrap: anywhere; }
+  .job .actions { grid-column: 1 / -1; grid-row: 4; justify-content: flex-start; max-width: none; margin-top: 8px; }
+  .settings { padding: 16px; }
+  .dialog-actions { flex-wrap: wrap; }
 }

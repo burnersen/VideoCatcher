@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -67,4 +67,14 @@ func (a *App) uiError(err error) error {
 	}
 	a.logger.Error("unexpected error", "err", err)
 	return fmt.Errorf("Something went wrong: %v\nDetails are in the log file: %s", err, a.paths.LogFile)
+}
+
+// errorLine is an error for a message box or a terminal: the message and
+// its hint, else the cause as it is.
+func errorLine(err error) string {
+	var ue *UserError
+	if errors.As(err, &ue) {
+		return errorText(err)
+	}
+	return err.Error()
 }

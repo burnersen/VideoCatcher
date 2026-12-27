@@ -1,9 +1,9 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The window behind the toolbar button: the videos background.js found on the
-// page, the best first (quality.js), with what Video-Catcher says about each
+// page, the best first (quality.js), with what VideoCatcher-v2 says about each
 // (check.js); or send the page itself. Everything from a page (links, titles) goes in
 // as text (textContent), never as markup.
 "use strict";
@@ -16,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 
 const popup = {
   tab: null,
-  app: null, // what Video-Catcher answered: its version, what it can, its quality setting
+  app: null, // what VideoCatcher-v2 answered: its version, what it can, its quality setting
   checks: {},
   picked: new Map(), // url -> the quality picked for its video
   sent: new Map(), // url -> the quality it was sent in
@@ -140,7 +140,7 @@ const popup = {
   },
 
   // qualityPicker is the list of qualities of a video, or nothing where
-  // there is no choice, or a Video-Catcher that does not know it.
+  // there is no choice, or a VideoCatcher-v2 that does not know it.
   qualityPicker(video) {
     const own = video.qualities.every((q) => q.link !== video.qualities[0].link || q === video.qualities[0]);
     if (video.qualities.length < 2 || !this.can("height") && !own) return null;
@@ -165,13 +165,13 @@ const popup = {
     return select;
   },
 
-  // stateLine says what Video-Catcher found out about a video (check.js).
+  // stateLine says what VideoCatcher-v2 found out about a video (check.js).
   stateLine(video) {
     const p = document.createElement("p");
     const state = video.state;
     p.className = "state" + (state === "yes" ? " ok" : state === "no" ? " bad" : "");
     const why = video.check && video.check.why ? msg("why_" + video.check.why) : "";
-    if (video.check && video.check.error) p.title = video.check.error; // in Video-Catcher's words
+    if (video.check && video.check.error) p.title = video.check.error; // in VideoCatcher-v2's words
     const reason = why && why !== "why_" + video.check.why ? why : msg("why_other");
     p.textContent = state === "yes" ? msg("checkYes") : state === "no" ? msg("checkNo", reason) : state === "running" ? msg("checking")
       : state === "maybe" ? msg("checkMaybe", reason) : "";
@@ -221,7 +221,7 @@ const popup = {
   },
 
   // showBest is the one big button: the best video of the page, in the
-  // quality of the settings. Video-Catcher goes on with the other ways to
+  // quality of the settings. VideoCatcher-v2 goes on with the other ways to
   // the same video by itself when the first does not work.
   showBest(videos) {
     const best = videos.find((v) => !v.page && v.state !== "no" && (v.kind !== "embed" || v.state === "yes"));
@@ -412,7 +412,7 @@ const popup = {
       if (recKey(this.tab.id) in changes) this.showRecording();
     });
     await Promise.all([this.showRecording(), this.checkAccess(), this.showItems()]);
-    // Once more with what Video-Catcher can and wants.
+    // Once more with what VideoCatcher-v2 can and wants.
     if (await this.checkConnection()) await this.showItems();
     $("check-part").hidden = !this.can("check");
   },

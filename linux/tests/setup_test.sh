@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Tests the functions of setup.sh that need no root rights, with every
+# system path below a test folder.
+#
+#   bash linux/tests/setup_test.sh
+#
+# With caddy and fail2ban installed it also checks the Caddyfile with Caddy
+# and the fail2ban filter against a log line of the program. The whole setup
+# runs in linux/tests/server.sh, on a computer to throw away.
+
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+VC2_TEST_ROOT="$(mktemp -d)"
+export VC2_TEST_ROOT
+mkdir -p "$VC2_TEST_ROOT/var/log" "$VC2_TEST_ROOT/etc/caddy" "$VC2_TEST_ROOT/etc/fail2ban/filter.d" \
+	"$VC2_TEST_ROOT/etc/fail2ban/jail.d" "$VC2_TEST_ROOT/etc/systemd/system" "$VC2_TEST_ROOT/home/me"
+
+# shellcheck source=../setup.sh
+. "$here/../setup.sh"
+set +e     # the tests check results themselves
+trap - ERR # setup.sh's error trap would end the test run
+trap 'rm -rf "$VC2_TEST_ROOT"' EXIT
+
+failures=0
+check() { # check "name" expected actual
+	if [[ "$2" == "$3" ]]; then
+		printf 'ok    %s\n' "$1"
+	else
+		printf 'FAIL  %s\n      expected: %q\n      actual:   %q\n' "$1" "$2" "$3"
+		failures=$((failures + 1))
+	fi
+}
+yes_no() { "$@" && echo yes || echo no; }
+
+# shellcheck disable=SC2034 # read by setup.sh
+VC2_USER=me VC2_GROUP=me VC2_HOME=/home/me VC2_FOLDER="/home/me/Meine Filme" VC2_WEB=caddy
+VC2_HOST=videos.example.org
+# shellcheck disable=SC2034 # the same
+USER_LOG="$VC2_TEST_ROOT$VC2_HOME/.local/state/videocatcher-v2/videocatcher-v2.log"
+
+# --- host names -----------------------------------------------------------
+check "host name" yes "$(yes_no valid_host videos.example.org)"
+check "no IP address" no "$(yes_no valid_host 192.0.2.10)"
+check "no single word" no "$(yes_no valid_host localhost)"
+check "no port" no "$(yes_no valid_host videos.example.org:443)"
+
+# --- the answers: kept and read back as values only -------------------------
+VC2_WEB='caddy; touch /tmp/never'
+save_settings
+VC2_USER="" VC2_HOST="" VC2_WEB="" VC2_FOLDER=""
+load_settings
+check "answers read back" "me videos.example.org caddy; touch /tmp/never /home/me/Meine Filme" "$VC2_USER $VC2_HOST $VC2_WEB $VC2_FOLDER"
+VC2_WEB=caddy
+
+# --- Caddy: what is there stays -------------------------------------------
+site='import /etc/caddy/videocatcher-v2.caddy'
+write_caddy >/dev/null
+check "a server without a Caddyfile" "$MARKER
+$site" "$(cat "$CADDYFILE")"
+
+# As the setup of CryptBridge-v2 leaves it.
+cb2='# Managed by CryptBridge-v2
+import /etc/caddy/cryptbridge-v2.caddy'
+printf '%s\n' "$cb2" >"$CADDYFILE"
+printf '# Managed by CryptBridge-v2\nvault.example.org {\n\treverse_proxy 127.0.0.1:47824\n}\n' >"$ROOT/etc/caddy/cryptbridge-v2.caddy"
+write_caddy >/dev/null
+check "beside CryptBridge-v2: our line first" "$MARKER
+$site
+$cb2" "$(cat "$CADDYFILE")"
+# Its setup writes the file anew only when the first line is its mark, and
+# adds its line only when it is not there.
+check "its setup leaves the file alone" "no yes" "$([[ "$(head -n1 "$CADDYFILE")" == "# Managed by CryptBridge-v2" ]] && echo yes || echo no) $(yes_no grep -qxF 'import /etc/caddy/cryptbridge-v2.caddy' "$CADDYFILE")"
+write_caddy >/dev/null
+check "again: nothing doubled" 4 "$(wc -l <"$CADDYFILE")"
+VC2_HOST=vault.example.org
+check "a name another site has" yes "$(yes_no host_is_taken)"
+VC2_HOST=lt.example.org
+check "part of another name" no "$(yes_no host_is_taken)"
+VC2_HOST=videos.example.org
+check "our own name" no "$(yes_no host_is_taken)"
+if command -v caddy >/dev/null; then
+	sed "s|/etc/caddy|$ROOT/etc/caddy|" "$CADDYFILE" >"$ROOT/check"
+	caddy validate --config "$ROOT/check" --adapter caddyfile >"$ROOT/out" 2>&1
+	check "Caddy takes both sites" 0 $?
+fi
+remove_caddy
+check "removed: only ours is gone" "$cb2" "$(cat "$CADDYFILE")"
+check "removed: the site file" no "$(yes_no test -e "$CADDY_SITE")"
+
+# Global options have to stay the first block.
+printf '# my server\n{\n\temail me@example.org\n}\nshop.example.org {\n}' >"$CADDYFILE"
+write_caddy >/dev/null
+check "global options stay first" "{ $site" "$(grep -vE '^#' "$CADDYFILE" | sed -n '1p;$p' | paste -sd' ')"
+
+# --- nginx and Apache ------------------------------------------------------
+write_proxy_example nginx >/dev/null
+check "nginx: the line for the events of the page" yes "$(yes_no grep -qF 'proxy_set_header Upgrade $http_upgrade;' "$PROXY_EXAMPLE_DIR/nginx-$VC2_HOST.conf")"
+write_proxy_example apache >/dev/null
+check "Apache: the same" yes "$(yes_no grep -qF 'upgrade=websocket' "$PROXY_EXAMPLE_DIR/apache-$VC2_HOST.conf")"
+
+# --- the service -----------------------------------------------------------
+write_unit >/dev/null
+check "the service runs as the user" "User=me" "$(grep ^User= "$UNIT")"
+check "the service starts as a service" "ExecStart=/usr/local/bin/videocatcher-v2 --service" "$(grep ^ExecStart= "$UNIT")"
+
+# --- fail2ban --------------------------------------------------------------
+setup_fail2ban >/dev/null
+check "fail2ban reads the log of the program" "logpath  = /home/me/.local/state/videocatcher-v2/videocatcher-v2.log" "$(grep ^logpath "$F2B_JAIL")"
+if command -v fail2ban-regex >/dev/null; then
+	now="$(date -u +%Y-%m-%dT%H:%M:%S)"
+	printf 'time=%s.123Z level=WARN msg="sign-in refused client=203.0.113.9"\ntime=%s.123Z level=INFO msg="signed in" client=203.0.113.9\ntime=%s.5Z level=WARN msg="sign-in refused client=2001:db8::1"\n' "$now" "$now" "$now" >"$ROOT/log"
+	check "fail2ban counts wrong passwords only" 2 "$(fail2ban-regex "$ROOT/log" "$F2B_FILTER" 2>/dev/null | sed -n 's/^Failregex: \([0-9]*\) total/\1/p')"
+fi
+
+if ((failures)); then
+	printf '\n%d checks failed\n' "$failures"
+	exit 1
+fi
+printf '\nall good\n'

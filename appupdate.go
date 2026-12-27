@@ -1,10 +1,10 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// Is there a newer VideoCatcher? Asked together with the look for a new
+// Is there a newer VideoCatcher-v2? Asked together with the look for a new
 // yt-dlp (at start if the setting allows it, and with "Check for
 // updates"). The window then shows a note with a link to the release
 // page. Nothing is downloaded or installed: the user decides, and a new
@@ -19,7 +19,7 @@ import (
 
 // appRepo is where the releases are. A variable only so tests can point it
 // at a local server.
-var appRepo = "https://github.com/burnersen/" + appName
+var appRepo = "https://github.com/burnersen/" + appID
 
 // A release tag is "v1.2.3"; a version is the same without the "v".
 // Anything else (a tag of another kind, a local build that says "dev") is

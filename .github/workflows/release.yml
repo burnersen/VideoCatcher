@@ -1,0 +1,153 @@
+# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Builds and publishes a release. Two ways to start it:
+#
+#   git tag v1.2.0 && git push origin v1.2.0
+#   Actions > Release > Run workflow, enter 1.2.0 (on main; the release
+#   then creates the tag itself, on the commit that was built)
+#
+# The tag is the only place the version lives: it goes into the program with
+# -ldflags and into the file properties through winres. The text of the
+# release is .github/release-notes/<version>.md; without it nothing is built.
+#
+# Published only when every step passed. A version with a suffix (1.2.0-rc1)
+# becomes a pre-release. Asset names stay the same for every version, so
+# .../releases/latest/download/videocatcher-v2.exe always points at the newest.
+#
+# Dry run: tick "dry run" when starting it by hand. Everything is built and
+# checked, the files stay on the run page for two weeks, nothing is
+# published. Pull requests that change this workflow get a dry run by
+# themselves.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without "v", e.g. 1.2.0'
+        required: true
+      dry_run:
+        description: 'Dry run: build and check only, publish nothing'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'build.sh'
+      - 'winres/**'
+
+permissions:
+  contents: write
+
+env:
+  DRY_RUN: ${{ github.event_name == 'pull_request' || inputs.dry_run == true }}
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('release-dry-{0}', github.ref) || 'release' }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: version
+        # Inputs go through the environment, never pasted into the script.
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          v="$INPUT_VERSION"
+          if [ -z "$v" ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then v="0.0.0-dryrun"; fi
+          [ -n "$v" ] || v="${GITHUB_REF_NAME#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::not a version: $v (expected 1.2.3 or 1.2.3-rc1)"; exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$DRY_RUN" != true ] && [ "$GITHUB_REF_NAME" != main ]; then
+            echo "::error::a release is made from main only, not from $GITHUB_REF_NAME"; exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "NUMERIC=${v%%-*}" >> "$GITHUB_ENV"
+
+      - name: release notes
+        run: |
+          notes=".github/release-notes/$VERSION.md"
+          if [ "$DRY_RUN" = true ] && [ ! -f "$notes" ]; then
+            echo "Dry run of $VERSION." > "$RUNNER_TEMP/notes.md"
+          elif [ ! -f "$notes" ]; then
+            echo "::error::$notes is missing. Write what changed for users, then tag again."; exit 1
+          else
+            cp "$notes" "$RUNNER_TEMP/notes.md"
+          fi
+
+      - name: tests
+        run: |
+          go test -count=1 ./...
+          for c in frontend/*_check.js; do node "$c"; done
+          node extension/extension_check.js
+          node extension/player_check.js
+
+      - name: build
+        run: bash build.sh "$VERSION"
+
+      # The browser extension, same version. Chrome and Edge load the
+      # unpacked folder from the zip; Firefox needs a file signed by Mozilla
+      # (unlisted, for this release page only). Without the AMO keys in the
+      # repository's secrets there is only the unsigned zip, which Firefox
+      # loads until the next restart (about:debugging).
+      - name: extension
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          set -euo pipefail
+          # Mozilla signs a version only once, and a version has no "-beta":
+          # 1.0.0-beta.2 becomes 0.100.2, which 1.0.0 then replaces.
+          ext="$NUMERIC"
+          case "$VERSION" in *-*) ext="0.100.${VERSION##*.}"; [[ "$ext" =~ ^[0-9.]+$ ]] || ext=0.100.0 ;; esac
+          node extension/build.js "$ext"
+          npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
+          (cd extension/dist/chromium && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-v2-extension-chromium.zip" .)
+          (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-v2-extension-firefox.zip" .)
+          if [ "$DRY_RUN" != true ] && [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
+            npx --yes web-ext@10.8.0 sign --source-dir extension/dist/firefox --channel unlisted \
+              --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir "$RUNNER_TEMP/xpi"
+            cp "$RUNNER_TEMP"/xpi/*.xpi dist/videocatcher-v2-extension-firefox.xpi
+          else
+            echo "::notice::Firefox extension not signed (dry run or no AMO keys)."
+          fi
+
+      - name: checksums
+        run: |
+          (cd dist && sha256sum -- * > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: keep the files of a dry run
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: videocatcher-v2-${{ env.VERSION }}-dry-run
+          path: dist/
+          retention-days: 14
+
+      - name: publish
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          extra=()
+          [[ "$VERSION" == *-* ]] && extra+=(--prerelease)
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" \
+            --title "VideoCatcher-v2 $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${extra[@]}"

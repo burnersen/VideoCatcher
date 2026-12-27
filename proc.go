@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -8,7 +8,7 @@ package main
 // argument list and a context, never through a shell (08 S7). On Windows
 // the process gets no console window and runs in a job object, so that
 // stopping a download also stops everything yt-dlp started (its Python
-// child and FFmpeg), and nothing keeps running if VideoCatcher ends.
+// child and FFmpeg), and nothing keeps running if VideoCatcher-v2 ends.
 
 import (
 	"bufio"
