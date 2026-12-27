@@ -111,6 +111,18 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   console.log(`programs ready after ${Math.round((Date.now() - began) / 1000)} s`);
   copyPrograms(data, kept);
 
+  // A phone, upright and on its side, and a tablet: nothing of the page may
+  // be cut off (on its side a phone had no room for the list of downloads).
+  if (page) {
+    for (const [width, height] of [[393, 852], [852, 393], [667, 375], [768, 1024]]) {
+      await page.setViewportSize({ width, height });
+      const cut = await page.evaluate(() => [...document.querySelectorAll(".catch, .job-list")].filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className)
+        .concat(document.documentElement.scrollWidth > innerWidth ? ["wider than the screen"] : []));
+      if (cut.length > 0) throw new Error(`the page at ${width} x ${height}: ${cut.join(", ")}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
+  }
+
   // The extension is allowed the way a user does it.
   if (page) {
     await page.click("#open-settings");
