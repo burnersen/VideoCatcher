@@ -9,16 +9,16 @@ const path = require("path");
 const { loadPage, check, done, dist, target } = require("./check_harness");
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const js = ["app.js", "jobs.js", "repair.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
+const js = ["app.js", "jobs.js", "repair.js", "picker.js", "device.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
 const css = fs.readFileSync(path.join(dist, "style.css"), "utf8");
-const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8");
+const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8") + fs.readFileSync(path.join(__dirname, "..", "page.go"), "utf8");
 
 const choices = {
   quality: ["best", "2160", "1440", "1080", "720", "480", "360", "audio"],
   container: ["auto", "mp4", "mkv", "webm"], audioFormat: ["best", "mp3"], audioQuality: ["best", "192"],
   subMode: ["none", "embed", "file", "both"], playlist: ["single", "all"],
   sponsorBlock: ["off", "mark", "remove"], cookies: ["none", "firefox"],
-  closeButton: ["quit", "tray-if-running", "tray"], afterAll: ["none", "quit", "sleep", "hibernate", "shutdown"],
+  afterAll: ["none", "quit", "sleep", "hibernate", "shutdown"],
 };
 const defaults = {
   quality: "best", formatId: "", container: "auto", audioFormat: "best", audioQuality: "best",
@@ -35,9 +35,9 @@ function backend(over) {
   const calls = [];
   const b = {
     calls,
-    Initial: async () => ({ version: "1.2.3", settings: { defaults, downloadDir: "", parallel: 2, checkUpdates: true, language: "auto", watchClipboard: false, closeButton: "tray-if-running" },
+    Initial: async () => ({ version: "1.2.3", settings: { defaults, downloadDir: "", parallel: 2, checkUpdates: true, language: "auto", watchClipboard: false },
       defaultDir: defaults.outputDir, choices, tools: [{ tool: "yt-dlp", state: "ready", version: "2026.10.26", purpose: "downloads" }], jobs: [],
-      speed: { percent: 100, rate: 0, limit: 0, peak: 0, active: true }, afterAll: { action: "none", seconds: 0, waiting: false }, hasTray: true, update: "" }),
+      speed: { percent: 100, rate: 0, limit: 0, peak: 0, active: true }, afterAll: { action: "none", seconds: 0, waiting: false }, update: "", title: "VideoCatcher-v2", seq: 7, remote: false, canWatch: true, space: { free: 0, total: 0 } }),
     Probe: async (link, pl, ck) => { calls.push(["Probe", link, pl, ck]); return { url: link, title: "Found <b>it</b>", uploader: "Someone", site: "Youtube", duration: 212,
       thumbnail: "https://i.ytimg.com/x.jpg", heights: [1080, 720], formats: [{ id: "137", ext: "mp4", height: 1080, hasVideo: true, hasAudio: false, size: 1000 }],
       subtitles: ["de"], autoSubs: ["en-orig"], probeId: "p1" }; },
@@ -48,7 +48,6 @@ function backend(over) {
     Confirm: async (id) => { calls.push(["Confirm", id]); },
     Remove: async (id) => { calls.push(["Remove", id]); },
     ShowFile: async (id, i) => { calls.push(["ShowFile", id, i]); },
-    Clipboard: async () => "https://example.org/v",
     ClearFinished: async () => [],
     BrowserLinks: async () => false,
     BrowserExtension: async () => false,
@@ -64,12 +63,21 @@ function backend(over) {
     StartNext: async (id) => { calls.push(["StartNext", id]); },
     RetryFailed: async () => { calls.push(["RetryFailed"]); return 1; },
     OpenFile: async (id, i) => { calls.push(["OpenFile", id, i]); },
-    CopyLink: async (id) => { calls.push(["CopyLink", id]); },
-    CopyDetails: async (id) => { calls.push(["CopyDetails", id]); },
-    OpenRelease: async () => { calls.push(["OpenRelease"]); },
+    JobReport: async (id) => { calls.push(["JobReport", id]); return "report of " + id; },
+    Logins: async () => [{ site: "exa<mple.org", cookies: 3, saved: 1766800000, expired: false }],
+    SaveLogins: async (text) => { calls.push(["SaveLogins", text]); return []; },
+    DeleteLogin: async (site) => { calls.push(["DeleteLogin", site]); return []; },
+    Autostart: async () => false,
+    SetAutostart: async (on) => { calls.push(["SetAutostart", on]); },
+    OldSettings: async () => true,
+    FileLink: async (id, i, play) => { calls.push(["FileLink", id, i, play]); return "/file/abc/x.mp4" + (play ? "?play" : ""); },
+    DeleteFiles: async (id) => { calls.push(["DeleteFiles", id]); },
+    Send: async (sent, q) => { calls.push(["Send", sent, q]); return job({ id: "s1", url: sent.page, status: "waiting" }); },
+    Browse: async (dir, videos) => { calls.push(["Browse", dir, videos]); return { path: dir || "/home/me", parent: "/home", folders: [{ name: "A <b>", path: "/home/me/A <b>" }],
+      files: videos ? [{ name: "x.mp4", path: "/home/me/x.mp4", size: 1048576 }] : [], places: [{ name: "/home/me", path: "/home/me" }] }; },
+    MakeFolder: async (parent, name) => { calls.push(["MakeFolder", parent, name]); return { path: parent + "/" + name, parent, folders: [], files: [], places: [] }; },
     RepairList: async () => [],
-    RepairFiles: async () => { calls.push(["RepairFiles"]); return []; },
-    RepairFolder: async () => { calls.push(["RepairFolder"]); return []; },
+    RepairAdd: async (paths) => { calls.push(["RepairAdd", paths]); return []; },
     RepairStart: async (ids, word) => { calls.push(["RepairStart", ids, word]); return []; },
     RepairStop: async () => { calls.push(["RepairStop"]); return []; },
     RepairClear: async () => { calls.push(["RepairClear"]); return []; },
@@ -314,19 +322,16 @@ function backend(over) {
     check("German texts", g.el("quality").innerHTML.includes("Nur Ton"));
   }
 
-  // Choices from Go have texts: close button and "when all are done" come
-  // from the lists in config.go and afterall.go.
+  // Choices from Go have texts: "when all are done" comes
+  // from the list in afterall.go.
   {
     const goList = (file, name) => {
       const src = fs.readFileSync(path.join(__dirname, "..", file), "utf8");
       const m = new RegExp(name + "\\s*=\\s*\\[\\]string\\{([^}]*)\\}").exec(src);
       return m ? [...m[1].matchAll(/"([^"]+)"/g)].map((x) => x[1]) : [];
     };
-    const close = goList("config.go", "closeChoices");
     const after = goList("afterall.go", "afterAllChoices");
-    check("close choices found in Go", close.length === 3, close);
     check("after-all choices found in Go", after.length === 5, after);
-    for (const v of close) check(`text "set.close.${v}" exists`, en.includes("set.close." + v));
     for (const v of after) check(`text "after.${v}" exists`, en.includes("after." + v));
     for (const v of after.filter((x) => x !== "none")) check(`text "after.count.${v}" exists`, en.includes("after.count." + v));
   }
@@ -393,10 +398,6 @@ function backend(over) {
     check("countdown counts down", x.el("after-text").textContent.includes("in 0 s"), x.el("after-text").textContent);
     await x.el("after-abort").click();
     check("cancel calls Go and hides the banner", b2.calls.some((c) => c[0] === "AbortAfterAll") && x.el("after-banner").hidden === true && x.el("after-all").value === "none");
-
-    // Settings: the close button choice is saved.
-    x.ui.openSettings();
-    check("close button choice shown", x.el("set-close-button").value === "tray-if-running" && x.el("opt-close-button").hidden === false);
   }
 
   // Repair videos: what is ticked by itself, what is shown, what goes to Go.
@@ -405,12 +406,20 @@ function backend(over) {
     const list = [film("order", "faulty", [{ fault: "order", sure: true }]), film("maybe", "faulty", [{ fault: "speed", sure: false, from: 30, to: 23.976 }]),
       film("late", "faulty", [{ fault: "index", sure: true, slight: true }]), film("twice", "faulty", [{ fault: "doubled", sure: true, convert: true, cycle: 5 }]),
       film("gone", "faulty", [{ fault: "missing", sure: false, hopeless: true }]), film("good", "sound", []), film("junk", "unreadable", [])];
-    const r = backend({ RepairFiles: async () => { r.calls.push(["RepairFiles"]); return list; } });
+    const r = backend({ RepairAdd: async (paths) => { r.calls.push(["RepairAdd", paths]); return list; } });
     const x = loadPage(r, "de-DE");
     await x.docListeners.DOMContentLoaded();
     await x.el("open-repair").click();
     check("repair opens", x.el("repair").open === true && x.el("rp-start").disabled === true);
-    await x.el("rp-files").click();
+    const asked = x.el("rp-files").click();
+    await new Promise((f) => setImmediate(f));
+    check("repair: the picker shows videos", x.el("picker").open === true && x.el("pk-list").innerHTML.includes("x.mp4") && x.el("pk-files").disabled === true);
+    x.el("pk-list").found = [{ value: "/home/me/x.mp4" }];
+    await x.el("pk-list").fire("change");
+    check("repair: the picker counts", x.el("pk-files").textContent === "1 ausgewählte nehmen" && x.el("pk-files").disabled === false);
+    await x.el("pk-files").click();
+    await asked;
+    check("repair: the chosen videos go to Go", JSON.stringify(r.calls.find((c) => c[0] === "RepairAdd")) === JSON.stringify(["RepairAdd", ["/home/me/x.mp4"]]));
     const html2 = x.el("rp-list").innerHTML;
     const row = (id) => html2.split("<li").find((l) => l.includes(`data-id="${id}"`)) || "";
     check("repair: names are text", html2.includes("order&lt;b&gt;.mp4") && !html2.includes("order<b>"));
@@ -484,7 +493,7 @@ function backend(over) {
     const hostButton = target({ action: "copy-link", id: "d1" });
     hostButton.textContent = "youtube.com";
     await q.el("jobs").fire("click", { target: hostButton });
-    check("copying the link is said on the button", b4.calls.some((c) => c[0] === "CopyLink" && c[1] === "d1") && hostButton.textContent === "Copied");
+    check("copying the link is said on the button", q.copied[0] === "https://www.youtube.com/watch?v=abc" && hostButton.textContent === "Copied");
     await q.runTimers();
     check("the button gets its text back", hostButton.textContent === "youtube.com");
 
@@ -502,7 +511,7 @@ function backend(over) {
     q.events.job(job({ id: "f1", status: "failed", stage: "failed", title: "Broken", url: "https://vimeo.com/1", added: "2026-11-07T16:00:00Z", error: "The site refused the download\nTry later." }));
     check("a failed download offers its details for a report", html().includes('data-action="copy-details" data-id="f1"'));
     await click({ action: "copy-details", id: "f1" });
-    check("Copy details asks Go", b4.calls.some((c) => c[0] === "CopyDetails" && c[1] === "f1"));
+    check("Copy details asks Go", b4.calls.some((c) => c[0] === "JobReport" && c[1] === "f1") && q.copied.includes("report of f1"));
     check("the failed ones can be tried again together", q.el("retry-failed").hidden === false);
     await q.el("retry-failed").click();
     check("Try failed again asks Go", b4.calls.some((c) => c[0] === "RetryFailed"));
@@ -555,7 +564,7 @@ function backend(over) {
     q.events.update("1.3.0");
     check("a newer version is named at the bottom", q.el("update-note").hidden === false && q.el("update-note").textContent === "Version 1.3.0 is available");
     await q.el("update-note").click();
-    check("the note opens the release page through Go", b4.calls.some((c) => c[0] === "OpenRelease"));
+    check("the note opens the release page", (q.opened[0] || "").endsWith("/releases/tag/v1.3.0"));
     q.ui.setLanguage("de");
     check("the note follows the language", q.el("update-note").textContent === "Version 1.3.0 ist da");
     const tray = b4.calls.filter((c) => c[0] === "SetTrayTexts").pop()[1];
@@ -565,7 +574,7 @@ function backend(over) {
   // Ctrl+V anywhere in the window: like a dropped link. Typing elsewhere stays typing.
   {
     const b5 = backend();
-    const v = loadPage(b5);
+    const v = loadPage(b5, "en-US", { clipboard: "see https://example.org/v" });
     await v.docListeners.DOMContentLoaded();
     const clip = (text) => ({ getData: (type) => (type === "text/plain" ? text : "") });
     let prevented = 0;
@@ -604,11 +613,115 @@ function backend(over) {
     check("live in German", w.ui.jobRow(job({ status: "running", live: true, stage: "recording the live stream" })).includes("Beenden und speichern"));
   }
 
+  // Choosing a folder: names are text, a new folder, cancel changes nothing.
+  {
+    const b6 = backend();
+    const x = loadPage(b6);
+    await x.docListeners.DOMContentLoaded();
+    const wait = () => new Promise((f) => setImmediate(f));
+    let asked = x.el("choose-folder").click();
+    await wait();
+    check("picker opens where the folder is", JSON.stringify(b6.calls.find((c) => c[0] === "Browse")) === JSON.stringify(["Browse", defaults.outputDir, false]));
+    check("picker: names are text", x.el("pk-list").innerHTML.includes("A &lt;b&gt;") && !x.el("pk-list").innerHTML.includes("A <b>"));
+    await x.el("pk-cancel").click();
+    await asked;
+    check("picker: cancel keeps the folder", x.el("folder").value === defaults.outputDir && x.el("picker").open === false);
+    asked = x.el("choose-folder").click();
+    await wait();
+    x.el("pk-new").value = "Films";
+    await x.el("pk-make").click();
+    await x.el("pk-take").click();
+    await asked;
+    check("picker: the new folder is taken", x.el("folder").value === defaults.outputDir + "/Films", x.el("folder").value);
+  }
+
+  // The page on another device: save there, play there, delete after asking.
+  {
+    const b7 = backend();
+    const first = b7.Initial;
+    b7.Initial = async () => Object.assign(await first(), { remote: true, canWatch: false, space: { free: 1073741824, total: 107374182400 }, choices: Object.assign({}, choices, { afterAll: ["none"] }) });
+    const x = loadPage(b7);
+    await x.docListeners.DOMContentLoaded();
+    check("remote: what only works at the computer is hidden", ["open-folder", "open-log", "local-settings", "quit", "after-box"].every((id) => x.el(id).hidden === true));
+    check("remote: sign out and the bookmark are there", x.el("sign-out").hidden === false && x.el("remote-settings").hidden === false);
+    check("remote: free space", x.el("space").textContent === "1.0 GB of 100 GB free", x.el("space").textContent);
+    check("remote: no words for a tray icon", !b7.calls.some((c) => c[0] === "SetTrayTexts"));
+    const done1 = x.ui.jobRow(job({ status: "done", percent: 100, files: ["/v/a.mp4"] }));
+    check("remote: a done video can be saved, played, deleted", ["to-device", "play-here", "delete-files"].every((a) => done1.includes(`data-action="${a}"`)) && !done1.includes('data-action="show"') && !done1.includes('data-action="open"'));
+    check("remote: files of a list are saved one by one", x.ui.jobRow(job({ status: "done", files: ["/v/a.mp4", "/v/b.mp4"] })).includes('data-action="to-device" data-id="j1" data-index="1"'));
+    x.events.job(job({ id: "r1", status: "done", files: ["/v/a.mp4"] }));
+    await x.ui.onJobsClick({ target: target({ action: "play-here", id: "r1", index: "0" }) });
+    check("remote: played on the page", x.el("play").open === true && x.el("play-video").src === "/file/abc/x.mp4?play");
+    x.el("play-close").click();
+    check("remote: closing the player lets go of the file", x.el("play").open === false && !x.el("play-video").src);
+    const del = target({ action: "delete-files", id: "r1" });
+    del.textContent = "Delete the file"; del.classList = { add() {}, remove() {} };
+    await x.ui.onJobsClick({ target: del });
+    check("remote: deleting asks first", !b7.calls.some((c) => c[0] === "DeleteFiles") && del.textContent === "Really delete?");
+    await x.ui.onJobsClick({ target: del });
+    check("remote: the second click deletes", b7.calls.some((c) => c[0] === "DeleteFiles" && c[1] === "r1") && !x.ui.jobs.has("r1"));
+    x.ui.openSettings();
+    await new Promise((f) => setImmediate(f));
+    check("logins: shown as text", x.el("login-list").innerHTML.includes("exa&lt;mple.org"));
+    await x.el("bookmark-copy").click();
+    check("bookmark copied", (x.copied[0] || "").startsWith("javascript:"));
+  }
+
+  // After a break the page shows what Go has now and keeps the form.
+  {
+    let round = 0;
+    const b8 = backend();
+    const first = b8.Initial;
+    b8.Initial = async () => { round++; return Object.assign(await first(), round > 1 ? { jobs: [job({ id: "new" })], title: "42 % \u00b7 VideoCatcher-v2" } : {}); };
+    const x = loadPage(b8);
+    await x.docListeners.DOMContentLoaded();
+    x.el("link").value = "https://half.typed/";
+    x.el("ended").hidden = true; // as in index.html
+    x.events.online(false);
+    check("a break is said", x.el("offline").hidden === false);
+    x.events.online(true);
+    await x.events.refresh();
+    check("after a break the list is new", x.ui.jobs.has("new") && x.el("offline").hidden === true && x.document.title.startsWith("42 %"));
+    check("after a break the form is untouched", x.el("link").value === "https://half.typed/");
+    x.events.quit();
+    check("the end is said", x.el("ended").hidden === false);
+    x.events.online(true);
+    check("a new start takes the note away", x.el("ended").hidden === true);
+  }
+
+  // Videos sent by the bookmark: read from the address, shown, sent on a tap only.
+  {
+    const vm = require("vm");
+    const code = decodeURIComponent(p0.bookmarkText("https://videos.example.org/").replace(/^javascript:/, ""));
+    const el = (o) => Object.assign({ querySelectorAll: () => [] }, o);
+    const inner = { document: { querySelectorAll: (s) => (s === "video" ? [el({ currentSrc: "https://cdn.example/in.m3u8?a=1&b=2", paused: false, duration: 60 })] : []) }, performance: { getEntriesByType: () => [] } };
+    const frames = [{ contentWindow: inner }, { get contentWindow() { throw new Error("cross origin"); }, src: "https://player.example/e/1", offsetWidth: 640, offsetHeight: 360 }];
+    const loc = { href: "https://site.example/w?v=\u00e4#x" };
+    const win = { document: { title: "Film \"1\" & <2>", querySelectorAll: (s) => (s === "iframe" ? frames : s === "video" ? [el({ currentSrc: "blob:https://site.example/1", paused: false, duration: 60 })] : []) },
+      performance: { getEntriesByType: () => [{ name: "https://cdn.example/a.mp4" }, { name: "https://cdn.example/master.m3u8" }, { name: "https://site.example/app.js" }] } };
+    vm.runInNewContext(code, { window: win, document: win.document, location: loc, navigator: { language: "de-DE", userAgent: "Mozilla/5.0 (iPhone)" }, URL });
+    const sent = p0.readSent(loc.href.slice(loc.href.indexOf("#")));
+    check("the bookmark goes to the page", loc.href.startsWith("https://videos.example.org/#send="), loc.href);
+    check("streams come first, then files, then inner frames", JSON.stringify(sent.links) === JSON.stringify(["https://cdn.example/master.m3u8", "https://cdn.example/a.mp4", "https://cdn.example/in.m3u8?a=1&b=2"]), sent.links);
+    check("a player of another site is named", JSON.stringify(sent.frames) === JSON.stringify(["https://player.example/e/1"]));
+    check("page, title and browser arrive whole", sent.page === "https://site.example/w?v=\u00e4#x" && sent.title === 'Film "1" & <2>' && sent.language === "de-DE,de;q=0.9" && sent.agent.includes("iPhone"), sent);
+    check("only web pages count", p0.readSent("#send=" + encodeURIComponent('{"page":"javascript:alert(1)"}')) === null && p0.readSent("#send=%") === null && p0.readSent("#x") === null);
+    check("a shared text gives its link", p0.readSent("#link=" + encodeURIComponent("Look: https://youtu.be/abc")).page === "https://youtu.be/abc");
+    const b9 = backend();
+    const x = loadPage(b9, "en-US", { hash: loc.href.slice(loc.href.indexOf("#")) });
+    await x.docListeners.DOMContentLoaded();
+    check("sent: asked first", x.el("send").open === true && x.el("send-title").textContent.includes("<2>") && !b9.calls.some((c) => c[0] === "Send") && x.place.hash === "");
+    x.el("send-quality").value = "720";
+    await x.el("send-yes").click();
+    const s1 = b9.calls.find((c) => c[0] === "Send");
+    check("sent: the tap downloads it", s1 && s1[1].links.length === 3 && s1[2] === "720" && x.ui.jobs.has("s1") && x.el("send-done").hidden === false);
+  }
+
   // Outside the program (no Go side): a clear message, not a silent dead window.
   {
     const n = loadPage(null);
     await n.docListeners.DOMContentLoaded();
-    check("no backend: error shown", n.el("error").hidden === false && n.el("error-msg").textContent.includes("not connected"));
+    check("no backend: error shown", n.el("error").hidden === false && n.el("error-msg").textContent.includes("does not answer"));
   }
 
   done();

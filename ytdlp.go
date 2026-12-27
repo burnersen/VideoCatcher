@@ -205,6 +205,10 @@ func updateYtDlp(ctx context.Context, client *http.Client, logger *slog.Logger, 
 	if err := downloadVerified(ctx, client, f, fresh, show); err != nil {
 		return ytdlpUpdate{}, err
 	}
+	if err := os.Chmod(fresh, 0o755); err != nil { // Linux starts only what is marked as a program
+		os.Remove(fresh) // ignore: cleanup after the error that is returned
+		return ytdlpUpdate{}, fileError(err, "install", ts.YtDlp)
+	}
 	if err := replaceKeepingOld(ts.YtDlp, fresh); err != nil {
 		os.Remove(fresh) // ignore: cleanup after the error that is returned
 		return ytdlpUpdate{}, fileError(err, "install", ts.YtDlp)

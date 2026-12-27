@@ -16,8 +16,9 @@ package main
 //   - One password, kept as Argon2id hash. Wrong tries are slowed down, per
 //     device and in all, and written to the log for fail2ban
 //     ("sign-in refused client=...").
-//   - A session: a random cookie (HttpOnly, Secure, SameSite=Strict), kept
-//     here only as SHA-256; it ends after 30 days without use, by signing
+//   - A session: a random cookie (HttpOnly, Secure, SameSite=Lax: the
+//     bookmark of a phone comes from another site and only opens the page,
+//     send.go), kept here only as SHA-256; it ends after 30 days without use, by signing
 //     out, or when the password changes.
 //   - Changing requests come from the page itself (Origin) and are JSON.
 //   - Only the methods marked for it (pageMethods), and only the folder of
@@ -208,7 +209,7 @@ func (s *signIn) start(w http.ResponseWriter) error {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: true,
-		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionIdle / time.Second)})
+		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionIdle / time.Second)})
 	return nil
 }
 
@@ -235,7 +236,7 @@ func (s *signIn) valid(r *http.Request) bool {
 }
 
 func (s *signIn) end(w http.ResponseWriter, r *http.Request) error {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return nil // nobody was signed in

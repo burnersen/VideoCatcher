@@ -55,7 +55,7 @@ var (
 	subModeChoices      = []string{"none", "embed", "file", "both"}
 	playlistChoices     = []string{"single", "all"}
 	sponsorChoices      = []string{"off", "mark", "remove"}
-	// The browsers yt-dlp can read cookies from on Windows (yt-dlp README,
+	// The browsers yt-dlp can read cookies from (yt-dlp README,
 	// --cookies-from-browser, checked 2026-11-07). Safari and Whale left out.
 	cookieChoices = []string{"none", "firefox", "chrome", "edge", "brave", "opera", "vivaldi", "chromium"}
 )

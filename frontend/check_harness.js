@@ -6,7 +6,7 @@
 //
 // It loads the shipped scripts of dist/, not copies: a copy
 // would drift and then prove nothing. Elements are stand-ins that remember
-// what was written to them, so a check can read back what the window would
+// what was written to them, so a check can read back what the page would
 // show. Run a check with "node app_check.js"; it ends with exit code 1 on
 // the first failure.
 "use strict";
@@ -27,6 +27,10 @@ function fakeElement(id) {
     showModal() { el.open = true; },
     close() { el.open = false; },
     closest() { return null; },
+    focus() {}, pause() {}, load() {}, play() { return Promise.resolve(); },
+    removeAttribute(name) { el[name] = ""; },
+    classList: { add() {}, remove() {} },
+    querySelectorAll() { return el.found || []; },
   };
   return el;
 }
@@ -40,7 +44,9 @@ function target(dataset) {
 
 // loadPage runs the page scripts with a fake document and the given Go
 // backend (an object with the methods of App in app.go, or null).
-function loadPage(backend, language) {
+// opts: hash (what stands behind the "#"), clipboard (its text).
+function loadPage(backend, language, opts) {
+  opts = opts || {};
   const elements = {};
   const docListeners = {};
   const document = {
@@ -50,20 +56,28 @@ function loadPage(backend, language) {
   };
   const events = {};
   const window = backend ? { go: { main: { App: backend } } } : {};
+  const place = { hash: opts.hash || "", href: "https://videos.example.org/", origin: "https://videos.example.org", pathname: "/", reload() {} };
+  const copied = [];
+  const opened = [];
+  window.open = (u) => { opened.push(u); };
+  window.addEventListener = () => {};
   window.runtime = { EventsOn: (name, fn) => { events[name] = fn; } };
   const timers = [];
   const context = vm.createContext({
-    document, window, console, navigator: { language: language || "en-US" },
+    document, window, console, URL, location: place, history: { replaceState() { place.hash = ""; }, back() {} },
+    navigator: { language: language || "en-US", userAgent: "Mozilla/5.0 (X11; Linux x86_64)", platform: "Linux x86_64", clipboard: {
+      readText: async () => { if (opts.clipboard === undefined) throw new Error("not allowed"); return opts.clipboard; },
+      writeText: async (s) => { copied.push(s); } } },
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
   });
-  for (const file of ["i18n.js", "app.js", "jobs.js", "repair.js"]) {
+  for (const file of ["i18n.js", "app.js", "jobs.js", "repair.js", "picker.js", "device.js", "send.js"]) {
     vm.runInContext(fs.readFileSync(path.join(dist, file), "utf8"), context, { filename: file });
   }
   const runTimers = async () => { while (timers.length) await timers.shift()(); };
   return {
     ui: context.kitUI, formatSize: context.kitFormatSize, esc: context.vcEsc, t: context.vcT,
-    texts: context.vcTexts, formatDuration: context.vcFormatDuration, baseName: context.vcBaseName, clipLong: context.vcClipLong, linksIn: context.vcLinksIn, formatWhen: context.vcFormatWhen,
+    texts: context.vcTexts, formatDuration: context.vcFormatDuration, baseName: context.vcBaseName, clipLong: context.vcClipLong, linksIn: context.vcLinksIn, formatWhen: context.vcFormatWhen, bookmarkText: context.vcBookmarkText, readSent: context.vcReadSent, copied, opened, place, document,
     elements, el: document.getElementById, docListeners, events, runTimers,
   };
 }

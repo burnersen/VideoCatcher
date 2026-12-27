@@ -1,0 +1,24 @@
+/* VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+   Copyright (C) 2026 burnersen
+   SPDX-License-Identifier: GPL-3.0-only
+
+   The page with the password and the closed door (server.go), in the
+   colours of style.css. */
+:root { --bg: #f2f5f6; --surface: #ffffff; --ink: #13232a; --muted: #5a6b72; --line: #d5dee1; --bad: #b43a26; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0c1b20; --surface: #12262d; --ink: #e4edef; --muted: #93a7ae; --line: #24414a; --bad: #ff8a73; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; background: var(--bg); color: var(--ink); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { width: min(380px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 26px; }
+h1 { margin: 0 0 18px; font-size: 24px; line-height: 1.1; }
+form { display: flex; flex-direction: column; gap: 8px; }
+label { color: var(--muted); font-size: 14px; }
+input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
+button { font: inherit; font-weight: 600; margin-top: 6px; padding: 11px; border: 0; border-radius: 6px; background: #f2b705; color: #1f1a00; cursor: pointer; }
+button:disabled { opacity: 0.5; }
+:focus-visible { outline: 2px solid #1d7fd6; outline-offset: 2px; }
+p { margin: 0 0 8px; }
+#error { color: var(--bad); }
+#note { color: var(--muted); font-size: 14px; }
+#error:empty, #note:empty { display: none; }

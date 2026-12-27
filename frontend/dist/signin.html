@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<!-- VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+     Copyright (C) 2026 burnersen
+     SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>VideoCatcher-v2</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/signin.css">
+</head>
+<body>
+  <main>
+    <h1>VideoCatcher-v2</h1>
+    <form id="form">
+      <input type="text" name="username" autocomplete="username" value="VideoCatcher-v2" hidden>
+      <label id="label" for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required autofocus>
+      <button id="go" type="submit">Sign in</button>
+      <p id="error" role="alert"></p>
+      <p id="note"></p>
+    </form>
+  </main>
+  <script src="/signin.js"></script>
+</body>
+</html>

@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The logic of the page. Plain JavaScript: no framework, no npm, no build
-// step. The list of downloads is in jobs.js, which adds its part to "ui". Go does the work (app.go); this file asks Go and shows what Go
-// reports. Texts come from i18n.js. Checked without a browser by
+// step. More parts of "ui" are in jobs.js, repair.js, picker.js, device.js
+// and send.js. Go does the work (page.go); this file asks Go (bridge.js) and
+// shows what Go reports. Texts come from i18n.js. Checked without a browser by
 // ../app_check.js.
 //
 // Everything that comes from a web site (titles, names, links) is put into
@@ -106,6 +107,7 @@ const ui = {
   tools: [],
   browserLinks: false,
   browserExt: false,
+  autostart: false,
   formatId: "", // a format chosen by hand, or ""
   jobs: new Map(),
   logLines: [],
@@ -160,7 +162,7 @@ const ui = {
   fillSelects() {
     const c = this.init.choices;
     this.fillQuality([]);
-    this.fillSelect("container", c.container, (v) => (v === "auto" ? t("c.auto") : v.toUpperCase()));
+    this.fillSelect("container", c.container, (v) => (v === "auto" ? t("c.auto") : v === "phone" ? t("c.phone") : v.toUpperCase()));
     this.fillSelect("audio-format", c.audioFormat, (v) => (v === "best" ? t("a.best") : v.toUpperCase()));
     this.fillSelect("audio-quality", c.audioQuality, (v) => (v === "best" ? t("aq.best") : v + " kbit/s"));
     this.fillSelect("sub-mode", c.subMode, (v) => t("s." + v));
@@ -170,7 +172,6 @@ const ui = {
     this.el("template-preset").innerHTML = presets.map((p) => `<option value="${esc(p.value)}">${esc(t(p.key))}</option>`).join("") +
       `<option value="">${esc(t("fn.custom"))}</option>`;
     this.fillSelect("set-language", ["auto", "en", "de"], (v) => (v === "auto" ? t("set.lang.auto") : v === "de" ? "Deutsch" : "English"));
-    this.fillSelect("set-close-button", c.closeButton || [], (v) => t("set.close." + v));
     this.fillSelect("after-all", c.afterAll || ["none"], (v) => t("after." + v));
   },
 
@@ -245,10 +246,16 @@ const ui = {
   },
 
   async paste() {
-    const app = this.backend();
-    if (!app) return;
-    const link = await app.Clipboard();
-    if (!link) return;
+    let link = "";
+    try {
+      link = linksIn(await navigator.clipboard.readText())[0] || "";
+    } catch (_) {
+      // Firefox and a page that may not read it: the user pastes.
+      this.el("link").focus();
+      this.el("add-status").textContent = t("link.pasteSelf");
+      return null;
+    }
+    if (!link) return null;
     this.el("link").value = link;
     return this.lookup();
   },
@@ -405,9 +412,9 @@ const ui = {
     const app = this.backend();
     if (!app) return;
     try {
-      const dir = await app.ChooseFolder(this.el(target).value);
-      if (dir) {
-        this.el(target).value = dir;
+      const chosen = await this.pick(this.el(target).value, false);
+      if (chosen) {
+        this.el(target).value = chosen[0];
         this.schedulePreview();
       }
     } catch (err) {
@@ -438,13 +445,23 @@ const ui = {
     this.el("update-note").textContent = this.update ? t("update.available", { v: this.update }) : "";
   },
 
-  async openRelease() {
-    const app = this.backend();
-    if (!app) return;
+  openRelease() {
+    window.open("https://github.com/burnersen/videocatcher-v2/releases/tag/v" + encodeURIComponent(this.update), "_blank", "noopener");
+  },
+
+  // copyText puts text into the clipboard. text can be a promise: Safari
+  // allows it only when the copying itself starts right at the click.
+  async copyText(text, button) {
     try {
-      await app.OpenRelease();
+      if (typeof text !== "string" && globalThis.ClipboardItem) {
+        const blob = Promise.resolve(text).then((s) => new Blob([s], { type: "text/plain" }));
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+      } else {
+        await navigator.clipboard.writeText(await text);
+      }
+      this.sayCopied(button);
     } catch (err) {
-      this.showError(err);
+      this.showError(t("err.copy"));
     }
   },
 
@@ -582,7 +599,7 @@ const ui = {
     const target = (e && e.target) || {};
     const tag = String(target.tagName || "").toLowerCase();
     const typing = tag === "input" || tag === "textarea" || tag === "select" || !!target.isContentEditable;
-    if ((typing && target.id !== "link") || this.el("settings").open || this.el("repair").open) return;
+    if ((typing && target.id !== "link") || ["settings", "repair", "picker", "play", "send"].some((id) => this.el(id).open)) return;
     const data = e && e.clipboardData;
     const links = linksIn(data && data.getData ? data.getData("text/plain") : "");
     if (links.length === 0) return;
@@ -616,11 +633,12 @@ const ui = {
   // sendTrayTexts gives Go the words for the tray icon, in the page's language.
   sendTrayTexts() {
     const app = this.backend();
-    if (!app || !app.SetTrayTexts) return;
+    if (!app || this.remote) return;
     app.SetTrayTexts({ open: t("tray.open"), quit: t("tray.quit"), running: t("tray.running"),
       balloonTitle: t("tray.balloonTitle"), balloonText: t("tray.balloonText"),
       allDoneTitle: t("tray.allDoneTitle"), allDoneText: t("tray.allDoneText"), allDoneBad: t("tray.allDoneBad"),
-      failedTitle: t("tray.failedTitle"), failedText: "{t}" }).catch(() => {}); // only words; the tray has English ones
+      failedTitle: t("tray.failedTitle"), failedText: "{t}",
+      addedTitle: t("tray.addedTitle"), copiedTitle: t("tray.copiedTitle") }).catch(() => {}); // only words; the tray has English ones
   },
 
   // --- activity log ---
@@ -653,13 +671,17 @@ const ui = {
     this.el("set-folder").value = s.downloadDir || this.init.defaultDir;
     this.el("set-check-updates").checked = s.checkUpdates;
     this.el("set-watch-clipboard").checked = s.watchClipboard;
-    this.el("set-close-button").value = s.closeButton || "tray-if-running";
-    this.el("opt-close-button").hidden = !this.init.hasTray;
     this.el("set-use-current").checked = false;
     this.el("set-browser-links").checked = false;
     this.el("set-browser-ext").checked = false;
+    this.el("set-autostart").checked = false;
+    this.el("old-box").hidden = true;
     const app = this.backend();
-    if (app) {
+    if (app) this.showLogins(app.Logins());
+    if (app && !this.remote) {
+      app.Autostart().then((on) => { this.el("set-autostart").checked = on; this.autostart = on; })
+        .catch((err) => this.showError(err, "set-error"));
+      app.OldSettings().then((there) => { this.el("old-box").hidden = !there; }).catch(() => {}); // then there is no button
       app.BrowserLinks().then((on) => { this.el("set-browser-links").checked = on; this.browserLinks = on; })
         .catch((err) => this.showError(err, "set-error"));
       app.BrowserExtension().then((on) => { this.el("set-browser-ext").checked = on; this.browserExt = on; })
@@ -679,19 +701,12 @@ const ui = {
       parallel: Number(this.el("set-parallel").value) || 1,
       checkUpdates: this.el("set-check-updates").checked,
       language: this.el("set-language").value,
-      watchClipboard: this.el("set-watch-clipboard").checked,
-      closeButton: this.el("set-close-button").value || s.closeButton,
+      watchClipboard: this.remote ? s.watchClipboard : this.el("set-watch-clipboard").checked,
     };
     next.defaults = Object.assign({}, next.defaults, { formatId: "", playlistItems: "", fileName: "" });
     try {
       await app.SaveSettings(next);
-      const links = this.el("set-browser-links").checked;
-      if (links !== !!this.browserLinks) await app.SetBrowserLinks(links);
-      const ext = this.el("set-browser-ext").checked;
-      if (ext !== !!this.browserExt) {
-        await app.SetBrowserExtension(ext);
-        this.browserExt = ext;
-      }
+      if (!this.remote) await this.saveLocalSettings(app);
       const langChanged = next.language !== s.language;
       this.init.settings = Object.assign({}, next, { defaults: Object.assign({}, next.defaults, { outputDir: folder }) });
       this.el("settings").close();
@@ -700,6 +715,19 @@ const ui = {
       this.log({ level: "ok", key: "set.saved", text: "Settings saved.", time: clock() });
     } catch (err) {
       this.showError(err, "set-error");
+    }
+  },
+
+  // saveLocalSettings: what belongs to this computer and is not in the
+  // settings file. Only what changed is touched.
+  async saveLocalSettings(app) {
+    for (const [id, state, method] of [["set-browser-links", "browserLinks", "SetBrowserLinks"],
+      ["set-browser-ext", "browserExt", "SetBrowserExtension"], ["set-autostart", "autostart", "SetAutostart"]]) {
+      const on = !!this.el(id).checked;
+      if (on !== !!this[state]) {
+        await app[method](on);
+        this[state] = on;
+      }
     }
   },
 
@@ -717,6 +745,7 @@ const ui = {
     this.renderAfterAll(this.afterAll);
     this.showUpdate(this.update);
     this.renderRepair();
+    this.renderSpace(this.init.space);
     this.sendTrayTexts();
   },
 
@@ -780,6 +809,10 @@ const ui = {
     on("check-updates", "click", () => this.checkUpdates());
     on("open-settings", "click", () => this.openSettings());
     this.wireRepair(on); // repair.js
+    this.wirePicker(on); // picker.js
+    this.wireDevice(on); // device.js
+    this.wireSend(on); // send.js
+    on("send-list", "click", () => this.el("send").close());
     on("set-cancel", "click", () => this.el("settings").close());
     on("set-save", "click", () => this.saveSettings());
     on("clip-use", "click", () => {
@@ -800,38 +833,80 @@ const ui = {
     rt.EventsOn("afterall", (st) => this.renderAfterAll(st));
     rt.EventsOn("repair", (f) => this.repairChanged(f));
     rt.EventsOn("update", (v) => this.showUpdate(v));
+    rt.EventsOn("title", (title) => { document.title = title; });
+    rt.EventsOn("space", (s) => this.renderSpace(s));
+    rt.EventsOn("quit", () => this.showEnded());
+    rt.EventsOn("online", (on) => this.showOnline(on));
+    rt.EventsOn("refresh", () => this.refresh());
+    rt.EventsOn("settings", () => this.newSettings());
     rt.EventsOn("clipboard", (link) => {
       this.el("clip-url").textContent = link;
       this.el("clip-banner").hidden = false;
     });
   },
 
+  // showState shows everything of init but the form, which may hold what
+  // the user is just typing.
+  showState() {
+    this.renderTools(this.init.tools);
+    this.jobs = new Map((this.init.jobs || []).map((j) => [j.id, j]));
+    this.logLines = (this.init.log || []).slice(-maxLogLines);
+    this.log(null);
+    this.renderSpeed(this.init.speed);
+    this.renderAfterAll(this.init.afterAll);
+    this.showUpdate(this.init.update);
+    this.el("version").textContent = this.init.version;
+    document.title = this.init.title || "VideoCatcher-v2";
+    this.showSide();
+    this.renderJobs();
+    if (window.runtime && window.runtime.EventsSince) window.runtime.EventsSince(this.init.seq);
+  },
+
+  // refresh: the line to the program was gone; whatever happened meanwhile
+  // is in the state it gives now.
+  async refresh() {
+    try {
+      this.init = await this.backend().Initial();
+      this.showState();
+      if (this.el("repair").open) this.repairShow(await this.backend().RepairList());
+    } catch (err) {
+      this.showError(err);
+    }
+  },
+
+  // newSettings: they were saved, here or on another page.
+  async newSettings() {
+    try {
+      const before = this.init.settings.language;
+      this.init.settings = (await this.backend().Initial()).settings;
+      if (this.init.settings.language !== before) this.setLanguage(this.init.settings.language);
+    } catch (err) {
+      this.showError(err);
+    }
+  },
+
   async start() {
     this.wire();
+    // The language of the browser until the program has said the chosen one:
+    // on a slow line the page would stand there without a word.
+    globalThis.vcSetLanguage(globalThis.vcPickLanguage("auto", (globalThis.navigator || {}).language));
+    this.applyTexts();
     const app = this.backend();
     if (!app) {
-      globalThis.vcSetLanguage(globalThis.vcPickLanguage("auto", (globalThis.navigator || {}).language));
-      this.applyTexts();
       this.showError(t("err.noBackend"));
       return;
     }
     try {
+      this.listen();
       this.init = await app.Initial();
       globalThis.vcSetLanguage(globalThis.vcPickLanguage(this.init.settings.language, (globalThis.navigator || {}).language));
       this.applyTexts();
       this.fillSelects();
       this.setOptions(this.init.settings.defaults);
-      this.renderTools(this.init.tools);
-      this.jobs = new Map((this.init.jobs || []).map((j) => [j.id, j]));
-      this.renderJobs();
-      for (const l of this.init.log || []) this.log(l);
-      this.renderSpeed(this.init.speed);
-      this.renderAfterAll(this.init.afterAll);
-      this.showUpdate(this.init.update);
+      this.showState();
       this.sendTrayTexts();
-      this.el("version").textContent = this.init.version;
-      this.listen();
       this.schedulePreview();
+      this.takeSent();
     } catch (err) {
       this.showError(err);
     }
@@ -843,6 +918,7 @@ globalThis.kitUI = ui;
 globalThis.kitFormatSize = formatSize;
 globalThis.vcEsc = esc;
 globalThis.vcFormatDuration = formatDuration;
+globalThis.vcClock = clock;
 globalThis.vcBaseName = baseName;
 globalThis.vcClipLong = clipLong;
 globalThis.vcLinksIn = linksIn;

@@ -48,7 +48,7 @@ var pageMethods = map[string]bool{
 	"SaveSettings": true, "SetSpeed": true, "CheckUpdates": true, "SetAfterAll": true, "AbortAfterAll": true,
 	"RepairList": true, "RepairAdd": true, "RepairStart": true, "RepairStop": true, "RepairClear": true,
 	"Browse": true, "MakeFolder": true, "FileLink": true, "DeleteFiles": true, "Space": true,
-	"Logins": true, "SaveLogins": true, "DeleteLogin": true,
+	"Send": true, "Logins": true, "SaveLogins": true, "DeleteLogin": true,
 
 	"ShowFile": false, "OpenFile": false, "OpenFolder": false, "RepairShow": false,
 	"BrowserLinks": false, "SetBrowserLinks": false, "BrowserExtension": false, "SetBrowserExtension": false,
@@ -150,7 +150,7 @@ func pageHeaders(next http.Handler) http.Handler {
 // publicAssets need no key and no password: a bookmark, the home screen of
 // a phone and the page with the password ask for them.
 var publicAssets = map[string]bool{
-	"/favicon.ico": true, "/icon-192.png": true, "/icon-512.png": true, "/apple-touch-icon.png": true,
+	"/favicon.ico": true, "/icon-192.png": true, "/icon-512.png": true, "/icon-maskable-512.png": true, "/apple-touch-icon.png": true,
 	"/manifest.webmanifest": true, "/signin.js": true, "/signin.css": true,
 }
 
