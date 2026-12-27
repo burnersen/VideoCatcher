@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,7 +14,7 @@ package main
 //     reports with events: "tools" (the tools panel), "job" (one download
 //     changed), "log" (a line for the activity log), "speed" (the speed
 //     slider and what flows), "afterall" (when all downloads are done),
-//     "update" (a newer VideoCatcher is out), "repair" (one video of the
+//     "update" (a newer VideoCatcher-v2 is out), "repair" (one video of the
 //     window "Repair videos" changed)
 
 import (
@@ -61,7 +61,7 @@ type App struct {
 	probes map[string]MediaInfo // the last links looked up, for the preview
 	order  []string             // probe IDs, oldest first
 	logBuf []logLine            // the last lines of the activity log, for a page that loads later
-	update string               // a newer VideoCatcher ("1.2.3"), or ""
+	update string               // a newer VideoCatcher-v2 ("1.2.3"), or ""
 	title  string               // the window title as it was last set
 	ready  chan struct{}        // closed when startup is done
 	second sync.Mutex           // held while a second start is handled
@@ -152,7 +152,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 // refreshNativeHost: the browser extension was turned on for a copy of
-// VideoCatcher in another folder (an update downloaded somewhere else).
+// VideoCatcher-v2 in another folder (an update downloaded somewhere else).
 // The browsers then start this copy from now on.
 func (a *App) refreshNativeHost() {
 	exe, err := os.Executable()
@@ -251,7 +251,7 @@ func (a *App) showWindow() {
 	}
 }
 
-// quit ends VideoCatcher, also when the close button would keep it.
+// quit ends VideoCatcher-v2, also when the close button would keep it.
 func (a *App) quit() {
 	a.quitting.Store(true)
 	if a.ctx != nil {
@@ -395,8 +395,8 @@ func (a *App) afterAllDone(action string) {
 	}
 }
 
-// onSecondInstance: VideoCatcher was started again, for example with
-// "--add <link>" or through a videocatcher:// link. The running window
+// onSecondInstance: VideoCatcher-v2 was started again, for example with
+// "--add <link>" or through a videocatcher-v2:// link. The running window
 // takes the job and comes to the front.
 func (a *App) onSecondInstance(data options.SecondInstanceData) {
 	// It must return at once. Wails (v2.17) hands the starts over one by one
@@ -454,7 +454,7 @@ func (a *App) prepareTools(check bool) {
 	a.uiLogKey("ok", "log.ready", "yt-dlp, FFmpeg and Deno are ready.", nil)
 }
 
-// lookForNewVersion asks whether a newer VideoCatcher was released and
+// lookForNewVersion asks whether a newer VideoCatcher-v2 was released and
 // tells the window. No answer is no news: the look for yt-dlp reports a
 // connection that is down.
 func (a *App) lookForNewVersion() {
@@ -568,7 +568,7 @@ type Initial struct {
 	Speed      SpeedState    `json:"speed"`
 	AfterAll   AfterAllState `json:"afterAll"`
 	HasTray    bool          `json:"hasTray"`
-	Update     string        `json:"update"` // a newer VideoCatcher ("1.2.3"), or ""
+	Update     string        `json:"update"` // a newer VideoCatcher-v2 ("1.2.3"), or ""
 }
 
 func (a *App) Initial() Initial {
@@ -598,7 +598,7 @@ func (a *App) downloadDirLocked() string {
 	return defaultDownloadDir()
 }
 
-// defaultDownloadDir is Downloads\VideoCatcher in the user's folder.
+// defaultDownloadDir is Downloads\VideoCatcher-v2 in the user's folder.
 func defaultDownloadDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -825,7 +825,7 @@ func (a *App) CopyLink(id string) error {
 }
 
 // CopyDetails puts everything a bug report needs about a job into the
-// clipboard: what VideoCatcher said, and what yt-dlp said.
+// clipboard: what VideoCatcher-v2 said, and what yt-dlp said.
 func (a *App) CopyDetails(id string) error {
 	return a.copyOf(id, jobReport)
 }
@@ -1068,7 +1068,7 @@ func (a *App) CheckUpdates() error {
 	return nil
 }
 
-// watchClipboard offers links that are copied while VideoCatcher runs. The
+// watchClipboard offers links that are copied while VideoCatcher-v2 runs. The
 // page decides what to do with them (it shows them, nothing starts).
 func (a *App) watchClipboard(ctx context.Context) {
 	last := a.Clipboard()
@@ -1093,10 +1093,10 @@ func (a *App) watchClipboard(ctx context.Context) {
 	}
 }
 
-// BrowserLinks says whether videocatcher:// links open VideoCatcher.
+// BrowserLinks says whether videocatcher-v2:// links open VideoCatcher-v2.
 func (a *App) BrowserLinks() bool { return protocolRegistered() }
 
-// BrowserExtension says whether the browsers know VideoCatcher's helper
+// BrowserExtension says whether the browsers know VideoCatcher-v2's helper
 // for the extension (nativehost.go).
 func (a *App) BrowserExtension() bool {
 	exe, err := os.Executable()
@@ -1121,7 +1121,7 @@ func (a *App) SetBrowserExtension(on bool) error {
 	return nil
 }
 
-// SetBrowserLinks turns videocatcher:// links on or off for this user.
+// SetBrowserLinks turns videocatcher-v2:// links on or off for this user.
 func (a *App) SetBrowserLinks(on bool) error {
 	var err error
 	if on {

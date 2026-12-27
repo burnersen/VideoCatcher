@@ -1,11 +1,11 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The program for the end to end test, in one of two forms with the same
 // handles (add, cancel, crowd, answers, jobs, stop, bin):
 //
-//	startWindow  VideoCatcher.exe itself on Windows (E2E_EXE), built like a
+//	startWindow  videocatcher-v2.exe itself on Windows (E2E_EXE), built like a
 //	             release (testbuild.mjs). It fetches yt-dlp, FFmpeg and Deno on
 //	             its own, the extension is allowed in its settings, and links
 //	             and clicks go through its window (WebView2 answers to
@@ -18,9 +18,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const hostName = "de.burnersen.videocatcher";
-const firefoxID = "videocatcher@burnersen.de";
-const chromeOrigin = "chrome-extension://lmloindgceipinokjbodjgcbfmihmlhd/";
+const hostName = "de.burnersen.videocatcher_v2";
+const firefoxID = "videocatcher-v2@burnersen.de";
+const chromeOrigin = "chrome-extension://nkaiggjbpiodjfgfnndjfdfjaebmknkl/";
 
 function jobsIn(data) {
   try { return JSON.parse(fs.readFileSync(path.join(data, "queue.json"), "utf8")).jobs || []; } catch { return []; }
@@ -35,9 +35,9 @@ export async function startLogic({ root, run, out, profile }) {
   }
   const exe = path.join(run, "videocatcher");
   execFileSync("go", ["test", "-c", "-o", exe, "."], { cwd: root, stdio: "inherit" });
-  const env = { ...process.env, VIDEOCATCHER_HOME: home, VIDEOCATCHER_E2E_OUT: out, no_proxy: "127.0.0.1,localhost", NO_PROXY: "127.0.0.1,localhost" };
+  const env = { ...process.env, VIDEOCATCHER_V2_HOME: home, VIDEOCATCHER_E2E_OUT: out, no_proxy: "127.0.0.1,localhost", NO_PROXY: "127.0.0.1,localhost" };
   const helper = path.join(run, "helper.sh");
-  fs.writeFileSync(helper, `#!/bin/sh\nHOME='${process.env.HOME}' VIDEOCATCHER_E2E=host VIDEOCATCHER_HOME='${home}' exec '${exe}' "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(helper, `#!/bin/sh\nHOME='${process.env.HOME}' VIDEOCATCHER_E2E=host VIDEOCATCHER_V2_HOME='${home}' exec '${exe}' "$@"\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(profile, "NativeMessagingHosts", hostName + ".json"), JSON.stringify({
     name: hostName, description: "test", path: helper, type: "stdio", allowed_origins: [chromeOrigin] }));
   // Firefox looks for its helpers in the home folder, so it gets one of its own.
@@ -66,13 +66,13 @@ export async function startLogic({ root, run, out, profile }) {
 export async function startWindow({ exe, run, out, chromium, onWindow }) {
   const home = path.join(run, "Video Catcher Übung"), data = path.join(home, "data"), port = 9333; // testbuild.mjs
   fs.mkdirSync(home, { recursive: true });
-  const own = path.join(home, "VideoCatcher.exe");
+  const own = path.join(home, "videocatcher-v2.exe");
   fs.copyFileSync(exe, own);
   fs.writeFileSync(path.join(home, "portable.txt"), "");
-  fs.writeFileSync(path.join(home, "VideoCatcher.ini"), `downloadFolder = ${out}\r\nparallelDownloads = 4\r\nlanguage = en\r\n`);
+  fs.writeFileSync(path.join(home, "VideoCatcher-v2.ini"), `downloadFolder = ${out}\r\nparallelDownloads = 4\r\nlanguage = en\r\n`);
   const app = spawn(own, [], { cwd: home, detached: true, stdio: "ignore" });
   let gone = false;
-  app.on("exit", (code) => { gone = true; console.log("VideoCatcher.exe ended:", code); });
+  app.on("exit", (code) => { gone = true; console.log("videocatcher-v2.exe ended:", code); });
   let browser;
   for (let i = 0; !browser; i++) {
     try { browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`); } catch (e) {
@@ -110,7 +110,7 @@ export async function startWindow({ exe, run, out, chromium, onWindow }) {
   await page.check("#set-browser-ext");
   await page.click("#set-save");
   await page.waitForFunction(() => !document.getElementById("settings").open, null, { timeout: 15000 });
-  // The test browser is not one of those VideoCatcher tells: it looks at a key of its own.
+  // The test browser is not one of those VideoCatcher-v2 tells: it looks at a key of its own.
   execFileSync("reg", ["add", `HKCU\\Software\\Google\\Chrome for Testing\\NativeMessagingHosts\\${hostName}`, "/ve", "/t", "REG_SZ", "/d",
     path.join(data, "native", hostName + ".chromium.json"), "/f"], { stdio: "ignore" });
   let adding = Promise.resolve();

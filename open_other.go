@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -6,7 +6,7 @@
 
 package main
 
-// The file manager and the videocatcher:// link on other systems: the file
+// The file manager and the videocatcher-v2:// link on other systems: the file
 // manager through xdg-open; the link is not offered yet (Linux comes later).
 
 import (

@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -9,7 +9,7 @@
 //   node e2e/run.mjs [name ...]        only these cases
 //
 // Needs: playwright with its Chromium, yt-dlp (YTDLP=path), FFmpeg, Go; on
-// Windows VideoCatcher.exe instead of the last three (E2E_EXE=path, built with testbuild.mjs), see
+// Windows videocatcher-v2.exe instead of the last three (E2E_EXE=path, built with testbuild.mjs), see
 // program.mjs. E2E_FIREFOX=path does it with that Firefox instead (Linux; no
 // Playwright needed), without the cases the extension has no part in. Works in a folder of its own (E2E_DIR, or a new one in the
 // temp folder). E2E_NODE_MODULES: a folder with playwright installed.
@@ -200,7 +200,7 @@ async function one(c) {
   return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}` };
 }
 
-// Every click in the extension starts VideoCatcher.exe once more, which hands
+// Every click in the extension starts videocatcher-v2.exe once more, which hands
 // its link to the open window: many at once must neither be lost nor stop
 // the window. On Linux the links come one after the other; the names and
 // files are tested all the same.

@@ -1,6 +1,6 @@
 # Third-party software
 
-## Libraries built into VideoCatcher.exe
+## Libraries built into videocatcher-v2.exe
 
 The Go libraries in [`go.mod`](go.mod) and their licenses, read from the
 LICENSE file of each project on 2026-11-07. Their license texts are in their
@@ -38,9 +38,9 @@ source code; the Go module cache (`go mod download`) has them all.
 | `golang.org/x/sys` | BSD-3-Clause |
 | `golang.org/x/text` | BSD-3-Clause |
 
-## Programs VideoCatcher downloads
+## Programs VideoCatcher-v2 downloads
 
-Not part of VideoCatcher.exe. They are downloaded from their own projects
+Not part of videocatcher-v2.exe. They are downloaded from their own projects
 (or an unchanged copy in this repository's release `runtime-v1`) when they
 are needed, and run as separate programs.
 

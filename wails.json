@@ -1,7 +1,7 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "VideoCatcher",
-  "outputfilename": "VideoCatcher",
+  "name": "VideoCatcher-v2",
+  "outputfilename": "VideoCatcher-v2",
   "frontend:install": "",
   "frontend:build": "",
   "author": {
@@ -9,7 +9,7 @@
   },
   "info": {
     "companyName": "burnersen",
-    "productName": "Video-Catcher",
+    "productName": "VideoCatcher-v2",
     "productVersion": "0.0.0",
     "copyright": "Copyright (C) 2026 burnersen, GPL-3.0-only",
     "comments": "A modern window and download manager for yt-dlp: catch videos from almost any site, by link or straight from the browser."

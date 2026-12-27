@@ -1,4 +1,4 @@
-module github.com/burnersen/VideoCatcher
+module github.com/burnersen/videocatcher-v2
 
 go 1.27.5
 

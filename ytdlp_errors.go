@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -60,7 +60,7 @@ var errorRules = []errorRule{
 		hint: `Choose "best" or another quality and try again.`},
 	{why: "tools", any: []string{"ffmpeg is not installed", "ffmpeg not found", "ffprobe not found", "ffprobe and ffmpeg not found"},
 		msg:  "FFmpeg is missing for this download",
-		hint: "Click \"Check for updates\" so VideoCatcher can install it, then try again."},
+		hint: "Click \"Check for updates\" so VideoCatcher-v2 can install it, then try again."},
 	{why: "tools", any: []string{"impersonate target", "impersonation dependency", "missing dependencies"},
 		msg:  "The site wants a real browser, and this yt-dlp cannot answer like one",
 		hint: "Click \"Check for updates\" to get the newest yt-dlp, then try again."},
@@ -88,7 +88,7 @@ var errorRules = []errorRule{
 		msg:  "The disk is full",
 		hint: "Free some space or choose another download folder."},
 	{why: "disk", any: []string{"permission denied", "errno 13", "access is denied"},
-		msg:  "VideoCatcher may not write into the download folder",
+		msg:  "VideoCatcher-v2 may not write into the download folder",
 		hint: "Choose another folder, or check that no other program has the file open."},
 	{why: "connection", any: []string{"unable to download webpage", "getaddrinfo failed", "name or service not known", "timed out", "connection reset", "connection refused", "network is unreachable", "temporary failure in name resolution", "ssl", "tunnel connection failed"},
 		msg:  "The site could not be reached",
@@ -147,7 +147,7 @@ func ruleFor(text string) *errorRule {
 var wallWords = []string{"cloudflare", "anti-bot", "generic:impersonate"}
 
 const (
-	wallMsg  = "The site checks for a real browser and did not let Video-Catcher in"
+	wallMsg  = "The site checks for a real browser and did not let VideoCatcher-v2 in"
 	wallHint = "Open the page in your browser until it plays, then send the video again with the browser extension right away: " +
 		"it passes along the proof that you got in. If that fails too, tick \"Send the site's login (cookies) along\" there."
 )

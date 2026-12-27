@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -14,7 +14,7 @@
 //                ID, without "key", which Firefox would warn about.
 //
 // The version comes from the command line (the release's version), so the
-// extension and Video-Catcher always carry the same number.
+// extension and VideoCatcher-v2 always carry the same number.
 "use strict";
 const fs = require("fs");
 const path = require("path");

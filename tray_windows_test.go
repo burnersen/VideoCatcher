@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -18,12 +18,12 @@ func TestTrayStartsAndCloses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tr.SetTexts(TrayTexts{Open: "Öffnen", Quit: "Beenden", Running: "{n}", BalloonTitle: "Video-Catcher", BalloonText: "läuft weiter"})
-		if err := tr.Show("Video-Catcher: 1", true); err != nil {
+		tr.SetTexts(TrayTexts{Open: "Öffnen", Quit: "Beenden", Running: "{n}", BalloonTitle: "VideoCatcher-v2", BalloonText: "läuft weiter"})
+		if err := tr.Show("VideoCatcher-v2: 1", true); err != nil {
 			t.Logf("icon not shown here: %v", err)
 		}
-		tr.SetTip("Video-Catcher: 2")
-		tr.Notify("Video-Catcher", "All downloads are done")
+		tr.SetTip("VideoCatcher-v2: 2")
+		tr.Notify("VideoCatcher-v2", "All downloads are done")
 		tr.Hide()
 		if tr.Visible() {
 			t.Fatal("still visible after Hide")

@@ -1,17 +1,17 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
 // The helper for the browser extension (native messaging). The browser
-// starts VideoCatcher.exe itself, only for the extension named in the
+// starts videocatcher-v2.exe itself, only for the extension named in the
 // manifest below, and talks to it through stdin and stdout: each message is
 // 4 bytes of length (little endian, the order of x86 and ARM) and then JSON.
 // There is no network port a web page could reach.
 //
 // The helper does not open a window. For a link it writes a request file
-// into the inbox and starts "VideoCatcher.exe --request <name>"; a running
+// into the inbox and starts "videocatcher-v2.exe --request <name>"; a running
 // window takes it over (single instance lock), otherwise the window starts.
 // The request format is the one in intake.go and docs/browser-bridge.md.
 //
@@ -21,8 +21,8 @@ package main
 //
 // How the browser starts it (no way to add our own argument):
 //
-//	Chrome, Edge:  VideoCatcher.exe chrome-extension://<id>/ [--parent-window=<n>]
-//	Firefox:       VideoCatcher.exe <path of the manifest> videocatcher@burnersen.de
+//	Chrome, Edge:  videocatcher-v2.exe chrome-extension://<id>/ [--parent-window=<n>]
+//	Firefox:       videocatcher-v2.exe <path of the manifest> videocatcher-v2@burnersen.de
 
 import (
 	"context"
@@ -43,13 +43,13 @@ import (
 const (
 	// nativeHostName is the name the extension asks for. Lower case letters,
 	// digits, dots and underscores only (Chrome's rule).
-	nativeHostName = "de.burnersen.videocatcher"
+	nativeHostName = "de.burnersen.videocatcher_v2"
 	// chromeExtensionID follows from the public key in the extension's
 	// manifest ("key"), the same in Chrome and Edge. The test
 	// TestExtensionIDMatchesKey checks that both still fit together.
-	chromeExtensionID = "lmloindgceipinokjbodjgcbfmihmlhd"
+	chromeExtensionID = "nkaiggjbpiodjfgfnndjfdfjaebmknkl"
 	// firefoxExtensionID is browser_specific_settings.gecko.id.
-	firefoxExtensionID = "videocatcher@burnersen.de"
+	firefoxExtensionID = "videocatcher-v2@burnersen.de"
 
 	// Chrome allows at most 1 MB from the helper to the extension; to the
 	// helper up to 64 MB, but a link, a title and the cookies of one site
@@ -137,7 +137,7 @@ type nativeHost struct {
 	data   string // the data folder, for recordings
 	rec    *recorder
 	recReq nativeMessage                  // the message a recording began with
-	start  func(requestName string) error // starts VideoCatcher.exe --request <name>
+	start  func(requestName string) error // starts videocatcher-v2.exe --request <name>
 	awake  *awake                         // keeps the PC from sleeping while it records; nil: made when needed
 	checks *checker                       // nil: cannot check
 	config func() DownloadOptions         // the settings of the window; nil: the defaults
@@ -460,7 +460,7 @@ func nativeManifests(exe string) (chromium, firefox []byte, err error) {
 	return chromium, firefox, nil
 }
 
-// manifestFiles are where VideoCatcher keeps the two manifests.
+// manifestFiles are where VideoCatcher-v2 keeps the two manifests.
 func manifestFiles(dataDir string) (chromium, firefox string) {
 	dir := filepath.Join(dataDir, "native")
 	return filepath.Join(dir, nativeHostName+".chromium.json"), filepath.Join(dir, nativeHostName+".firefox.json")

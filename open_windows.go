@@ -1,10 +1,10 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// Explorer and the videocatcher:// link, on Windows.
+// Explorer and the videocatcher-v2:// link, on Windows.
 
 import (
 	"errors"
@@ -54,7 +54,7 @@ func openFolder(dir string) error {
 	return nil
 }
 
-// The videocatcher:// link is registered for the current user only
+// The videocatcher-v2:// link is registered for the current user only
 // (HKEY_CURRENT_USER, no administrator rights, 08 S9), and only when the
 // user turns it on in the settings.
 const protocolKey = `Software\Classes\` + protocolScheme

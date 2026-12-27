@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -95,7 +95,7 @@ func savedWindow(path string) windowState {
 }
 
 // closeChoices: what the close button of the window does. quit ends
-// VideoCatcher (running downloads pause and continue at the next start);
+// VideoCatcher-v2 (running downloads pause and continue at the next start);
 // tray-if-running keeps it in the notification area while downloads run;
 // tray always does.
 var closeChoices = []string{"quit", "tray-if-running", "tray"}
@@ -138,7 +138,7 @@ func boolSetting(set func(c *config, v bool)) func(c *config, v string) error {
 func onOff(b bool) string { return strconv.FormatBool(b) }
 
 var settings = []setting{
-	{key: "downloadFolder", def: "", comment: "Folder for downloads. Empty: Downloads\\VideoCatcher in your user folder.",
+	{key: "downloadFolder", def: "", comment: "Folder for downloads. Empty: Downloads\\VideoCatcher-v2 in your user folder.",
 		apply: func(c *config, v string) error {
 			if v != "" && !filepath.IsAbs(v) {
 				return errors.New("use a full path like D:\\Videos, or leave it empty")

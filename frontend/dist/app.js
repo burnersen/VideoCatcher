@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -9,7 +9,7 @@
 //
 // Everything that comes from a web site (titles, names, links) is put into
 // the page with esc(): a title is text, never markup. The page can call Go,
-// so a title that turned into a script could do anything VideoCatcher can.
+// so a title that turned into a script could do anything VideoCatcher-v2 can.
 "use strict";
 
 // t (the text of a key) comes from i18n.js, which index.html loads first.
@@ -119,7 +119,7 @@ const ui = {
   afterLeft: 0, // seconds of the countdown shown
   afterRun: 0, // number of the running countdown; a new state stops the old one
   askedTwice: "", // the link the user was told is in the list already
-  update: "", // a newer Video-Catcher ("1.2.3"), or ""
+  update: "", // a newer VideoCatcher-v2 ("1.2.3"), or ""
 
   backend() {
     return (window.go && window.go.main && window.go.main.App) || null;
@@ -430,7 +430,7 @@ const ui = {
 
   // --- downloads: the list itself is in jobs.js ---
 
-  // showUpdate: a newer Video-Catcher is out; the note at the bottom opens
+  // showUpdate: a newer VideoCatcher-v2 is out; the note at the bottom opens
   // its release page in the browser.
   showUpdate(v) {
     this.update = v || "";

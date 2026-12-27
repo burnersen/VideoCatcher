@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,7 +11,7 @@ package main
 //	VIDEOCATCHER_E2E=host  what the browser starts for the extension
 //	VIDEOCATCHER_E2E=app   inbox, queue and yt-dlp, until stdin closes
 //
-// Everything lies below VIDEOCATCHER_HOME; yt-dlp and FFmpeg are expected in
+// Everything lies below VIDEOCATCHER_V2_HOME; yt-dlp and FFmpeg are expected in
 // its bin folder (run.mjs puts links there).
 
 import (

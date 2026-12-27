@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -295,7 +295,7 @@ type jobPaths struct {
 	Temp    string // unfinished parts; removed when the job ends, kept while it is paused
 	Cookies string // a cookie file for this job, or empty
 	Headers string // a file with request headers from the browser (headers.go), or empty
-	Proxy   string // VideoCatcher's own relay for the speed limit (speed.go), or empty
+	Proxy   string // VideoCatcher-v2's own relay for the speed limit (speed.go), or empty
 	// Impersonate is the browser yt-dlp answers like ("chrome", "firefox"),
 	// for sites that turn away everything else; empty for yt-dlp as itself.
 	Impersonate string

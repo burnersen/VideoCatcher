@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -183,7 +183,7 @@ func TestWindowSize(t *testing.T) {
 // main.go reads the size before the window exists: it must not create or
 // change the file, and a broken value gives the default.
 func TestSavedWindowOnlyReads(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "VideoCatcher.ini")
+	path := filepath.Join(t.TempDir(), "VideoCatcher-v2.ini")
 	if got := savedWindow(path); got.Width != defaultWindowWidth || got.Maximised {
 		t.Fatalf("no file: %+v", got)
 	}

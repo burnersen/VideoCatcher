@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -135,7 +135,7 @@ type winMsg struct {
 // TrayTexts come from the page, in its language.
 type TrayTexts struct {
 	Open         string `json:"open"`         // menu: open the window
-	Quit         string `json:"quit"`         // menu: quit VideoCatcher
+	Quit         string `json:"quit"`         // menu: quit VideoCatcher-v2
 	Running      string `json:"running"`      // tooltip while downloads run, "{n}" is their number
 	BalloonTitle string `json:"balloonTitle"` // once per run, when the window goes into the tray
 	BalloonText  string `json:"balloonText"`
@@ -200,7 +200,7 @@ func (t *trayIcon) loop(ready chan<- error) {
 	}()
 
 	inst, _, _ := procGetModuleHandleW.Call(0)
-	class := windows.StringToUTF16Ptr("VideoCatcherTray")
+	class := windows.StringToUTF16Ptr("VideoCatcherV2Tray")
 	wc := wndClassEx{WndProc: trayWndProc, Instance: inst, ClassName: class}
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	if r, _, err := procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !errors.Is(err, windows.ERROR_CLASS_ALREADY_EXISTS) {
@@ -232,7 +232,7 @@ func (t *trayIcon) loop(ready chan<- error) {
 	}
 }
 
-// loadAppIcon takes the small icon of VideoCatcher.exe, or the standard
+// loadAppIcon takes the small icon of videocatcher-v2.exe, or the standard
 // program icon.
 func loadAppIcon() uintptr {
 	if exe, err := os.Executable(); err == nil {
@@ -287,7 +287,7 @@ func trayWindowProc(hwnd, msg, wparam, lparam uintptr) uintptr {
 		t.visible = false
 		t.mu.Unlock()
 		if again {
-			t.add() // ignore: if Explorer is not ready, the window can still be opened by starting VideoCatcher again
+			t.add() // ignore: if Explorer is not ready, the window can still be opened by starting VideoCatcher-v2 again
 		}
 		return 0
 	}
@@ -411,7 +411,7 @@ func (t *trayIcon) SetTexts(x TrayTexts) {
 }
 
 // Show puts the icon into the notification area. balloon: tell the user
-// once that VideoCatcher goes on there.
+// once that VideoCatcher-v2 goes on there.
 func (t *trayIcon) Show(tip string, balloon bool) error {
 	t.mu.Lock()
 	t.tip, t.balloon = tip, balloon && t.texts.BalloonText != ""

@@ -1,15 +1,15 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // Makes videos out of links. A player loads one film as many links: the list
 // of all qualities, the list of each one, the same film as a file next to
 // it. For the user that is one video, with qualities to choose from, and the
-// links are ways to it: when the first does not work, Video-Catcher goes on
+// links are ways to it: when the first does not work, VideoCatcher-v2 goes on
 // with the next (ways.go).
 //
 // Only decides, touches nothing: the popup shows what comes out of it, and
-// check.js asks Video-Catcher about it. What cannot be shown to be the same
+// check.js asks VideoCatcher-v2 about it. What cannot be shown to be the same
 // film stays a video of its own; an advert must never stand in for a film.
 (() => {
   "use strict";
@@ -110,7 +110,7 @@
   // videos turns what a tab found into its videos, the best first. Each has
   //   links      the ways to it, the best first (items of the tab's list)
   //   qualities  [{ lines, h, size, about, link }], the best first; "link" is
-  //              the way that has it, "h" what Video-Catcher is asked for
+  //              the way that has it, "h" what VideoCatcher-v2 is asked for
   //   duration, live, kind, page, state (of the check: yes, no, maybe,
   //   running or "") and check, what the check of the first link said.
   // checks is { url: result } (check.js), texts the player's lists.

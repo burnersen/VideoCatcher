@@ -1,10 +1,10 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 //go:build windows
 
-// VideoCatcher is a window and download manager for yt-dlp: paste a link or
+// VideoCatcher-v2 is a window and download manager for yt-dlp: paste a link or
 // send it from the browser, choose quality and subtitles, watch the queue.
 //
 // Where things are (template go-wails of dev-starterkit):
@@ -12,7 +12,7 @@
 //	main.go      start of the window; a failed start shows a message box
 //	app.go       everything the page may call; small methods, one job each
 //	appinfo.go   name and version
-//	intake.go    links from outside: --add, videocatcher://, request files
+//	intake.go    links from outside: --add, videocatcher-v2://, request files
 //	headers.go   request headers a download borrows from the browser
 //	memlist.go   a stream list a player built in memory, checked and written for yt-dlp
 //	nativehost*.go  the helper the browser extension talks to
@@ -24,7 +24,7 @@
 //	keep.go      a finished file from parts that were left behind (live streams)
 //	mend.go      repairs downloads with a fault of their own (package repair)
 //	repairs.go   the window "Repair videos": the same for videos on the disk
-//	plugin.go    Video-Catcher's own part of yt-dlp (plugin/)
+//	plugin.go    VideoCatcher-v2's own part of yt-dlp (plugin/)
 //	options.go   the settings of a download and yt-dlp's argument list
 //	probe.go     what is behind a link (yt-dlp -J), file name preview
 //	progress.go  reading yt-dlp's output
@@ -36,14 +36,14 @@
 //	power_*.go   sleep, hibernate, shut down; keeping the PC awake
 //	tray_*.go    the icon in the notification area
 //	notify.go    what that icon tells while the window is away
-//	appupdate.go is a newer VideoCatcher out? (a note, nothing is installed)
+//	appupdate.go is a newer VideoCatcher-v2 out? (a note, nothing is installed)
 //	toolbox.go   yt-dlp, FFmpeg, Deno: status and preparation
 //	tools.go     pinned FFmpeg and Deno (runtime.json), tools.json
 //	ytdlp.go     newest yt-dlp, checked with its signed checksum list
 //	pgp.go       the OpenPGP signature check (standard library only)
 //	download.go  checked downloads
 //	config.go    settings (INI) from one table
-//	open_*.go    Explorer, the videocatcher:// registration
+//	open_*.go    Explorer, the videocatcher-v2:// registration
 //	errors.go    UserError and how errors reach the page
 //	logging.go   log file with rotation       (same as template go-cli)
 //	paths.go     where settings and log live  (same as template go-cli)
@@ -71,7 +71,7 @@ var assets embed.FS
 
 // singleInstanceID must never change, or a new version would not find an
 // older one that is still running. Make a new one per project (any UUID).
-const singleInstanceID = "VideoCatcher-33ea85f3-9783-4a35-820b-913c5416f52c"
+const singleInstanceID = "VideoCatcher-v2-33ea85f3-9783-4a35-820b-913c5416f52c"
 
 func main() {
 	paths, err := defaultPaths()

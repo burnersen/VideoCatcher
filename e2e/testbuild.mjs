@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -7,7 +7,7 @@
 // how the test sees and clicks in it. Nothing outside can open such a port
 // in a released window (the library around WebView2 empties the variables
 // that could), so it goes into a copy of that library which only this build
-// uses; the module cache stays as it is, and no code of VideoCatcher knows
+// uses; the module cache stays as it is, and no code of VideoCatcher-v2 knows
 // about it. The answer is a go.mod that names the copy; the workflow puts it
 // in place in its throwaway checkout (wails passes GOFLAGS=-modfile on to
 // calls outside the module, which fail on it). Never commit that go.mod.

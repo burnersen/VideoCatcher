@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -26,7 +26,7 @@
   "use strict";
 
   const api = globalThis.browser || globalThis.chrome;
-  const eventName = "videocatcher-found";
+  const eventName = "videocatcher-v2-found";
   const againAfterMs = 15000;
   const minSeconds = 20; // shorter clips are previews and ads
   const minWidth = 300; // a video drawn smaller is a preview tile
@@ -237,7 +237,7 @@
     return new Uint8Array(structuredClone(data));
   }
 
-  const step = 1536 * 1024; // what one message to Video-Catcher may hold
+  const step = 1536 * 1024; // what one message to VideoCatcher-v2 may hold
   // about: fast, limit (how many times faster than the film at most; 0: as
   // fast as it loads), films (what was there before the page was loaded
   // anew) and reloads.

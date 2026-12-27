@@ -1,4 +1,4 @@
-// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -24,14 +24,14 @@ func TestIsNativeHostStart(t *testing.T) {
 	for _, args := range [][]string{
 		{"chrome-extension://" + chromeExtensionID + "/"},
 		{"chrome-extension://" + chromeExtensionID + "/", "--parent-window=0"},
-		{`D:\Tools\VideoCatcher\data\native\de.burnersen.videocatcher.firefox.json`, firefoxExtensionID},
+		{`D:\Tools\VideoCatcher-v2\data\native\de.burnersen.videocatcher_v2.firefox.json`, firefoxExtensionID},
 		{"--native-host"},
 	} {
 		if !isNativeHostStart(args) {
 			t.Errorf("%q not seen as a browser start", args)
 		}
 	}
-	for _, args := range [][]string{nil, {"--add", "https://x.org"}, {"videocatcher://add?url=x"}, {"--request", "abcdefgh.json"}} {
+	for _, args := range [][]string{nil, {"--add", "https://x.org"}, {"videocatcher-v2://add?url=x"}, {"--request", "abcdefgh.json"}} {
 		if isNativeHostStart(args) {
 			t.Errorf("%q seen as a browser start", args)
 		}
@@ -200,7 +200,7 @@ func TestNativeHostBrokenStream(t *testing.T) {
 }
 
 func TestNativeManifests(t *testing.T) {
-	exe := `C:\Tools\VideoCatcher.exe`
+	exe := `C:\Tools\videocatcher-v2.exe`
 	c, f, err := nativeManifests(exe)
 	if err != nil {
 		t.Fatal(err)
@@ -221,10 +221,10 @@ func TestNativeManifests(t *testing.T) {
 		t.Fatal(err)
 	}
 	cp, fp := manifestFiles(dir)
-	if !manifestPointsTo(cp, exe) || !manifestPointsTo(fp, `c:\tools\videocatcher.exe`) {
+	if !manifestPointsTo(cp, exe) || !manifestPointsTo(fp, `c:\tools\videocatcher-v2.exe`) {
 		t.Error("written manifests do not point to the program")
 	}
-	if manifestPointsTo(cp, `D:\Other\VideoCatcher.exe`) || manifestPointsTo(filepath.Join(dir, "missing.json"), exe) {
+	if manifestPointsTo(cp, `D:\Other\videocatcher-v2.exe`) || manifestPointsTo(filepath.Join(dir, "missing.json"), exe) {
 		t.Error("a manifest for another place counts as current")
 	}
 }
