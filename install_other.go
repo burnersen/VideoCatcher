@@ -68,7 +68,7 @@ func iconCommand(appPaths, []string) int {
 // and the port of this SSH connection, which the firewall must leave open.
 func setupLine(script, exe string, euid int, sshConnection string, args []string) []string {
 	line := []string{"env", "VC2_RELEASES=" + appRepo + "/releases"}
-	if len(args) == 0 || args[0] != "update" {
+	if len(args) == 0 || args[0] != "update" && args[0] != "helper" { // these two fetch the newest
 		line = append(line, "VC2_BINARY="+exe)
 	}
 	if f := strings.Fields(sshConnection); len(f) == 4 {

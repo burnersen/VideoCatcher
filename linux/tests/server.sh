@@ -13,7 +13,7 @@
 # Both are built to look for releases at http://127.0.0.1:8098 (e2e.yml).
 
 set -Eeuo pipefail
-trap 'echo "FAILED in line $LINENO: $BASH_COMMAND"; sudo journalctl -u videocatcher-v2 -u caddy --no-pager -n 60; sudo tail -n 40 /var/log/videocatcher-v2-setup.log ~/.local/state/videocatcher-v2/videocatcher-v2.log' ERR
+trap 'echo "FAILED in line $LINENO: $BASH_COMMAND"; sudo journalctl -u videocatcher-v2 -u caddy --no-pager -n 60; sudo ss -Htlnp; sudo tail -n 40 /var/log/videocatcher-v2-setup.log ~/.local/state/videocatcher-v2/videocatcher-v2.log' ERR
 [[ "${CI:-}" == true ]] || { echo "Only on a computer to throw away (CI=true)."; exit 1; }
 program="$(readlink -f "$1")"
 next="$(readlink -f "$2")"
