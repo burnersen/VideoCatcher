@@ -144,7 +144,7 @@ check "phones: watches the request of the program" "PathExists=/var/lib/videocat
 	# shellcheck disable=SC2317,SC2329
 	ip() { case "$*" in *"get 1.1.1.1") echo "1.1.1.1 via 203.0.113.1 dev eth0 src ${public:-203.0.113.7} uid 0" ;; *) echo "10.66.77.0/24 dev other" ;; esac; }
 	# shellcheck disable=SC2317,SC2329
-	wg() { case "$1" in genkey) echo private ;; pubkey) echo public ;; *) printf '%s\t1700000000\n' "$(key 2)" ;; esac; }
+	wg() { case "$1" in genkey) echo private ;; pubkey) echo public ;; show) if [[ "$3" == peers ]]; then printf '%s\n' "$loaded"; else printf '%s\t1700000000\n' "$(key 2)"; fi ;; esac; }
 	# shellcheck disable=SC2317,SC2329
 	sysctl() { echo 0; }
 	# shellcheck disable=SC2317,SC2329
@@ -164,6 +164,9 @@ check "phones: watches the request of the program" "PathExists=/var/lib/videocat
 	check "phones: the settings above them stay" 1 "$(grep -c '^PrivateKey = private$' "$PHONES_CONF")"
 	phones_do add "$(key 3)" >/dev/null
 	check "phones: a free address is used again" "10.77.66.2" "$(phones_list | awk -v k="$(key 3)" '$2 == k { print $3 }')"
+	loaded="$(key 2)"
+	phones_do look "" >/dev/null
+	check "phones: what a failed try left is gone, the good one stays" "$(key 2)" "$(phones_list | cut -d' ' -f2 | paste -sd' ')"
 	fake="$ROOT/fake-phones"
 	echo 'exit 11' >"$fake"
 	echo "0123456789abcdef add $(key 4)" >"$PHONES_REQUEST"
@@ -179,8 +182,11 @@ check "phones: watches the request of the program" "PathExists=/var/lib/videocat
 	public=10.0.0.4 VC2_HOST=localhost
 	check "phones: behind a router the name of the server" localhost "$(phones_address)"
 	phones_do remove "$(key 2)" >/dev/null
-	phones_do remove "$(key 3)" >/dev/null
 	check "phones: off with the last one" no "$(yes_no test -e "$PHONES_CONF")"
+	loaded=""
+	phones_do add "$(key 4)" >/dev/null
+	phones_do tidy "" >/dev/null
+	check "phones: nothing but a failed try, off again" no "$(yes_no test -e "$PHONES_CONF")"
 	exit "$failures"
 )
 failures=$?

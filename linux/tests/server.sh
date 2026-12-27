@@ -177,6 +177,9 @@ done
 phones "$(jq -c '{what: "remove", key: .key}' "$work/second.json")" >/dev/null
 check "phones: the second one is gone, the first goes on" "iPhone 200" "$(phones '{"what":"state"}' | jq -r '.phones[].name') $(surf)"
 
+# What a failed try leaves: in the file, unknown to WireGuard.
+printf '\n[Peer]\nPublicKey = %s\nAllowedIPs = 10.66.77.99/32\n' "$(wg genkey | wg pubkey)" | sudo tee -a /etc/wireguard/wg-catcher.conf >/dev/null
+check "phones: what a failed try left is gone" "0 200" "$(phones '{"what":"state"}' >/dev/null; sudo grep -c 77.99 /etc/wireguard/wg-catcher.conf || true) $(surf)"
 # As after a start of the server: everything comes back by itself.
 sudo systemctl stop wg-quick@wg-catcher
 sudo sysctl -q -w net.ipv4.ip_forward=0
