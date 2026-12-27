@@ -4,14 +4,16 @@
 //
 // Videos sent from an iPhone (send.go). Its browsers have no extension for
 // this, but a bookmark can be a small script: it looks at the page with the
-// video and opens this page with what it found behind the "#".
+// video and opens this page with what it found behind the "#". The Shortcuts
+// app runs the same script from the share menu, with a symbol of its own.
 "use strict";
 
 /* global t, ui, hostOf */
 
 // bookmarkScript runs inside the page with the video. It is turned into
-// text, so it may use nothing from outside itself but its argument.
-function bookmarkScript(home) {
+// text, so it may use nothing from outside itself but its arguments. A
+// Shortcut gives done, takes the address and opens it itself.
+function bookmarkScript(home, done) {
   const links = [];
   const frames = [];
   const video = /\.(m3u8|mpd|mp4|m4v|mov|webm)(\?|#|$)/i;
@@ -48,23 +50,34 @@ function bookmarkScript(home) {
     // the address of the page is still worth sending
   }
   const lang = navigator.language || "";
-  location.href = home + "#send=" + encodeURIComponent(JSON.stringify({
+  const address = home + "#send=" + encodeURIComponent(JSON.stringify({
     page: location.href, title: document.title.slice(0, 250), links, frames, agent: navigator.userAgent,
     language: lang.includes("-") ? lang + "," + lang.split("-")[0] + ";q=0.9" : lang,
   }));
+  if (done) done(address);
+  else location.href = address;
 }
 
+const scriptText = () => "(" + bookmarkScript.toString().replace(/\s*\/\/ .*$/gm, "").replace(/\n\s*/g, "\n") + ")";
+
 function bookmarkText(home) {
-  return "javascript:" + encodeURIComponent("(" + bookmarkScript.toString().replace(/\s*\/\/ .*$/gm, "").replace(/\n\s*/g, "\n") + ")(" + JSON.stringify(home) + ")");
+  return "javascript:" + encodeURIComponent(scriptText() + "(" + JSON.stringify(home) + ")");
+}
+
+// shortcutText is for the action "Run JavaScript on Webpage": it has to call
+// completion, and what it gives there goes to the next action.
+function shortcutText(home) {
+  return scriptText() + "(" + JSON.stringify(home) + ", completion);";
 }
 
 // readSent: what stands behind the "#", or null. "#link=" is for a Shortcut
-// in the share menu, which knows only the address.
+// in the share menu of any app, which knows only the address. It puts it
+// there as it is, so its own %-signs must stay.
 function readSent(hash) {
   const m = /^#(send|link)=(.+)$/s.exec(String(hash || ""));
   if (!m) return null;
   try {
-    const text = decodeURIComponent(m[2]);
+    const text = m[1] === "link" && /^https?:\/\//i.test(m[2]) ? m[2] : decodeURIComponent(m[2]);
     const s = m[1] === "link" ? { page: (/https?:\/\/\S+/.exec(text) || [""])[0] } : JSON.parse(text);
     const list = (x) => (Array.isArray(x) ? x.filter((l) => typeof l === "string").slice(0, 8) : []);
     const word = (x) => (typeof x === "string" ? x : "");
@@ -85,6 +98,8 @@ Object.assign(ui, {
     on("sent-back", "click", () => history.back());
     on("sent-save", "click", () => this.toDevice(this.sentJob, 0).catch((err) => this.showError(err)));
     on("bookmark-copy", "click", () => this.copyText(bookmarkText(location.origin + "/"), this.el("bookmark-copy")));
+    on("shortcut-copy", "click", () => this.copyText(shortcutText(location.origin + "/"), this.el("shortcut-copy")));
+    on("shared-copy", "click", () => this.copyText(location.origin + "/#link=", this.el("shared-copy")));
     window.addEventListener("hashchange", () => this.takeSent());
   },
 
@@ -129,6 +144,7 @@ Object.assign(ui, {
     const j = this.jobs.get(this.sentJob);
     this.el("sent-box").hidden = !j;
     if (!j) return;
+    this.el("sent-back").hidden = history.length < 2; // a Shortcut opens a tab of its own
     const failed = j.status === "failed" || j.status === "cancelled";
     this.el("sent-text").textContent = t(j.status === "done" ? "sent.done" : failed ? "sent.failed" : "sent.loads");
     this.el("sent-save").hidden = j.status !== "done" || (j.files || []).length !== 1;
@@ -136,4 +152,5 @@ Object.assign(ui, {
 });
 
 globalThis.vcBookmarkText = bookmarkText;
+globalThis.vcShortcutText = shortcutText;
 globalThis.vcReadSent = readSent;

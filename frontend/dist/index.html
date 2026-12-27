@@ -18,7 +18,6 @@
   <header id="bar" class="bar">
     <div class="brand">
       <span class="wordmark">VideoCatcher-v2</span>
-      <span class="tagline" data-i18n="app.tagline"></span>
     </div>
     <button id="menu" type="button" class="ghost menu" aria-expanded="false" aria-controls="bar-actions" data-i18n="menu"></button>
     <div id="tools" class="tools" aria-live="polite"></div>
@@ -45,7 +44,7 @@
   <main class="layout">
     <section class="catch" aria-labelledby="link-label">
       <label id="link-label" for="link" class="field-label" data-i18n="link.label"></label>
-      <div class="link-row">
+      <div class="link-field">
         <input id="link" type="url" autocomplete="off" spellcheck="false" data-i18n-ph="link.placeholder">
         <button id="paste" type="button" class="ghost" data-i18n="link.paste"></button>
       </div>
@@ -60,7 +59,6 @@
         <p id="error-hint" class="hint"></p>
       </section>
 
-      <p id="info-empty" class="muted" data-i18n="link.empty"></p>
       <article id="info" class="info" hidden>
         <img id="info-thumb" class="thumb" alt="" hidden>
         <div class="info-text">
@@ -118,15 +116,6 @@
             <button id="choose-folder" type="button" class="ghost" data-i18n="opt.choose"></button>
           </div>
         </div>
-        <div class="opt wide">
-          <label for="template" data-i18n="opt.fileName"></label>
-          <div class="link-row">
-            <select id="template-preset"></select>
-            <input id="template" type="text" spellcheck="false">
-          </div>
-          <p class="preview"><span data-i18n="opt.preview"></span> <span id="preview"></span></p>
-          <label class="check"><input id="clean-names" type="checkbox"> <span data-i18n="opt.cleanNames"></span></label>
-        </div>
         <div class="opt wide" id="opt-own-name" hidden>
           <label for="own-name" data-i18n="opt.ownName"></label>
           <div class="link-row">
@@ -137,6 +126,15 @@
         </div>
         <details class="opt wide extras">
           <summary data-i18n="opt.extras"></summary>
+          <div class="opt wide">
+            <label for="template" data-i18n="opt.fileName"></label>
+            <div class="link-row">
+              <select id="template-preset"></select>
+              <input id="template" type="text" spellcheck="false">
+            </div>
+            <p class="preview"><span data-i18n="opt.preview"></span> <span id="preview"></span></p>
+            <label class="check"><input id="clean-names" type="checkbox"> <span data-i18n="opt.cleanNames"></span></label>
+          </div>
           <label class="check"><input id="embed-thumbnail" type="checkbox"> <span data-i18n="opt.embedThumbnail"></span></label>
           <label class="check"><input id="embed-metadata" type="checkbox"> <span data-i18n="opt.embedMetadata"></span></label>
           <label class="check"><input id="embed-chapters" type="checkbox"> <span data-i18n="opt.embedChapters"></span></label>
@@ -173,6 +171,8 @@
         <input id="jobs-search" type="text" class="search" autocomplete="off" spellcheck="false" data-i18n-ph="jobs.search">
         <button id="open-folder" type="button" class="ghost small" data-i18n="jobs.openFolder"></button>
       </div>
+      <details id="list-more" class="list-more">
+      <summary data-i18n="jobs.more"></summary>
       <div class="jobs-tools">
         <button id="pause-all" type="button" class="ghost small" data-i18n="jobs.pauseAll"></button>
         <button id="resume-all" type="button" class="ghost small" data-i18n="jobs.resumeAll"></button>
@@ -185,6 +185,7 @@
         <span id="after-box" class="after"><label for="after-all" class="muted" data-i18n="after.label"></label>
           <select id="after-all"></select></span>
       </div>
+      </details>
       <p id="after-waiting" class="hint-small after-waiting" data-i18n="after.waiting" hidden></p>
       <section id="after-banner" class="after-banner" role="alert" hidden>
         <span id="after-text"></span>
@@ -255,6 +256,26 @@
     <details id="remote-settings" class="part" hidden>
       <summary data-i18n="bm.title"></summary>
       <p class="hint-small" data-i18n="bm.hint"></p>
+      <h3 data-i18n="sc.title"></h3>
+      <button id="shortcut-copy" type="button" class="small" data-i18n="sc.copy"></button>
+      <ol class="steps">
+        <li data-i18n="sc.step1"></li>
+        <li data-i18n="sc.step2"></li>
+        <li data-i18n="sc.step3"></li>
+        <li data-i18n="sc.step4"></li>
+        <li data-i18n="sc.step5"></li>
+        <li data-i18n="sc.step6"></li>
+      </ol>
+      <h3 data-i18n="sa.title"></h3>
+      <p class="hint-small" data-i18n="sa.hint"></p>
+      <button id="shared-copy" type="button" class="small" data-i18n="sa.copy"></button>
+      <ol class="steps">
+        <li data-i18n="sa.step1"></li>
+        <li data-i18n="sa.step2"></li>
+        <li data-i18n="sa.step3"></li>
+        <li data-i18n="sa.step4"></li>
+      </ol>
+      <h3 data-i18n="bm.other"></h3>
       <button id="bookmark-copy" type="button" class="small" data-i18n="bm.copy"></button>
       <ol class="steps">
         <li data-i18n="bm.step1"></li>
@@ -358,7 +379,7 @@
   <section id="ended" class="ended" role="alert" hidden><div><h2 data-i18n="ended.title"></h2><p data-i18n="ended.text"></p></div></section>
   <div id="drop-zone" class="drop-zone" hidden><span data-i18n="drop.here"></span></div>
 
-  <footer class="foot">VideoCatcher-v2 <span id="version"></span></footer>
+  <footer class="foot">VideoCatcher-v2 <span id="version"></span> <span id="tool-versions"></span></footer>
   <script src="i18n.js"></script>
   <script src="bridge.js"></script>
   <script src="app.js"></script>

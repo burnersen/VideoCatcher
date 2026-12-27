@@ -302,7 +302,6 @@ const ui = {
     this.info = m;
     this.formatId = "";
     this.el("info").hidden = !m;
-    this.el("info-empty").hidden = !!m;
     if (!m) {
       this.fillQuality([]);
       this.updateVisibility();
@@ -459,14 +458,17 @@ const ui = {
 
   renderTools(list) {
     this.tools = list || [];
-    // A phone shows them only when one is not ready, or in its menu.
+    // They are at the top only when one is not ready. That all is well needs
+    // no place there: the versions are at the end of the page.
     const ready = this.tools.length > 0 && this.tools.every((s) => s.state === "ready");
     this.el("bar").classList[ready ? "add" : "remove"]("all-ready");
+    const plain = (s) => String(s.version || "").replace(/^(FFmpeg|Deno) /, "").replace(/-.*$/, "");
+    this.el("tool-versions").textContent = ready ? "with " + this.tools.map((s) => s.tool + " " + plain(s)).join(", ") : "";
     this.el("tools").innerHTML = this.tools.map((s) => {
       let state = t("tools." + (s.state === "checking" ? "downloading" : s.state));
       if (s.state === "checking") state = t("tools.checking");
       if (s.state === "downloading" && s.total > 0) state += " " + Math.floor((s.done * 100) / s.total) + " %";
-      const ver = s.state === "ready" ? s.version.replace(/^(FFmpeg|Deno) /, "").replace(/-.*$/, "") : "";
+      const ver = s.state === "ready" ? plain(s) : "";
       const tip = [s.purpose, s.error].filter(Boolean).join("\n");
       return `<span class="tool ${esc(s.state)}" title="${esc(tip)}"><span class="dot"></span>${esc(s.tool)} ` +
         `<span class="ver">${esc(ver || state)}</span></span>`;
@@ -832,6 +834,7 @@ const ui = {
       if (b) this.toggleLang(b.dataset.lang);
     });
     on("jobs", "click", (e) => this.onJobsClick(e));
+    this.el("jobs").addEventListener("toggle", (e) => this.placeMenu(e), true); // it does not bubble
     on("clear-done", "click", () => this.clearFinished());
     on("retry-failed", "click", () => this.retryFailed());
     on("jobs-search", "input", () => {
