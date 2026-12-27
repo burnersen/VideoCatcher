@@ -89,3 +89,35 @@ func TestSentPage(t *testing.T) {
 		t.Error("a quality nobody offers")
 	}
 }
+
+// What an app copies as text comes through a clipboard: the tabs may be
+// spaces then, and a tab at the end may be gone.
+func TestPastedLogins(t *testing.T) {
+	a := pageApp(t)
+	pasted := "# Netscape HTTP Cookie File\n" +
+		".example.org  true / TRUE 4102444800 session ge heim\n" +
+		".example.org\tTRUE\t/\tfalse\t0\tempty\n" +
+		"#HttpOnly_.example.org TRUE / TRUE 0 id 7\n" +
+		"this is no cookie at all, only a line of text\n"
+	list, err := a.SaveLogins(pasted)
+	if err != nil || len(list) != 1 || list[0].Cookies != 3 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	file, _, err := a.logins.fileFor("https://example.org/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		".example.org\tTRUE\t/\tTRUE\t4102444800\tsession\tge heim\n",
+		".example.org\tTRUE\t/\tFALSE\t0\tempty\t\n",
+		"#HttpOnly_.example.org\tTRUE\t/\tTRUE\t0\tid\t7\n",
+	} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("%q is missing in\n%s", want, raw)
+		}
+	}
+}

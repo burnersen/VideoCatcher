@@ -91,7 +91,7 @@ button.primary {
   font-weight: 600;
   padding: 9px 22px;
 }
-input[type="text"], input[type="password"], input[type="url"], input[type="number"], select {
+input[type="text"], input[type="password"], input[type="url"], input[type="number"], select, textarea {
   font: inherit;
   color: inherit;
   background: var(--surface);
@@ -401,6 +401,8 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .login-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 /* The file field itself is not shown, its label is the button; it can
    still be reached with the keyboard. */
+.login-paste { display: grid; gap: 6px; justify-items: start; margin: 8px 0 12px; }
+.login-paste textarea { width: 100%; box-sizing: border-box; resize: vertical; white-space: pre; overflow: auto; }
 .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .as-button { display: inline-block; padding: 4px 11px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; cursor: pointer; }
 .file-input:focus-visible + .as-button { outline: 2px solid var(--focus); outline-offset: 2px; }

@@ -162,11 +162,11 @@ func (a *App) Logins() ([]LoginView, error) {
 // the ones kept for it.
 func (a *App) SaveLogins(text string) ([]LoginView, error) {
 	if len(text) > maxCookiesText {
-		return nil, a.uiError(userError(errors.New("cookies.txt too large"), "This file is too large for a cookies.txt", "Export only the cookies of the video site."))
+		return nil, a.uiError(userError(errors.New("cookies.txt too large"), "That is too much for a cookies.txt", "Export only the cookies of the video site."))
 	}
 	sites := parseCookies(text)
 	if len(sites) == 0 {
-		return nil, a.uiError(userError(errors.New("no cookies"), "There are no cookies in this file", "Export them as cookies.txt (Netscape format) with an extension of your browser."))
+		return nil, a.uiError(userError(errors.New("no cookies"), "There are no cookies in it", "Export or copy them in the Netscape format (cookies.txt) with an extension of your browser."))
 	}
 	agent, now := cookieAgent(text), time.Now().Unix()
 	if err := a.logins.change(func(all map[string]login) {
@@ -229,11 +229,45 @@ func cookieFields(line string) []string {
 	return f
 }
 
+// cookieLine puts a line right that was copied as text: on the way through a
+// clipboard tabs can become spaces, and the tab before an empty value at the
+// end can get lost. yt-dlp reads only the exact form.
+func cookieLine(line string) string {
+	f := strings.Split(line, "\t")
+	if len(f) == 1 {
+		f = spacedFields(line)
+	}
+	if len(f) == 6 {
+		f = append(f, "")
+	}
+	if len(f) != 7 {
+		return line
+	}
+	f[0] = strings.TrimSpace(f[0])
+	f[1], f[3] = strings.ToUpper(f[1]), strings.ToUpper(f[3])
+	return strings.Join(f, "\t")
+}
+
+// spacedFields takes a line with spaces apart; a value may hold some itself.
+func spacedFields(line string) []string {
+	var f []string
+	rest := strings.TrimSpace(line)
+	for len(f) < 6 && rest != "" {
+		field, after, _ := strings.Cut(rest, " ")
+		f, rest = append(f, field), strings.TrimLeft(after, " ")
+	}
+	if rest != "" {
+		f = append(f, rest)
+	}
+	return f
+}
+
 // parseCookies reads the text of a cookies.txt and gives its cookie lines
 // by site; lines that are no cookies are left out.
 func parseCookies(text string) map[string][]string {
 	sites := map[string][]string{}
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		line = cookieLine(line)
 		if f := cookieFields(line); f != nil {
 			site := siteOf(f[0])
 			sites[site] = append(sites[site], line)
