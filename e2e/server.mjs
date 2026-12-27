@@ -138,7 +138,7 @@ export async function throughButton({ chromium, program, site, look }) {
       // Many sites catch every tap for themselves (to open adverts): the
       // button must work without hearing of its own.
       await tab.evaluate(() => { for (const n of ["touchstart", "pointerdown", "click"]) window.addEventListener(n, (e) => e.stopImmediatePropagation(), true); });
-      await tab.touchscreen.tap(at[0] + 60, at[1] + 22);
+      await tab.touchscreen.tap(at[0] + 20, at[1] + 18);
       const there = await opened;
       await there.waitForSelector("#send[open]", { timeout: 15000 });
       if (program.jobs().some((j) => !before.has(j.id))) return fail(which + ": loaded before anybody said yes");

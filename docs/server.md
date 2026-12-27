@@ -52,7 +52,7 @@ file of its own and one line in the Caddyfile; everything else in there stays as
 
 **Settings**, **Send videos from the iPhone** shows four ways, each with every step. The one that finds the most is
 a **button in Safari**: with the free app [Userscripts](https://github.com/quoid/userscripts) pages with a video
-show **To my server** at the bottom right. It sees what the player loads, also inside a player of another site, and
+show a small arrow at the bottom right. It sees what the player loads, also inside a player of another site, and
 opens your page in a new tab. A new version of it comes from your server; the app looks for it.
 
 There is also a script for the Shortcuts app, which then stands in
