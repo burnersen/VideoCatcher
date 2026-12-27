@@ -104,6 +104,7 @@ const ui = {
   init: null, // what Initial() returned
   info: null, // what is behind the last looked-up link
   infoLink: "", // the link as it was typed when it was looked up
+  looking: 0, // the number of the newest look at a link; an older one that ends late counts for nothing
   tools: [],
   browserLinks: false,
   browserExt: false,
@@ -264,21 +265,32 @@ const ui = {
     const app = this.backend();
     if (!app) return this.showError(t("err.noBackend"));
     this.clearError();
+    const mine = ++this.looking;
     const button = this.el("lookup");
     button.disabled = true;
     button.textContent = t("link.looking");
+    const link = this.el("link").value.trim();
     try {
       const o = this.options();
-      this.infoLink = this.el("link").value.trim();
-      const info = await app.Probe(this.infoLink, o.playlist, o.cookies);
+      const info = await app.Probe(link, o.playlist, o.cookies);
+      if (mine !== this.looking) return;
+      this.infoLink = link;
       this.showInfo(info);
     } catch (err) {
+      if (mine !== this.looking) return;
       this.showInfo(null);
       this.showError(err);
     } finally {
-      button.disabled = false;
-      button.textContent = t("link.lookup");
+      if (mine === this.looking) this.endLook();
     }
+  },
+
+  // endLook makes room for the next link: a site can take minutes to answer
+  // for this one, and its answer then no longer belongs to the field.
+  endLook() {
+    this.looking++;
+    this.el("lookup").disabled = false;
+    this.el("lookup").textContent = t("link.lookup");
   },
 
   showInfo(m) {
@@ -383,7 +395,10 @@ const ui = {
     if (!app) return this.showError(t("err.noBackend"));
     this.clearError();
     const link = this.el("link").value.trim() || (this.info ? this.info.url : "");
-    const title = this.info && this.infoLink === link ? this.info.title : "";
+    this.endLook();
+    // What is shown may be another video: its format and name stay with it.
+    if (this.info && this.infoLink !== link && this.info.url !== link) this.showInfo(null);
+    const title = this.info ? this.info.title : "";
     const button = this.el("add");
     button.disabled = true;
     try {
@@ -398,7 +413,10 @@ const ui = {
       this.askedTwice = "";
       const job = await app.Add(link, this.options(), title || "");
       this.upsertJob(job);
-      this.el("add-status").textContent = t("add.added", { t: job.title || hostOf(job.url) });
+      // Only so many load at a time; the others wait, which is no fault.
+      const running = [...this.jobs.values()].filter((j) => j.status === "running" && j.id !== job.id).length;
+      const waits = job.status === "waiting" && running >= this.init.settings.parallel;
+      this.el("add-status").textContent = t(waits ? "add.addedWaits" : "add.added", { t: job.title || hostOf(job.url), n: running });
       this.el("link").value = "";
       this.showInfo(null);
     } catch (err) {
@@ -762,6 +780,7 @@ const ui = {
     on("paste", "click", () => this.paste());
     on("lookup", "click", () => this.lookup());
     on("link", "keydown", (e) => { if (e.key === "Enter") this.lookup(); });
+    on("link", "input", () => this.endLook());
     on("add", "click", () => this.add());
     on("choose-folder", "click", () => this.chooseFolder("folder"));
     on("set-choose-folder", "click", () => this.chooseFolder("set-folder"));

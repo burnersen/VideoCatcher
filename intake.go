@@ -27,6 +27,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,6 +68,7 @@ type intakeRequest struct {
 	// reading it is checked and written into files for yt-dlp.
 	List      string   `json:"list,omitempty"`
 	ListFiles []string `json:"-"`
+	listMark  string   // tells List from the list of another video on the same page (Job.ListMark)
 	// Lists are the player's copies of the lists behind URL (the first one)
 	// and of its qualities, only from the extension: a second way when the
 	// link no longer works (ways.go).
@@ -270,6 +272,7 @@ func (in *intake) unpack(req *intakeRequest) {
 		}
 	}
 	if req.List != "" {
+		req.listMark = fmt.Sprintf("%x", sha256.Sum256([]byte(req.List)))
 		files, lerr := writeList(req.List, req.URL, in.writeSecret)
 		req.List = ""
 		if lerr == nil && in.peek != nil {

@@ -284,6 +284,39 @@ function backend(over) {
     check("button enabled after an error", q.el("lookup").disabled === false);
   }
 
+  // The next link need not wait: while a site takes its time to answer for
+  // one link, that one is added and another one looked up. The late answer
+  // counts for nothing.
+  {
+    const answers = [], added = [];
+    const q = loadPage(backend({
+      Probe: (link) => new Promise((ok) => answers.push(() => ok({ probeId: link, url: link, title: "Film of " + link, heights: [], formats: [] }))),
+      Add: async (link, o, title) => { added.push([link, title, o.formatId]); return { id: "j" + added.length, url: link, title, status: "waiting", stage: "waiting", files: [], added: "2026-11-07T19:00:0" + added.length + "Z" }; },
+    }));
+    await q.docListeners.DOMContentLoaded();
+    q.el("link").value = "https://x.org/one";
+    const first = q.el("lookup").click();
+    check("one look at a time", q.el("lookup").disabled === true);
+    await q.el("add").click();
+    check("a link is added while it is looked up", added.length === 1 && q.el("link").value === "" && q.el("lookup").disabled === false);
+    q.el("link").value = "https://x.org/two";
+    const second = q.el("lookup").click();
+    answers[1]();
+    await second;
+    answers[0]();
+    await first;
+    check("a late answer does not replace the newer one", q.el("info-title").textContent === "Film of https://x.org/two", q.el("info-title").textContent);
+    q.ui.formatId = "137";
+    q.el("link").value = "https://x.org/three";
+    await q.el("add").click();
+    check("a link of its own gets nothing from the video shown before", added[1].join("|") === "https://x.org/three||", added[1].join("|"));
+    q.ui.init.settings.parallel = 2;
+    for (const id of ["r1", "r2"]) q.events.job({ id, url: "https://x.org/" + id, title: id, status: "running", stage: "", files: [], added: "2026-11-07T18:00:00Z" });
+    q.el("link").value = "https://x.org/four";
+    await q.el("add").click();
+    check("added, but waits: said", /2 (running|laufenden)/.test(q.el("add-status").textContent), q.el("add-status").textContent);
+  }
+
   // Settings: the browser extension is turned on through Go.
   {
     const calls = [];
