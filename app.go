@@ -450,7 +450,7 @@ func (a *App) lookForNewVersion() {
 	}
 	a.logger.Info("a newer version is out", "version", v)
 	a.emit("update", v)
-	a.uiLogKey("info", "log.newVersion", displayName+" "+v+" is available. The link is at the bottom of the window.", map[string]string{"v": v})
+	a.uiLogKey("info", "log.newVersion", displayName+" "+v+" is available. The link is at the bottom of the page.", map[string]string{"v": v})
 }
 
 // accept is where links from outside the page arrive (intake.go). true: the
