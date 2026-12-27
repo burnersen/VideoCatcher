@@ -82,7 +82,7 @@ export async function sendToServer({ browser, program, site, look }) {
     await tab.popup(`const s = document.getElementById("server-folder"); s.value = args[1]; s.dispatchEvent(new Event("change")); await new Promise((r) => setTimeout(r, 300)); document.getElementById("best").click();`, farFolder);
     if (!await until(async () => /ok/.test((await see()).result), 10000)) return fail("not sent: " + JSON.stringify(await see()));
     await tab.picture(path.join(program.run, "popup-to-server.png"));
-    const job = await until(() => program.jobs().find((j) => !before.has(j.id) && ["done", "failed"].includes(j.status)), 60000);
+    const job = await until(() => program.jobs().find((j) => !before.has(j.id) && j.pageUrl === film.url && ["done", "failed"].includes(j.status)), 60000);
     if (!job || job.status !== "done") return fail("the server did not load it: " + JSON.stringify(job));
     if (path.basename(path.dirname(job.files[0])) !== farFolder) return fail("in the wrong folder: " + job.files[0]);
     const f = look(job.files[0]);

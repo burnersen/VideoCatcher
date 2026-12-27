@@ -173,7 +173,17 @@ async function one(c) {
     j = newJob();
     if (j && ["done", "failed", "cancelled"].includes(j.status)) break;
     if (c.live && j && j.status === "running" && !stopped && Date.now() - Date.parse(j.started) > 14000) { await program.cancel(j.id); stopped = true; }
-    if (Date.now() > end) { if (tab) await tab.close(); return fail("not done in time: " + (j ? j.status + " " + j.stage : "no job")); }
+    if (Date.now() > end) {
+      // For a recording that hangs: what the extension and the page say.
+      let how = "";
+      if (tab && c.send === "record" && !j) {
+        how = " " + JSON.stringify([await tab.recording().catch(String), await tab.inPage(`return { hidden: document.hidden, buttons: document.querySelectorAll("button").length,
+          videos: [...document.querySelectorAll("video")].map((v) => ({ at: v.currentTime, of: v.duration, paused: v.paused, ended: v.ended, rate: v.playbackRate, ready: v.readyState, error: v.error && v.error.message,
+            ranges: [...Array(v.buffered.length).keys()].map((i) => [v.buffered.start(i), v.buffered.end(i)]) })) };`).catch(String)]);
+      }
+      if (tab) await tab.close();
+      return fail("not done in time: " + (j ? j.status + " " + j.stage : "no job") + how);
+    }
     await sleep(300);
   }
   if (tab) await tab.close();
