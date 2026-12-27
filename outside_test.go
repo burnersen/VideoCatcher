@@ -62,7 +62,12 @@ func TestSentPage(t *testing.T) {
 		r.OtherLinks[0].URL != "https://cdn.example/a.mp4" || r.OtherLinks[1].UserAgent != s.Agent {
 		t.Errorf("%+v %v", r, err)
 	}
-	s.Links = nil
+	// A link found in a frame belongs to that frame; what is no address counts as the page.
+	s.Refs = []string{"https://player.example/e/1", "", "", "", "javascript:1"}
+	if r, err = s.request(); err != nil || r.Referer != "https://player.example/e/1" || r.PageURL != page || r.OtherLinks[0].Referer != page {
+		t.Errorf("with frames: %+v %v", r, err)
+	}
+	s.Links, s.Refs = nil, nil
 	if r, err = s.request(); err != nil || r.URL != page || r.FileName != "" || len(r.OtherLinks) != 1 {
 		t.Errorf("without a link: %+v %v", r, err)
 	}

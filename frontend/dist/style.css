@@ -388,6 +388,7 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .steps { margin: 8px 0; padding-left: 20px; font-size: 13px; }
 .steps li { margin: 8px 0; }
 .steps button { display: block; margin: 6px 0; }
+.steps a { display: table; margin: 6px 0; color: var(--ink); text-decoration: none; }
 .way { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
 .way > summary { padding: 12px 0; font-weight: 600; }
 .way[open] { padding-bottom: 12px; }

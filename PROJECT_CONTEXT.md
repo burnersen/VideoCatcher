@@ -9,7 +9,7 @@ until this one has proved itself.
 
 | | |
 |---|---|
-| Version | 1.0.0-beta.9 (for testing) |
+| Version | 1.0.0-beta.10 (for testing) |
 | Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
 | Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
 
@@ -18,7 +18,7 @@ until this one has proved itself.
 - No Wails, no window of its own. Stability comes first: neither a closed nor a crashed browser ends a download.
 - Server: one account with a password, a host name of its own beside CryptBridge-v2, HTTPS by Caddy.
 - A finished video can be saved on the device that has the page open; it stays on the server until it is deleted.
-- The iPhone sends videos with a bookmark that holds no key. Logins of sites are kept on the server.
+- The iPhone sends videos with a button in Safari (`userscript.go`), a Shortcut or a bookmark, none with a key in it. Logins of sites are kept on the server.
 - The extension sends videos to the program on the same computer or to the user's server (`extension.go`), which loads
   them itself: signed in browser, no key in the extension, the login of a site only with the tick.
 - The page at this computer opens in every browser of the user at its plain address, without a token (`peer_*.go`).
@@ -34,7 +34,7 @@ until this one has proved itself.
 
 ## Open
 
-- To be tried by the user: Windows, Ubuntu desktop, the server, a real iPhone (bookmark, saving to Files).
+- To be tried by the user: Windows, Ubuntu desktop, the server, a real iPhone (button in Safari, bookmark, saving to Files).
 - Seen once on GitHub: the case `record-asks` hung in Firefox (no job after 143 s); the test now writes down the state.
 - The extension does not update itself; Firefox could, with an `update_url` in its manifest.
 - Recording straight to a server is not possible (the pieces go to the helper on the same computer).

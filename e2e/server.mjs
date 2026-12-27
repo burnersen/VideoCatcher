@@ -97,3 +97,60 @@ export async function sendToServer({ browser, program, site, look }) {
     await tab.close();
   }
 }
+
+// throughButton is the way of an iPhone: no extension, but the script of the
+// server (userscript.go) in every page and frame, as the app Userscripts puts
+// it there. Its button is tapped, and the page of the server loads the film.
+export async function throughButton({ chromium, program, site, look }) {
+  const name = "safari-button", fail = (why) => ({ name, ok: false, why });
+  const until = async (what, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(300)) { const got = await what(); if (got) return got; } return null; };
+  const chrome = await chromium.launch({ channel: "chromium", args: ["--autoplay-policy=no-user-gesture-required"] });
+  try {
+    const phone = await chrome.newContext({ ignoreHTTPSErrors: true, locale: "de-DE", viewport: { width: 393, height: 700 }, hasTouch: true });
+    const got = await phone.request.get(program.door.url + "/videocatcher-v2.user.js");
+    const script = await got.text();
+    if (!got.ok() || !script.startsWith("// ==UserScript==") || !script.includes(JSON.stringify(program.door.url + "/"))) return fail("no script without the sign-in: " + got.status());
+    const home = await phone.newPage();
+    await home.goto(program.door.url + "/");
+    await home.fill("#username", "test");
+    await home.fill("#password", password);
+    await home.click("#go");
+    await home.waitForSelector("#link");
+    await home.close();
+    await phone.addInitScript(script);
+    // A list in the page, a player of another site in a frame that wants that
+    // site as referer, links in JSON before any click, and a page without a video.
+    for (const which of ["hls", "embed", "json-config", ""]) {
+      const film = site.cases.find((c) => c.name === which);
+      const tab = await phone.newPage();
+      await tab.goto(film ? film.url : new URL("/nothing-here", site.cases[0].url).href);
+      const box = () => tab.evaluate(() => { const b = [...document.documentElement.children].find((e) => e.style.zIndex === "2147483647"); const r = b && b.getBoundingClientRect(); return r && [r.left, r.top, r.right, r.bottom, innerWidth, innerHeight]; });
+      if (!film) {
+        await sleep(3000);
+        if (await box()) return fail("a button on a page without a video");
+        continue;
+      }
+      const at = await until(box, 15000);
+      if (!at || at[0] < 0 || at[2] > at[4] || at[3] > at[5]) return fail(which + ": the button is not in view: " + at);
+      await sleep(2500); // the user looks at the video first
+      const before = new Set(program.jobs().map((j) => j.id));
+      const opened = phone.waitForEvent("page", { timeout: 10000 });
+      await tab.touchscreen.tap(at[0] + 60, at[1] + 22);
+      const there = await opened;
+      await there.waitForSelector("#send[open]", { timeout: 15000 });
+      if (program.jobs().some((j) => !before.has(j.id))) return fail(which + ": loaded before anybody said yes");
+      await there.click("#send-yes");
+      const job = await until(() => program.jobs().find((j) => !before.has(j.id) && ["done", "failed"].includes(j.status)), 60000);
+      if (!job || job.status !== "done") return fail(which + ": the server did not load it: " + JSON.stringify(job));
+      const f = look(job.files[0]);
+      if (f.broken || f.height !== film.height || f.seconds < film.min) return fail(which + ": the film: " + JSON.stringify(f));
+      const closed = there.waitForEvent("close", { timeout: 5000 }).then(() => true, () => false);
+      await there.click("#sent-back");
+      if (!await closed) return fail(which + ": the way back to the video does not close the tab");
+      await tab.close();
+    }
+    return { name, ok: true, why: "" };
+  } finally {
+    await chrome.close();
+  }
+}

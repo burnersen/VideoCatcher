@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { makeMedia } from "./media.mjs";
 import { startChromium, startFirefox } from "./browser.mjs";
 import { startProgram } from "./program.mjs";
-import { sendToServer } from "./server.mjs";
+import { sendToServer, throughButton } from "./server.mjs";
 import { startSite } from "./site.mjs";
 
 const require = createRequire(path.join(process.env.E2E_NODE_MODULES || path.dirname(fileURLToPath(import.meta.url)), "x.js"));
@@ -258,8 +258,8 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
-  for (const [name, test] of [["to-server", () => sendToServer({ browser, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]]) {
-    if (name === "to-server" ? !program.door : firefox) continue;
+  for (const [name, test] of [["to-server", () => sendToServer({ browser, program, site, look })], ["safari-button", () => throughButton({ chromium, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]]) {
+    if (name === "to-server" ? !program.door : firefox || (name === "safari-button" && !program.door)) continue;
     if ((only.length > 0 && !only.includes(name))) continue;
     const t = Date.now(), r = await test().catch((e) => ({ name, ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);

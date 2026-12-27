@@ -50,9 +50,14 @@ file of its own and one line in the Caddyfile; everything else in there stays as
 
 ### Sending a video from the iPhone
 
-**Settings**, **Send videos from the iPhone** gives you a script for the Shortcuts app, which then stands in
+**Settings**, **Send videos from the iPhone** shows four ways, each with every step. The one that finds the most is
+a **button in Safari**: with the free app [Userscripts](https://github.com/quoid/userscripts) pages with a video
+show **To my server** at the bottom right. It sees what the player loads, also inside a player of another site, and
+opens your page in a new tab. A new version of it comes from your server; the app looks for it.
+
+There is also a script for the Shortcuts app, which then stands in
 the share menu with a name and a symbol of your choice, or a bookmark for Safari (Safari shows no symbol for
-that one). Every step is written there. A second shortcut for other apps hands over the link they share. Tap it on a page with a video:
+that one). A second shortcut for other apps hands over the link they share. Tap it on a page with a video:
 your page opens with what it found and asks before it downloads. You stay on your page: it shows how the
 video is getting on, and when it is ready, **Save to this device** puts it on the iPhone. **Back to the
 video** returns to the page you came from. It holds no password and no

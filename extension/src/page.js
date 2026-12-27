@@ -857,11 +857,16 @@
     }
   }
   if (typeof window.addEventListener === "function") {
-    document.addEventListener("DOMContentLoaded", lookAround);
-    window.addEventListener("load", () => {
+    const atLast = () => {
       lookAround();
       for (const ms of [1500, 5000, 12000]) setTimeout(lookAround, ms);
-    });
+    };
+    // In Safari (extension/safari) this script can come after the page.
+    if (document.readyState === "complete") atLast();
+    else {
+      document.addEventListener("DOMContentLoaded", lookAround);
+      window.addEventListener("load", atLast);
+    }
   }
 
   // --- putting it in place ---
