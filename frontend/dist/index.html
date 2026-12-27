@@ -315,6 +315,57 @@
         <p class="hint-small" data-i18n="set.linkToHint"></p>
       </div>
     </details>
+    <details id="password-box" name="account" class="part" hidden>
+      <summary data-i18n="pw.title"></summary>
+      <form id="password-form">
+        <div class="opt">
+          <label for="pw-user" data-i18n="pw.user"></label>
+          <input id="pw-user" type="text" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="60" required>
+        </div>
+        <div id="pw-old-box" class="opt">
+          <label for="pw-old" data-i18n="pw.old"></label>
+          <input id="pw-old" type="password" autocomplete="current-password" maxlength="200" required>
+        </div>
+        <div class="opt">
+          <label for="pw-new" data-i18n="pw.new"></label>
+          <input id="pw-new" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
+        </div>
+        <div class="opt">
+          <label for="pw-again" data-i18n="pw.again"></label>
+          <input id="pw-again" type="password" autocomplete="new-password" minlength="10" maxlength="200" required>
+        </div>
+        <label id="pw-off-box" class="check"><input id="pw-off" type="checkbox"> <span data-i18n="pw.off"></span></label>
+        <p id="pw-hint" class="hint-small"></p>
+        <p id="pw-says" class="says" role="status"></p>
+        <button id="pw-go" type="submit" data-i18n="pw.go"></button>
+      </form>
+    </details>
+    <details id="second-box" name="account" class="part" hidden>
+      <summary data-i18n="second.title"></summary>
+      <form id="second-form" class="second">
+        <p id="second-text" class="hint-small"></p>
+        <div id="second-scan">
+          <img id="second-picture" class="qr" alt="" width="200" height="200">
+          <p><a id="second-link" class="as-button" data-i18n="second.link"></a></p>
+          <p class="hint-small"><span data-i18n="second.byHand"></span><br><code id="second-secret"></code>
+            <button id="second-copy" type="button" class="ghost small" data-i18n="second.copy"></button></p>
+        </div>
+        <div id="second-spare">
+          <pre id="spare-list" class="spare"></pre>
+          <button id="spare-copy" type="button" class="ghost small" data-i18n="second.copyCodes"></button>
+        </div>
+        <div id="second-password-box" class="opt">
+          <label for="second-password" data-i18n="second.password"></label>
+          <input id="second-password" type="password" autocomplete="current-password" maxlength="200">
+        </div>
+        <div id="second-code-box" class="opt">
+          <label for="second-code" data-i18n="second.code"></label>
+          <input id="second-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20">
+        </div>
+        <button id="second-go" type="submit"></button>
+      </form>
+      <p id="second-says" class="says" role="status"></p>
+    </details>
     <section id="set-error" class="notice error" role="alert" hidden>
       <p id="set-error-msg" class="msg"></p>
       <p id="set-error-hint" class="hint"></p>
@@ -411,6 +462,7 @@
   <script src="repair.js"></script>
   <script src="picker.js"></script>
   <script src="device.js"></script>
+  <script src="account.js"></script>
   <script src="send.js"></script>
 </body>
 </html>

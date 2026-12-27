@@ -43,6 +43,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/crypto/argon2"
@@ -54,6 +55,7 @@ const (
 	maxSessions    = 100
 	minPassword    = 10
 	maxPassword    = 200
+	maxUser        = 60
 	argonTime      = 3
 	argonMemory    = 64 << 10 // KB
 	argonThreads   = 2
@@ -65,9 +67,11 @@ const (
 // as hashes of their cookies with the time of their last use.
 type signInFile struct {
 	Format   int              `json:"format"`
+	User     string           `json:"user,omitempty"` // empty: every name is taken (before beta 9 none was asked for)
 	Salt     string           `json:"salt"`
 	Hash     string           `json:"hash"`
 	Sessions map[string]int64 `json:"sessions"`
+	Second   secondStep       `json:"second"` // totp.go
 }
 
 type signIn struct {
@@ -80,6 +84,9 @@ type signIn struct {
 	brakes map[string]*brake
 	all    *brake
 	hash1  chan struct{} // one Argon2 at a time: each takes 64 MB
+
+	pending      string // the secret of a second step that is being set up (totp.go)
+	pendingSince time.Time
 }
 
 func signInPath(dataDir string) string { return filepath.Join(dataDir, "signin.json") }
@@ -93,19 +100,24 @@ func hashPassword(password string, salt []byte) []byte {
 	return argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, 32)
 }
 
-// setPassword keeps a new password; every device has to sign in again.
-func setPassword(dataDir, password string) error {
+// setPassword keeps a new password; every device has to sign in again. The
+// second step stays, unless secondOff says that it goes.
+func setPassword(dataDir, password string, secondOff bool) error {
+	return newSignIn(dataDir).change("", password, secondOff)
+}
+
+// newSignInFile is a file with this password and nobody signed in.
+func newSignInFile(password string) (signInFile, error) {
 	n := utf8.RuneCountInString(password)
 	if n < minPassword || len(password) > maxPassword || strings.ContainsAny(password, "\r\n\x00") {
-		return userError(fmt.Errorf("password of %d characters", n), fmt.Sprintf("The password must have at least %d characters", minPassword), "A few words in a row are easy to remember and hard to guess.")
+		return signInFile{}, userError(fmt.Errorf("password of %d characters", n), fmt.Sprintf("The password must have at least %d characters", minPassword), "A few words in a row are easy to remember and hard to guess.")
 	}
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
-		return fmt.Errorf("make a salt: %w", err)
+		return signInFile{}, fmt.Errorf("make a salt: %w", err)
 	}
-	f := signInFile{Format: signInFormat, Salt: base64.StdEncoding.EncodeToString(salt),
-		Hash: base64.StdEncoding.EncodeToString(hashPassword(password, salt)), Sessions: map[string]int64{}}
-	return saveSignIn(signInPath(dataDir), f)
+	return signInFile{Format: signInFormat, Salt: base64.StdEncoding.EncodeToString(salt),
+		Hash: base64.StdEncoding.EncodeToString(hashPassword(password, salt)), Sessions: map[string]int64{}}, nil
 }
 
 func saveSignIn(path string, f signInFile) error {
@@ -156,9 +168,20 @@ func (s *signIn) saveLocked() error {
 	return nil
 }
 
-func (s *signIn) check(password string) error {
+// userName is the name to sign in with, or "" when every one is taken.
+func (s *signIn) userName() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_ = s.readLocked() // ignore: without a file there is no name, and signing in says what is wrong
+	return s.f.User
+}
+
+// check compares name and password. The answer does not tell which of the
+// two was wrong, not by its time either.
+func (s *signIn) check(user, password string) error {
 	s.mu.Lock()
 	err := s.readLocked()
+	known := s.f.User == "" || strings.EqualFold(s.f.User, strings.TrimSpace(user))
 	salt, err1 := base64.StdEncoding.DecodeString(s.f.Salt)
 	want, err2 := base64.StdEncoding.DecodeString(s.f.Hash)
 	s.mu.Unlock()
@@ -168,7 +191,7 @@ func (s *signIn) check(password string) error {
 	s.hash1 <- struct{}{}
 	got := hashPassword(password, salt)
 	<-s.hash1
-	if subtle.ConstantTimeCompare(got, want) != 1 {
+	if subtle.ConstantTimeCompare(got, want) != 1 || !known {
 		return errWrongPassword
 	}
 	return nil
@@ -182,6 +205,35 @@ var (
 func hashToken(t string) string {
 	sum := sha256.Sum256([]byte(t))
 	return hex.EncodeToString(sum[:])
+}
+
+// change keeps a new password, and a new name unless user is empty. Every session ends, also the one that asks:
+// the caller starts a new one for it.
+func (s *signIn) change(user, password string, secondOff bool) error {
+	user = strings.TrimSpace(user)
+	if utf8.RuneCountInString(user) > maxUser || strings.ContainsFunc(user, unicode.IsControl) {
+		return userError(errors.New("bad user name"), fmt.Sprintf("The user name may have at most %d characters", maxUser), "Choose a shorter one.")
+	}
+	s.hash1 <- struct{}{}
+	f, err := newSignInFile(password)
+	<-s.hash1
+	if err != nil {
+		return err
+	}
+	// Under the lock, or the note of a last use writes the old one back.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.readLocked(); err != nil && !errors.Is(err, fs.ErrNotExist) && !secondOff {
+		return err // a damaged file: only who gives up the second step writes over it
+	}
+	if !secondOff {
+		f.Second = s.f.Second
+	}
+	if f.User = user; user == "" {
+		f.User = s.f.User
+	}
+	s.f = f
+	return s.saveLocked()
 }
 
 func (s *signIn) start(w http.ResponseWriter) error {
@@ -293,6 +345,13 @@ func (b *brake) take() (wait time.Duration) {
 	return 0
 }
 
+// undo takes one try back that was not wrong.
+func (b *brake) undo() {
+	b.mu.Lock()
+	b.fails, b.until = max(0, b.fails-1), time.Time{}
+	b.mu.Unlock()
+}
+
 func (b *brake) right() {
 	b.mu.Lock()
 	b.fails, b.until = 0, time.Time{}
@@ -337,6 +396,8 @@ func (d *farDoor) handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{})
 	}))
+	mux.HandleFunc("POST /api/second", d.signedIn(requireJSON(d.second)))
+	mux.HandleFunc("POST /api/password", d.signedIn(requireJSON(d.newPassword)))
 	mux.HandleFunc("GET /file/{token}/{name}", d.a.links.serve) // the token is the key (filelinks.go)
 	mux.HandleFunc("POST /api/call/{method}", d.signedIn(requireJSON(serveCall(remotePage{d.a}, true, d.a.logger))))
 	mux.HandleFunc("POST /api/extension", d.signedIn(requireJSON(d.a.serveExtension)))
@@ -382,12 +443,63 @@ func (d *farDoor) signedIn(next http.HandlerFunc) http.HandlerFunc {
 
 func (d *farDoor) signIn(w http.ResponseWriter, r *http.Request) {
 	var ask struct {
+		User     string `json:"user"`
 		Password string `json:"password"`
+		Code     string `json:"code"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&ask); err != nil || len(ask.Password) > maxPassword {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&ask); err != nil || len(ask.Password) > maxPassword || len(ask.Code) > 40 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "wrong"})
 		return
 	}
+	if !d.knows(w, r, ask.User, ask.Password, &ask.Code, http.StatusUnauthorized) {
+		return
+	}
+	if err := d.in.start(w); err != nil {
+		d.a.logger.Error("sign-in", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"code": "error"})
+		return
+	}
+	d.a.logger.Info("signed in", "client", d.client(r))
+	writeJSON(w, http.StatusOK, map[string]any{})
+}
+
+// newPassword changes the password from the page. The old one is asked for
+// again, with the same brakes: a device left open must not be enough.
+func (d *farDoor) newPassword(w http.ResponseWriter, r *http.Request) {
+	var ask struct {
+		User string `json:"user"`
+		Old  string `json:"old"`
+		New  string `json:"new"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&ask); err != nil || len(ask.Old) > maxPassword {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "wrong"})
+		return
+	}
+	// Not 401: the page takes that for the end of its session.
+	if !d.knows(w, r, d.in.userName(), ask.Old, nil, http.StatusForbidden) {
+		return
+	}
+	err := d.in.change(ask.User, ask.New, false)
+	if ue := (*UserError)(nil); errors.As(err, &ue) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "bad"})
+		return
+	}
+	if err == nil {
+		err = d.in.start(w)
+	}
+	if err != nil {
+		d.a.logger.Error("new password", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"code": "error"})
+		return
+	}
+	d.a.logger.Info("password changed, every other device is signed out", "client", d.client(r))
+	writeJSON(w, http.StatusOK, map[string]any{})
+}
+
+// knows checks the name and the password a device gives and, unless code is nil, the
+// second step (totp.go), slowed down after wrong tries; if something is not
+// right, the answer is written, with status for a wrong one.
+func (d *farDoor) knows(w http.ResponseWriter, r *http.Request, user, password string, code *string, status int) bool {
 	client := d.client(r)
 	mine := d.in.brakeFor(client)
 	wait := mine.take()
@@ -396,27 +508,35 @@ func (d *farDoor) signIn(w http.ResponseWriter, r *http.Request) {
 	}
 	if wait > 0 {
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "wait", "seconds": int(wait.Seconds()) + 1})
-		return
+		return false
 	}
-	switch err := d.in.check(ask.Password); {
+	err := d.in.check(user, password)
+	if err == nil && code != nil {
+		err = d.in.checkCode(*code)
+	}
+	switch {
+	case errors.Is(err, errNeedsCode):
+		// Not a wrong try, but none that proves anything either.
+		mine.undo()
+		d.in.all.undo()
+		writeJSON(w, status, map[string]string{"code": "code"})
+		return false
+	case errors.Is(err, errWrongCode):
+		d.a.logger.Warn("sign-in refused client=" + client)
+		writeJSON(w, status, map[string]string{"code": "badcode"})
+		return false
 	case errors.Is(err, errWrongPassword):
 		d.a.logger.Warn("sign-in refused client=" + client)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "wrong"})
-		return
+		writeJSON(w, status, map[string]string{"code": "wrong"})
+		return false
 	case err != nil:
 		if !errors.Is(err, fs.ErrNotExist) {
 			d.a.logger.Error("sign-in", "err", err)
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "none"})
-		return
+		return false
 	}
 	mine.right()
 	d.in.all.right()
-	if err := d.in.start(w); err != nil {
-		d.a.logger.Error("sign-in", "err", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"code": "error"})
-		return
-	}
-	d.a.logger.Info("signed in", "client", client)
-	writeJSON(w, http.StatusOK, map[string]any{})
+	return true
 }

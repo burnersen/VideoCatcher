@@ -91,7 +91,7 @@ button.primary {
   font-weight: 600;
   padding: 9px 22px;
 }
-input[type="text"], input[type="url"], input[type="number"], select {
+input[type="text"], input[type="password"], input[type="url"], input[type="number"], select {
   font: inherit;
   color: inherit;
   background: var(--surface);
@@ -445,11 +445,11 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 /* A finger, whatever way the phone is held: buttons it can hit, and fields
    large enough that iOS does not zoom in when they are tapped. */
 @media (pointer: coarse), (max-width: 700px) {
-  button, input[type="text"], input[type="url"], input[type="number"], select { min-height: 44px; }
+  button, input[type="text"], input[type="password"], input[type="url"], input[type="number"], select { min-height: 44px; }
   button.small { min-height: 38px; }
   .job .host, .job .file { min-height: 0; }
   .check input { width: 20px; height: 20px; flex: none; }
-  input[type="text"], input[type="url"], input[type="number"], select, #link, .jobs-head .search, .jobs-tools select { font-size: 16px; }
+  input[type="text"], input[type="password"], input[type="url"], input[type="number"], select, #link, .jobs-head .search, .jobs-tools select { font-size: 16px; }
   button.small { padding: 7px 12px; }
 }
 
@@ -484,3 +484,11 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
   .more[popover]::backdrop { background: rgba(8, 24, 30, 0.45); }
   .more button.small { min-height: 50px; font-size: 16px; text-align: center; background: var(--soft); margin-bottom: 4px; }
 }
+
+/* The sign-in of a server: password and second step (account.js) */
+.settings form button[type="submit"] { display: block; margin-top: 10px; }
+.says { margin: 6px 0; font-weight: 600; }
+.says:empty { display: none; }
+.qr { display: block; width: 200px; height: 200px; margin: 8px 0; border-radius: 6px; background: #fff; }
+.spare { width: max-content; max-width: 100%; margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: var(--soft); font-size: 16px; line-height: 1.6; }
+#second-secret { overflow-wrap: anywhere; user-select: all; }

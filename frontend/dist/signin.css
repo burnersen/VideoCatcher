@@ -22,3 +22,10 @@ p { margin: 0 0 8px; }
 #error { color: var(--bad); }
 #note { color: var(--muted); font-size: 14px; }
 #error:empty, #note:empty { display: none; }
+#step2 { display: flex; flex-direction: column; gap: 8px; }
+#step2[hidden] { display: none; }
+#forgot { margin-top: 14px; color: var(--muted); font-size: 14px; }
+#forgot summary { cursor: pointer; }
+#forgot ol { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
+#forgot li:last-child { list-style: none; margin-top: 6px; }
+#error.ask { color: inherit; }

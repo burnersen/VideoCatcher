@@ -15,6 +15,7 @@ source code; the Go module cache (`go mod download`) has them all.
 | `golang.org/x/crypto` | BSD-3-Clause |
 | `golang.org/x/sys` | BSD-3-Clause |
 | `golang.org/x/term` | BSD-3-Clause |
+| `rsc.io/qr` | BSD-3-Clause |
 
 ## Programs VideoCatcher-v2 downloads
 

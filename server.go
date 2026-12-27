@@ -53,7 +53,7 @@ var pageMethods = map[string]bool{
 	"ShowFile": false, "OpenFile": false, "OpenFolder": false, "RepairShow": false,
 	"BrowserLinks": false, "SetBrowserLinks": false, "BrowserExtension": false, "SetBrowserExtension": false,
 	"Autostart": false, "SetAutostart": false, "OldSettings": false, "TakeOldSettings": false,
-	"SetTrayTexts": false, "Quit": false,
+	"SetTrayTexts": false, "Quit": false, "NewServerPassword": false,
 }
 
 // callMethod calls one method of target with the JSON list args.

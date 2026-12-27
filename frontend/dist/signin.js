@@ -7,20 +7,39 @@
 
 const german = String(navigator.language || "").toLowerCase().startsWith("de");
 const words = german ? {
-  label: "Passwort", go: "Anmelden", wrong: "Das Passwort stimmt nicht.", wait: "Zu viele Versuche. Bitte warte noch {n} Sekunden.",
+  label0: "Benutzername", label: "Passwort", go: "Anmelden", wrong: "Benutzername oder Passwort stimmt nicht.", wait: "Zu viele Versuche. Bitte warte noch {n} Sekunden.",
   none: "Auf dem Server ist noch kein Passwort gesetzt. Dort im Terminal: videocatcher-v2 password", error: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
   sent: "Nach dem Anmelden geht es mit deinem Video weiter.",
+  label2: "Code aus der App oder ein Ersatzcode", code: "Noch der Code aus deiner Authenticator-App.", badcode: "Der Code stimmt nicht oder war schon benutzt. Warte auf den nächsten.",
+  forgot: "Passwort vergessen oder Handy weg?",
+  steps: ["Geh an den Server selbst, zum Beispiel per Remotedesktop, mit dem Benutzer, unter dem VideoCatcher-v2 läuft.", "Öffne dort im Browser http://127.0.0.1:47924",
+    "Geh auf Einstellungen, dann auf „Benutzername und Passwort ändern“. Das alte Passwort brauchst du dort nicht, und der Name steht da.", "Ist auch das Handy mit den Codes weg, setz dort noch den Haken für den zweiten Schritt."],
+  terminal: "Ohne Bildschirm geht es im Terminal des Servers: sudo videocatcher-v2 setup password",
 } : {
-  label: "Password", go: "Sign in", wrong: "The password is not right.", wait: "Too many tries. Please wait {n} more seconds.",
+  label0: "User name", label: "Password", go: "Sign in", wrong: "The user name or the password is not right.", wait: "Too many tries. Please wait {n} more seconds.",
   none: "No password is set on the server yet. There, in a terminal: videocatcher-v2 password", error: "That did not work. Please try again in a moment.",
   sent: "After signing in it goes on with your video.",
+  label2: "Code from the app, or a spare code", code: "Now the code from your authenticator app.", badcode: "The code is not right, or it was used already. Wait for the next one.",
+  forgot: "Forgot the password, or lost the phone?",
+  steps: ["Go to the server itself, for example over remote desktop, as the user VideoCatcher-v2 runs as.", "Open http://127.0.0.1:47924 in the browser there.",
+    "Go to Settings, then to \"Change user name and password\". The old password is not needed there, and the name is shown.", "If the phone with the codes is gone too, tick the box for the second step there."],
+  terminal: "Without a screen, in a terminal of the server: sudo videocatcher-v2 setup password",
 };
 
 document.addEventListener("DOMContentLoaded", () => {
   const el = (id) => document.getElementById(id);
   document.documentElement.lang = german ? "de" : "en";
+  el("label0").textContent = words.label0;
   el("label").textContent = words.label;
   el("go").textContent = words.go;
+  el("label2").textContent = words.label2;
+  const help = el("forgot");
+  help.querySelector("summary").textContent = words.forgot;
+  for (const text of [...words.steps, words.terminal]) {
+    const li = document.createElement("li");
+    li.textContent = text;
+    help.querySelector("ol").append(li);
+  }
   if (location.hash.length > 1) el("note").textContent = words.sent;
   el("form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -29,7 +48,7 @@ document.addEventListener("DOMContentLoaded", () => {
     let code = "error";
     let seconds = 0;
     try {
-      const r = await fetch("/api/signin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: el("password").value }) });
+      const r = await fetch("/api/signin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user: el("username").value, password: el("password").value, code: el("code").value }) });
       if (r.ok) {
         location.reload(); // what stands behind the "#" stays
         return;
@@ -42,6 +61,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     el("error").textContent = (words[code] || words.error).replace("{n}", String(seconds));
     el("go").disabled = false;
-    el("password").select();
+    // The second step (totp.go) shows only after the right password.
+    el("error").className = code === "code" ? "ask" : "";
+    if (code === "code" || code === "badcode") {
+      el("step2").hidden = false;
+      el("code").required = true;
+      el("code").focus();
+      el("code").select();
+    } else {
+      el("password").select();
+    }
   });
 });

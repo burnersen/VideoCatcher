@@ -437,10 +437,19 @@ new_password() {
 		[[ "$one" == "$two" ]] && break
 		warn "The two were not the same."
 	done
+	# A second step (the code from an app) stays, unless its phone is gone.
+	local more=()
+	if grep -q '"secret":"' "$USER_PASSWORD" 2>/dev/null; then
+		info "Signing in also asks for a code from your authenticator app."
+		confirm "Do you still have that app or a spare code?" y || more=(--second-off)
+	fi
 	# Through a pipe: never in the list of processes.
-	printf '%s\n' "$one" | as_user "$BIN" password --password-stdin >>"$LOG_FILE" 2>&1 || die "The password could not be kept. Details: $LOG_FILE"
+	printf '%s\n' "$one" | as_user "$BIN" password --password-stdin "${more[@]}" >>"$LOG_FILE" 2>&1 || die "The password could not be kept. Details: $LOG_FILE"
 	one="" two=""
 	ok "Password kept (as a hash, not the words)"
+	local name
+	name="$(sed -n 's/.*"user":"\([^"\\]*\)".*/\1/p' "$USER_PASSWORD" 2>/dev/null || true)"
+	if [[ -n "$name" ]]; then info "User name of the page: $name"; fi
 }
 
 # write_settings_of_program: the program changes its own settings file; the

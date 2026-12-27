@@ -68,10 +68,12 @@ type Initial struct {
 	Speed      SpeedState    `json:"speed"`
 	AfterAll   AfterAllState `json:"afterAll"`
 	Title      string        `json:"title"`
-	Seq        uint64        `json:"seq"`      // events up to this number are part of this answer (events.go)
-	Remote     bool          `json:"remote"`   // the page of another device: no Explorer, but downloads to the device
-	Service    bool          `json:"service"`  // runs without a desktop: it cannot open a file for the page
-	CanWatch   bool          `json:"canWatch"` // copied links can be noticed here
+	Seq        uint64        `json:"seq"`        // events up to this number are part of this answer (events.go)
+	Remote     bool          `json:"remote"`     // the page of another device: no Explorer, but downloads to the device
+	Service    bool          `json:"service"`    // runs without a desktop: it cannot open a file for the page
+	Server     bool          `json:"server"`     // has a page for other devices, with a password (signin.go)
+	ServerUser string        `json:"serverUser"` // the name to sign in with there, or ""
+	CanWatch   bool          `json:"canWatch"`   // copied links can be noticed here
 	Space      SpaceState    `json:"space"`
 	Address    string        `json:"address"`  // the page at this computer, for every browser
 	Browsers   []Browser     `json:"browsers"` // of this computer
@@ -86,6 +88,10 @@ func (a *App) Initial() Initial {
 		browsers = listBrowsers()
 	}
 	can := a.canUpdate()
+	user := ""
+	if a.signIn != nil {
+		user = a.signIn.userName()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.update.Can = can
@@ -96,7 +102,7 @@ func (a *App) Initial() Initial {
 		Jobs: a.queue.List(), Log: append([]logLine{}, a.logBuf...), LogFile: a.paths.LogFile, ConfigFile: a.paths.ConfigFile,
 		Choices: Choices{qualityChoices, containerChoices, audioFormatChoices, audioQualityChoices,
 			subModeChoices, playlistChoices, sponsorChoices, cookieChoices, a.afterAllHere()},
-		Speed: a.speed.State(), AfterAll: a.after.State(), Update: a.update, Title: a.title, Seq: seq, Service: a.service, Address: a.address, Browsers: browsers, CanWatch: canWatchClipboard()}
+		Speed: a.speed.State(), AfterAll: a.after.State(), Update: a.update, Title: a.title, Seq: seq, Service: a.service, Server: a.signIn != nil, ServerUser: user, Address: a.address, Browsers: browsers, CanWatch: canWatchClipboard()}
 }
 
 // downloadDirLocked is the folder downloads go to; a.mu is held.
@@ -188,6 +194,20 @@ func (a *App) Probe(link, playlist, cookies string) (MediaInfo, error) {
 	a.mu.Unlock()
 	a.logger.Info("probed", "host", hostOf(u), "playlist", info.IsPlaylist, "formats", len(info.Formats))
 	return info, nil
+}
+
+// NewServerPassword sets the password of the page for other devices without
+// the old one: only at the computer itself, whose user could write the file
+// anyway. With secondOff the second step goes too (a lost phone).
+func (a *App) NewServerPassword(user, password string, secondOff bool) error {
+	if a.signIn == nil {
+		return a.uiError(userError(errors.New("no server address"), "There is no page for other devices here", "It is set up with: videocatcher-v2 setup"))
+	}
+	if err := a.signIn.change(user, password, secondOff); err != nil {
+		return a.uiError(err)
+	}
+	a.logger.Info("password changed at the computer, every device is signed out", "second step off", secondOff)
+	return nil
 }
 
 // Preview gives the full path a download would get. For a playlist it is

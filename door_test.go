@@ -174,7 +174,7 @@ func farTest(t *testing.T) (*App, *farDoor, visit) {
 	if err := os.MkdirAll(a.paths.DataDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := setPassword(a.paths.DataDir, "ein gutes Wort"); err != nil {
+	if err := setPassword(a.paths.DataDir, "ein gutes Wort", false); err != nil {
 		t.Fatal(err)
 	}
 	d := &farDoor{a: a, hosts: []string{"videos.example.org"}, in: newSignIn(a.paths.DataDir)}
@@ -243,7 +243,7 @@ func TestFarDoor(t *testing.T) {
 		}
 	}
 	// A new password ends every session, at once.
-	if err := setPassword(a.paths.DataDir, "ein anderes Wort"); err != nil {
+	if err := setPassword(a.paths.DataDir, "ein anderes Wort", false); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(signInPath(a.paths.DataDir), time.Now(), time.Now().Add(time.Second)); err != nil {
@@ -253,6 +253,62 @@ func TestFarDoor(t *testing.T) {
 	if w := call.to(h); w.Code != 401 {
 		t.Errorf("the old session after a new password: %d", w.Code)
 	}
+}
+
+// The password changes on the page: with the old one only, this device stays
+// signed in, every other one is out, and guessing is slowed down here too.
+func TestNewPasswordOnThePage(t *testing.T) {
+	_, d, in := farTest(t)
+	h := d.handler()
+	other, mine := cookieOf(t, in.to(h)), cookieOf(t, in.to(h))
+	change := in
+	change.path, change.body = "/api/password", `{"old":"ein gutes Wort","new":"ein ganz neues Wort"}`
+	if w := change.to(h); w.Code != 401 {
+		t.Errorf("without a sign-in: %d", w.Code)
+	}
+	change.cookie = mine
+	foreign := change
+	foreign.origin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+	if w := foreign.to(h); w.Code != 403 {
+		t.Errorf("from an extension: %d", w.Code)
+	}
+	try := func(body string, code int, says string) {
+		t.Helper()
+		v := change
+		v.body = body
+		if w := v.to(h); w.Code != code || !strings.Contains(w.Body.String(), says) {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body)
+		}
+	}
+	try(`{"old":"ein anderes Wort","new":"ein ganz neues Wort"}`, 403, `"wrong"`)
+	try(`{"old":"ein gutes Wort","new":"kurz"}`, 400, `"bad"`)
+	call := in
+	call.path, call.body, call.cookie = "/api/call/Jobs", "[]", other
+	if w := call.to(h); w.Code != 200 {
+		t.Fatalf("a refused change signed a device out: %d", w.Code)
+	}
+	w := change.to(h)
+	if w.Code != 200 {
+		t.Fatalf("change: %d %s", w.Code, w.Body)
+	}
+	for cookie, code := range map[string]int{other: 401, mine: 401, cookieOf(t, w): 200} {
+		call.cookie = cookie
+		if got := call.to(h); got.Code != code {
+			t.Errorf("a session after the change: %d, want %d", got.Code, code)
+		}
+	}
+	if got := in.to(h); got.Code != 401 {
+		t.Errorf("the old password: %d", got.Code)
+	}
+	in.body = `{"password":"ein ganz neues Wort"}`
+	if got := in.to(h); got.Code != 200 {
+		t.Errorf("the new password: %d", got.Code)
+	}
+	change.cookie = cookieOf(t, w)
+	for range 6 {
+		change.to(h) // the old password is a wrong one now
+	}
+	try(`{"old":"ein ganz neues Wort","new":"noch ein neues Wort"}`, 429, `"wait"`)
 }
 
 func TestSignOutAndIdle(t *testing.T) {
@@ -314,15 +370,15 @@ func TestSignInBrake(t *testing.T) {
 func TestPasswordRules(t *testing.T) {
 	dir := t.TempDir()
 	for _, bad := range []string{"", "kurz", "mit\nZeilenende", strings.Repeat("x", 201)} {
-		if setPassword(dir, bad) == nil {
+		if setPassword(dir, bad, false) == nil {
 			t.Errorf("%q was taken", bad)
 		}
 	}
-	if err := setPassword(dir, "zehnZeichn"); err != nil {
+	if err := setPassword(dir, "zehnZeichn", false); err != nil {
 		t.Error(err)
 	}
 	in := newSignIn(t.TempDir())
-	if err := in.check("zehnZeichn"); err == nil {
+	if err := in.check("", "zehnZeichn"); err == nil {
 		t.Error("a password without a file")
 	}
 }

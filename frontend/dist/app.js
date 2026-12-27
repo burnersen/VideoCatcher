@@ -720,6 +720,7 @@ const ui = {
       app.BrowserExtension().then((on) => { this.el("set-browser-ext").checked = on; this.browserExt = on; })
         .catch((err) => this.showError(err, "set-error"));
     }
+    this.showAccount();
     this.el("settings").showModal();
   },
 
@@ -853,6 +854,7 @@ const ui = {
     this.wireRepair(on); // repair.js
     this.wirePicker(on); // picker.js
     this.wireDevice(on); // device.js
+    this.wireAccount(on); // account.js
     this.wireSend(on); // send.js
     on("set-cancel", "click", () => this.el("settings").close());
     on("set-save", "click", () => this.saveSettings());
