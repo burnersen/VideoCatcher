@@ -155,6 +155,7 @@ check "phones: watches the request of the program" "PathExists=/var/lib/videocat
 	command() { :; }
 	phones_do add "$(key 1)" >/dev/null
 	check "phones: another port and network when they are taken" "51821 10.77.66" "$(phones_note port) $(phones_note net)"
+	check "phones: passes on after a start too" 1 "$(grep -c 'ExecStartPre=.*ip_forward=1$' "$PHONES_FORWARD")"
 	check "phones: the file is only for root" 600 "$(stat -c %a "$PHONES_CONF")"
 	phones_do add "$(key 2)" >/dev/null
 	phones_do add "$(key 2)" >/dev/null
@@ -183,6 +184,7 @@ check "phones: watches the request of the program" "PathExists=/var/lib/videocat
 	check "phones: behind a router the name of the server" localhost "$(phones_address)"
 	phones_do remove "$(key 2)" >/dev/null
 	check "phones: off with the last one" no "$(yes_no test -e "$PHONES_CONF")"
+	check "phones: and nothing of it is left" no "$(yes_no test -e "$(dirname "$PHONES_FORWARD")")"
 	loaded=""
 	phones_do add "$(key 4)" >/dev/null
 	phones_do tidy "" >/dev/null
