@@ -107,7 +107,7 @@
   function tell() {
     if (isTop) return void show();
     if (locked || (!video && found.size === 0)) return;
-    const links = usable().slice(-20);
+    const links = byPage.test(location.hostname) ? [] : usable().slice(-20); // there the address of the player says it all
     window.top.postMessage({ [mark]: 1, page: isWeb(location.href) ? location.href : "", links }, "*");
   }
 
@@ -157,7 +157,12 @@
   // of its own; the browser still opens the link as it stands there.
   function aim() {
     if (!box) return;
-    const to = target();
+    let to;
+    try {
+      to = target();
+    } catch (e) {
+      to = vcHome + "#link=" + location.href; // the page alone is still worth sending
+    }
     if (go.href !== to) go.href = to;
   }
 
@@ -167,21 +172,23 @@
     const make = (tag, text, style) => {
       const el = document.createElement(tag);
       el.textContent = text;
-      Object.assign(el.style, { font: "600 15px/1 -apple-system, system-ui, sans-serif", color: "#fff", background: "none", border: "0", margin: "0",
-        height: "44px", cursor: "pointer", touchAction: "manipulation", textDecoration: "none", ...style });
+      Object.assign(el.style, { font: "500 14px/1 -apple-system, system-ui, sans-serif", color: "#fff", background: "none", border: "0", margin: "0",
+        height: "36px", cursor: "pointer", touchAction: "manipulation", textDecoration: "none", ...style });
       return el;
     };
     const de = /^de\b/i.test(navigator.language || "");
     box = document.createElement("div");
     const s = box.style;
     for (const [k, v] of Object.entries({ all: "initial", position: "fixed", "z-index": "2147483647", right: "calc(12px + env(safe-area-inset-right, 0px))",
-      bottom: "calc(16px + env(safe-area-inset-bottom, 0px))", display: "flex", "align-items": "center", background: "#0f4c5c",
-      "border-radius": "22px", "box-shadow": "0 2px 12px rgba(0,0,0,.35)" })) s.setProperty(k, v, "important");
-    go = make("a", de ? "An meinen Server" : "To my server", { padding: "0 4px 0 18px", display: "flex", alignItems: "center" });
+      bottom: "calc(16px + env(safe-area-inset-bottom, 0px))", display: "flex", "align-items": "center", background: "rgba(20,40,48,.5)",
+      "border-radius": "18px", "backdrop-filter": "blur(6px)", "-webkit-backdrop-filter": "blur(6px)" })) s.setProperty(k, v, "important");
+    // Small and half transparent (the user's wish): it lies on other people's pages.
+    go = make("a", "\u2193", { width: "40px", fontSize: "20px", display: "flex", alignItems: "center", justifyContent: "center" });
+    go.setAttribute("aria-label", de ? "An meinen Server" : "To my server");
     go.target = "_blank";
     go.rel = "noopener noreferrer"; // the site gets no hold of the new tab
     go.addEventListener("click", (e) => { e.stopPropagation(); aim(); });
-    const no = make("button", "\u00d7", { width: "44px", fontSize: "22px", opacity: ".8" });
+    const no = make("button", "\u00d7", { width: "30px", padding: "0 6px 0 0", fontSize: "17px", opacity: ".7" });
     no.setAttribute("aria-label", de ? "Ausblenden" : "Hide");
     no.addEventListener("click", (e) => { e.stopPropagation(); closed = true; show(); });
     box.attachShadow({ mode: "closed" }).append(go, no);
