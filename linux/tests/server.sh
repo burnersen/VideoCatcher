@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The whole setup of a server, for real: packages, service, Caddy, sign-in,
+# a download with the logins of the user's Firefox, the way to the device,
+# update, uninstall. ONLY on a computer to throw away (GitHub's runner): it
+# changes the system.
+#
+#   bash linux/tests/server.sh PROGRAM
+
+set -Eeuo pipefail
+trap 'echo "FAILED in line $LINENO: $BASH_COMMAND"; sudo journalctl -u videocatcher-v2 -u caddy --no-pager -n 60; sudo tail -n 40 /var/log/videocatcher-v2-setup.log ~/.local/state/videocatcher-v2/videocatcher-v2.log' ERR
+[[ "${CI:-}" == true ]] || { echo "Only on a computer to throw away (CI=true)."; exit 1; }
+program="$(readlink -f "$1")"
+work="$(mktemp -d)"
+host=videos.test other=vault.test
+url="https://$host"
+check() { if [[ "$2" == "$3" ]]; then echo "ok    $1"; else echo "FAIL  $1: expected '$2', got '$3'"; exit 1; fi; }
+
+echo "--- a server that has Caddy with another site already"
+sudo apt-get update -qq
+sudo apt-get install -y -qq caddy ffmpeg sqlite3 >/dev/null
+printf '127.0.0.1 %s %s\n' "$host" "$other" | sudo tee -a /etc/hosts >/dev/null
+printf '# Managed by CryptBridge-v2\nimport /etc/caddy/cryptbridge-v2.caddy\n' | sudo tee /etc/caddy/Caddyfile >/dev/null
+printf '%s {\n\ttls internal\n\trespond "the other program"\n}\n' "$other" | sudo tee /etc/caddy/cryptbridge-v2.caddy >/dev/null
+sudo systemctl restart caddy
+root=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
+for _ in $(seq 1 30); do sudo test -f "$root" && break; sleep 1; done
+sudo cp "$root" /usr/local/share/ca-certificates/caddy-test.crt
+sudo update-ca-certificates >/dev/null
+sudo ufw allow 22/tcp >/dev/null
+sudo ufw --force enable >/dev/null
+# No certificate of Let's Encrypt for a name that does not exist: Caddy's own.
+sudo mkdir -p /etc/systemd/system/caddy.service.d
+
+echo "--- setup"
+answers="$work/tty"
+mkfifo "$answers"
+exec 9<>"$answers"
+printf '%s\n' "" "$HOME/Filme von mir" "$other" "$host" "kurz" "drei kleine Worte" "drei kleine Worte" >&9
+sudo VC2_TTY="$answers" "$program" setup
+test -x /usr/local/bin/videocatcher-v2
+check "the service runs as the user" "$USER" "$(ps -o user= -p "$(systemctl show -p MainPID --value videocatcher-v2)")"
+check "the other site goes on" "the other program" "$(curl -sS "https://$other/")"
+check "nothing listens to the outside" "" "$(sudo ss -Htlnp | grep videocatcher | grep -v '127.0.0.1:' || true)"
+
+echo "--- the page of another device"
+check "without a password" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$url/")"
+post() { curl -sS -b "$work/jar" -c "$work/jar" -H "Origin: $url" -H 'Content-Type: application/json' -d "$2" "$url/api/$1"; }
+check "a wrong password" '{"code":"wrong"}' "$(post signin '{"password":"geraten geraten"}')"
+check "the right one" '{}' "$(post signin '{"password":"drei kleine Worte"}')"
+check "the page" 200 "$(curl -s -b "$work/jar" -o /dev/null -w '%{http_code}' "$url/")"
+check "the line for its events, through Caddy" "101" "$(curl -s --http1.1 -m 3 -b "$work/jar" -o "$work/events" -w '%{http_code}' -H "Origin: $url" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
+	-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$url/api/events" || true)"
+grep -aq '"hello"' "$work/events"
+for _ in $(seq 1 90); do
+	[[ "$(post call/Initial '[]' | jq '[.value.tools[] | select(.state == "ready")] | length')" == 3 ]] && break
+	sleep 2
+done
+check "yt-dlp, FFmpeg and Deno are there" 3 "$(post call/Initial '[]' | jq '[.value.tools[] | select(.state == "ready")] | length')"
+
+echo "--- a film only for somebody who is signed in, with the logins of Firefox"
+ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24:duration=5 -c:v libx264 -pix_fmt yuv420p "$work/film.mp4"
+profile="$HOME/.mozilla/firefox/abcd.default-release"
+mkdir -p "$profile"
+printf '[Profile0]\nName=default-release\nIsRelative=1\nPath=abcd.default-release\nDefault=1\n' >"$HOME/.mozilla/firefox/profiles.ini"
+sqlite3 "$profile/cookies.sqlite" "CREATE TABLE moz_cookies (id INTEGER PRIMARY KEY, originAttributes TEXT NOT NULL DEFAULT '', name TEXT, value TEXT, host TEXT, path TEXT, expiry INTEGER, lastAccessed INTEGER, creationTime INTEGER, isSecure INTEGER, isHttpOnly INTEGER);
+	INSERT INTO moz_cookies (name, value, host, path, expiry, isSecure, isHttpOnly) VALUES ('session', 'mine', '127.0.0.1', '/', 4102444800, 0, 1);"
+cat >"$work/site.py" <<'PY'
+import http.server, sys
+film = open(sys.argv[1], "rb").read()
+class Site(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = "session=mine" in self.headers.get("Cookie", "")
+        body = film if ok else b"please sign in"
+        self.send_response(200 if ok else 403)
+        self.send_header("Content-Type", "video/mp4" if ok else "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command == "GET":
+            self.wfile.write(body)
+    do_HEAD = do_GET
+http.server.ThreadingHTTPServer(("127.0.0.1", 8099), Site).serve_forever()
+PY
+python3 -I "$work/site.py" "$work/film.mp4" 2>/dev/null &
+site=$!
+sleep 1
+options="$(post call/Initial '[]' | jq -c '.value.settings.defaults')"
+load() { # load OPTIONS: the state of the download at its end
+	local id state
+	id="$(post call/Add "$(jq -nc --argjson o "$1" '["http://127.0.0.1:8099/film.mp4", $o, "Mein Film"]')" | jq -r .value.id)"
+	for _ in $(seq 1 60); do
+		state="$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
+		[[ "$state" == "done" || "$state" == failed ]] && break
+		sleep 1
+	done
+	echo "$id $state"
+}
+check "without a login" failed "$(load "$options" | cut -d' ' -f2)"
+read -r id state <<<"$(load "$(jq -c '.cookies = "firefox"' <<<"$options")")"
+check "with the login of Firefox" "done" "$state"
+ls -l "$HOME/Filme von mir"
+link="$(post call/FileLink "[\"$id\", 0, false]" | jq -r .value)"
+curl -sS -o "$work/phone.mp4" "$url$link" # not signed in: as Safari behind the app on the home screen
+check "the film on the device" 0 "$(ffprobe -v error "$work/phone.mp4" >/dev/null 2>&1; echo $?)"
+kill "$site"
+
+echo "--- crash, restart, update, back"
+sudo kill -9 "$(systemctl show -p MainPID --value videocatcher-v2)"
+for _ in $(seq 1 30); do sleep 1; videocatcher-v2 status >/dev/null && break; done
+videocatcher-v2 status
+check "still signed in, the list is there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
+printf '\n\n\n' >&9 # user, folder, host as they are
+sudo VC2_TTY="$answers" "$program" setup
+check "setup once more: nothing doubled" 4 "$(wc -l </etc/caddy/Caddyfile)"
+printf 'ein neues Passwort\nein neues Passwort\n' >&9
+sudo VC2_TTY="$answers" videocatcher-v2 setup password
+check "after a new password" 401 "$(curl -s -b "$work/jar" -o /dev/null -w '%{http_code}' "$url/")"
+videocatcher-v2 setup status
+sudo fail2ban-client status videocatcher-v2
+
+echo "--- uninstall"
+printf 'y\n' >&9
+sudo VC2_TTY="$answers" videocatcher-v2 uninstall
+check "the program is gone" no "$(test -e /usr/local/bin/videocatcher-v2 && echo yes || echo no)"
+check "the other site still goes on" "the other program" "$(curl -sS "https://$other/")"
+check "the Caddyfile is as before" "# Managed by CryptBridge-v2 import /etc/caddy/cryptbridge-v2.caddy" "$(paste -sd' ' /etc/caddy/Caddyfile)"
+test -n "$(ls "$HOME/Filme von mir")"
+echo "all good"

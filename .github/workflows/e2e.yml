@@ -1,0 +1,139 @@
+# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# The whole way, for real (dev-starterkit 06 T14): pages that hide their
+# videos in all the ways sites do (e2e/site.mjs), a browser with the
+# extension, yt-dlp and FFmpeg, and the film at the end, checked to its last
+# picture. It is the released program, with its page in a browser, its own
+# downloads of the programs and its helper, on Windows and Linux; the setup
+# of a server runs once from beginning to end.
+#
+# Runs once per pull request, and only when the program or the extension
+# changed. A download that hangs ends its step after a few minutes: start it
+# again then.
+name: End to end
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '*.go'
+      - '!*_test.go'
+      - 'go.mod'
+      - 'runtime.json'
+      - 'plugin/**'
+      - 'repair/**'
+      - 'extension/**'
+      - '!extension/*_check.js'
+      - 'frontend/dist/**'
+      - 'e2e/**'
+      - 'linux/**'
+      - 'build.sh'
+      - '.github/workflows/e2e.yml'
+
+permissions:
+  contents: read
+
+env:
+  PLAYWRIGHT: '1.63.0'
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: browser, yt-dlp, FFmpeg
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg # for the tests of repair
+          pip install --quiet --user "yt-dlp[default]" # for the check of the plugin
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"
+          npx playwright install --with-deps chromium
+      - name: the plugin stays out of the own network
+        run: python3 e2e/plugin_check.py
+      - name: every fault made, found and repaired with a real FFmpeg
+        run: go test -count=1 ./repair
+      - name: end to end
+        env:
+          E2E_DIR: ${{ runner.temp }}/e2e
+          E2E_NODE_MODULES: ${{ runner.temp }}/pw
+        run: node e2e/run.mjs
+      # The runner brings Firefox along.
+      - name: end to end in Firefox
+        env:
+          E2E_DIR: ${{ runner.temp }}/e2e-firefox
+        run: E2E_FIREFOX="$(command -v firefox)" node e2e/run.mjs
+      # Many errors show in the picture of the page first.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-linux
+          path: |
+            ${{ runner.temp }}/e2e/run/app.log
+            ${{ runner.temp }}/e2e/run/*.png
+            ${{ runner.temp }}/e2e/run/Video*/data/queue.json
+            ${{ runner.temp }}/e2e-firefox/run/*.log
+            ${{ runner.temp }}/e2e-firefox/run/Video*/data/queue.json
+          retention-days: 14
+
+  # The setup of a server for real, beside another site of its Caddy.
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go build -trimpath -ldflags "-X main.version=0.0.1" -o "$RUNNER_TEMP/videocatcher-v2" .
+      - run: bash linux/tests/server.sh "$RUNNER_TEMP/videocatcher-v2"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: build the program
+        shell: bash
+        run: bash build.sh 0.0.1 windows/amd64
+      - name: browser
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"
+          npx playwright install chromium
+      - name: end to end
+        shell: bash
+        env:
+          E2E_EXE: dist/videocatcher-v2.exe
+          E2E_DIR: ${{ runner.temp }}/e2e
+          E2E_NODE_MODULES: ${{ runner.temp }}/pw
+        run: node e2e/run.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-windows
+          path: |
+            ${{ runner.temp }}/e2e/run/app.log
+            ${{ runner.temp }}/e2e/run/*.png
+            ${{ runner.temp }}/e2e/run/Video*/logs/
+            ${{ runner.temp }}/e2e/run/Video*/data/queue.json
+          retention-days: 14

@@ -1,0 +1,121 @@
+# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Checks every pull request and main after a merge; a branch without a pull
+# request is not checked, or everything would run twice. A change of texts
+# only (no test reads them) needs no run: the release checks for itself.
+# Nothing is published here.
+#
+# Linux runs the Go tests, the checks of the page without a browser and the
+# tests of the server's setup, then builds the program for every system and
+# keeps it as a test build for two weeks. Windows runs the Go tests again.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'MANUAL.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '.github/release-notes/**'
+  pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'MANUAL.md'
+      - 'CLAUDE.md'
+      - 'AGENTS.md'
+      - '.github/release-notes/**'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      # gofmt -l only lists offenders and exits 0; turning its output into
+      # the verdict is the point of this step.
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "::error::not gofmt-clean:"; echo "$unformatted"; exit 1; fi
+
+      - name: go vet (Linux, Windows x64, Windows ARM64)
+        run: |
+          go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+          GOOS=windows GOARCH=arm64 go vet ./...
+
+      - name: go test
+        run: go test -race -count=1 ./...
+
+      # The package repair is in three programs, each with its own copy: a
+      # newer one elsewhere is said, never an error (repair/compare.sh).
+      - name: the package repair against its copies
+        run: bash repair/compare.sh || true
+
+      # Built with the toolchain from go.mod: an older govulncheck cannot
+      # read newer sources.
+      - name: govulncheck
+        run: |
+          GOTOOLCHAIN=local go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          GOOS=windows govulncheck ./...
+          govulncheck ./...
+
+      # The page's own script, checked without a browser. An empty list would
+      # pass while checking nothing, so it fails instead.
+      - name: page checks
+        run: |
+          shopt -s nullglob
+          checks=(frontend/*_check.js)
+          if [ ${#checks[@]} -eq 0 ]; then echo "::error::no page checks found"; exit 1; fi
+          for f in frontend/dist/*.js; do node --check "$f"; done
+          for c in "${checks[@]}"; do echo "--- $c"; node "$c"; done
+
+      # The browser extension: its own checks, then Mozilla's linter on the
+      # Firefox build (catches manifest keys a Firefox version does not know).
+      - name: extension checks
+        run: |
+          for f in extension/src/*.js extension/*.js; do node --check "$f"; done
+          node extension/extension_check.js
+          node extension/player_check.js
+          node extension/build.js 0.0.1
+          npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
+
+      - name: setup of a server
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck caddy fail2ban > /dev/null
+          shellcheck -x -S warning build.sh linux/setup.sh linux/tests/*.sh repair/compare.sh
+          bash linux/tests/setup_test.sh
+
+      # A test build to try out, from the run's summary page. Not a release.
+      - name: build for every system
+        run: bash build.sh 0.0.1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: test-build
+          path: dist/
+          retention-days: 14
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: go test (native Windows)
+        run: go test -count=1 ./...
