@@ -80,6 +80,8 @@ phones() {
 	"$PHONES_TOO_MANY") outcome="failed many" ;;
 	*) outcome="failed other" ;;
 	esac
+	# What a failed try left behind goes at once.
+	((code == 0)) || bash "${HELPER_SELF:-$0}" phones-do tidy "" >>"$LOG_FILE" 2>&1 || true
 	phones_say "$id" "$outcome"
 }
 
@@ -130,7 +132,11 @@ phones_do() {
 	need_setup
 	umask 077
 	case "$1" in
-	look) [[ ! -f "$PHONES_CONF" ]] || phones_running ;;
+	look)
+		phones_tidy
+		[[ ! -f "$PHONES_CONF" ]] || phones_running
+		;;
+	tidy) phones_tidy ;;
 	add)
 		[[ -f "$PHONES_CONF" ]] || phones_on
 		phones_add "$2"
@@ -224,7 +230,8 @@ phones_add() {
 	ok "A phone may connect: $net.$number"
 }
 
-phones_remove() {
+# phones_drop KEY: takes a phone out of the file.
+phones_drop() {
 	local rest
 	rest="$(mktemp)"
 	awk -v key="$1" '
@@ -235,12 +242,30 @@ phones_remove() {
 		END { out() }' "$PHONES_CONF" >"$rest"
 	cat "$rest" >"$PHONES_CONF"
 	rm -f "$rest"
+}
+
+phones_remove() {
+	phones_drop "$1"
 	if grep -q '^\[Peer\]' "$PHONES_CONF"; then
 		phones_tell "$1" remove
 		ok "The phone is out"
 	else
 		phones_off
 	fi
+}
+
+# phones_tidy takes away what a failed try left behind: phones in the file that
+# the running WireGuard does not know, and WireGuard itself without a phone.
+# While it does not run nothing says which phones are good: they all stay.
+phones_tidy() {
+	[[ -f "$PHONES_CONF" ]] || return 0
+	local known key
+	if known="$(wg show "$PHONES_IF" peers 2>/dev/null)"; then
+		while read -r key; do
+			grep -qxF "$key" <<<"$known" || phones_drop "$key"
+		done < <(awk '$1 == "PublicKey" { print $3 }' "$PHONES_CONF")
+	fi
+	grep -q '^\[Peer\]' "$PHONES_CONF" || phones_off
 }
 
 # phones_tell KEY WHAT...: tells the running WireGuard about one phone, without
