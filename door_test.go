@@ -1,0 +1,584 @@
+// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+// The two doors to the page: who gets in, and what each of them may do.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+func pageApp(t *testing.T) *App {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv(homeEnv, dir)
+	a := NewApp(appPaths{ConfigFile: filepath.Join(dir, "x.ini"), LogFile: filepath.Join(dir, "x.log"), DataDir: filepath.Join(dir, "data")}, slog.New(slog.DiscardHandler))
+	a.ctx = context.Background()
+	a.cfg.DownloadDir = filepath.Join(dir, "films")
+	if err := os.MkdirAll(a.cfg.DownloadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a.speed = newSpeedControl(100, 0, a.logger)
+	a.queue.Hold()
+	close(a.ready)
+	return a
+}
+
+// Every method the page calls is there, and every method of App that is
+// there for the page is named: a typo would only show on a click.
+func TestPageMethodsExist(t *testing.T) {
+	for name, far := range pageMethods {
+		if _, ok := reflect.TypeFor[*App]().MethodByName(name); !ok {
+			t.Errorf("App has no method %s", name)
+		}
+		if _, ok := reflect.TypeFor[remotePage]().MethodByName(name); far && !ok {
+			t.Errorf("remotePage has no method %s", name)
+		}
+	}
+	for i := range reflect.TypeFor[*App]().NumMethod() {
+		name := reflect.TypeFor[*App]().Method(i).Name
+		if _, ok := pageMethods[name]; !ok && name != "Version" {
+			t.Errorf("App.%s is not in pageMethods", name)
+		}
+	}
+	js, err := os.ReadDir("frontend/dist")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range js {
+		if filepath.Ext(f.Name()) != ".js" {
+			continue
+		}
+		text, err := os.ReadFile(filepath.Join("frontend/dist", f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range strings.Split(string(text), "backend().")[1:] {
+			name := part[:strings.IndexFunc(part, func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') })]
+			if _, ok := pageMethods[name]; !ok {
+				t.Errorf("%s calls %s, which is not in pageMethods", f.Name(), name)
+			}
+		}
+	}
+}
+
+type visit struct {
+	method, path, host, origin, cookie, body string
+	header                                   map[string]string
+}
+
+func (v visit) to(h http.Handler) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(v.method, v.path, strings.NewReader(v.body))
+	r.Host, r.RemoteAddr = v.host, "127.0.0.1:5555"
+	if v.body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if v.origin != "" {
+		r.Header.Set("Origin", v.origin)
+	}
+	if v.cookie != "" {
+		r.Header.Set("Cookie", v.cookie)
+	}
+	for k, x := range v.header {
+		r.Header.Set(k, x)
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
+}
+
+func cookieOf(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	c := w.Result().Cookies()
+	if len(c) != 1 || !c[0].HttpOnly {
+		t.Fatalf("cookies: %v", c)
+	}
+	return c[0].Name + "=" + c[0].Value
+}
+
+func TestLocalDoor(t *testing.T) {
+	a := pageApp(t)
+	file := filepath.Join(t.TempDir(), "page.key")
+	g, err := loadGuard(file, 4711)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, host, origin := a.localHandler(g), "127.0.0.1:4711", "http://127.0.0.1:4711"
+	open, err := g.PageURL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket := strings.TrimPrefix(open, origin)
+	first := visit{method: "GET", path: ticket, host: host}.to(h)
+	cookie := cookieOf(t, first)
+	if first.Code != http.StatusSeeOther || first.Header().Get("Location") != "/" {
+		t.Fatalf("ticket: %d %s", first.Code, first.Header().Get("Location"))
+	}
+	if again := (visit{method: "GET", path: ticket, host: host}).to(h); len(again.Result().Cookies()) != 0 {
+		t.Error("the ticket opened twice")
+	}
+	call := visit{method: "POST", path: "/api/call/Jobs", host: host, origin: origin, cookie: cookie, body: "[]"}
+	for _, c := range []struct {
+		what string
+		v    func(v visit) visit
+		want int
+	}{
+		{"the page itself", func(v visit) visit { return v }, 200},
+		{"without the key", func(v visit) visit { v.cookie = ""; return v }, 401},
+		{"with a wrong key", func(v visit) visit { v.cookie = "vc2_4711=" + strings.Repeat("0", 64); return v }, 401},
+		{"another web page", func(v visit) visit { v.origin = "https://evil.example"; return v }, 403},
+		{"another port of this computer", func(v visit) visit { v.origin = "http://127.0.0.1:1"; return v }, 403},
+		{"no origin at all", func(v visit) visit { v.origin = ""; return v }, 403},
+		{"DNS rebinding", func(v visit) visit { v.host = "evil.example:4711"; return v }, 403},
+		{"a form instead of JSON", func(v visit) visit { v.header = map[string]string{"Content-Type": "text/plain"}; return v }, 415},
+		{"a method nobody named", func(v visit) visit { v.path = "/api/call/Version"; return v }, 400},
+		{"too few arguments", func(v visit) visit { v.path = "/api/call/Cancel"; return v }, 400},
+		{"an error with a text", func(v visit) visit { v.path, v.body = "/api/call/Cancel", `["nope"]`; return v }, 422},
+	} {
+		if w := c.v(call).to(h); w.Code != c.want {
+			t.Errorf("%s: %d, want %d: %s", c.what, w.Code, c.want, w.Body)
+		}
+	}
+	page := visit{method: "GET", path: "/", host: host, cookie: cookie}.to(h)
+	if page.Code != 200 || !strings.Contains(page.Body.String(), "bridge.js") || page.Header().Get("Content-Security-Policy") == "" {
+		t.Errorf("page: %d", page.Code)
+	}
+	if w := (visit{method: "GET", path: "/", host: host}).to(h); w.Code != 403 || strings.Contains(w.Body.String(), "bridge.js") {
+		t.Errorf("a browser the program did not open: %d", w.Code)
+	}
+	// The key stays over a start: a bookmark goes on.
+	if g2, err := loadGuard(file, 4711); err != nil || g2.key != g.key {
+		t.Errorf("the key changed: %v", err)
+	}
+}
+
+func farTest(t *testing.T) (*App, *farDoor, visit) {
+	t.Helper()
+	a := pageApp(t)
+	if err := os.MkdirAll(a.paths.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := setPassword(a.paths.DataDir, "ein gutes Wort"); err != nil {
+		t.Fatal(err)
+	}
+	d := &farDoor{a: a, hosts: []string{"videos.example.org"}, in: newSignIn(a.paths.DataDir)}
+	return a, d, visit{method: "POST", path: "/api/signin", host: "videos.example.org", origin: "https://videos.example.org",
+		body: `{"password":"ein gutes Wort"}`, header: map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.9"}}
+}
+
+func TestFarDoor(t *testing.T) {
+	a, d, in := farTest(t)
+	h := d.handler()
+	page := in
+	page.method, page.path, page.body, page.origin = "GET", "/", "", ""
+	if w := page.to(h); w.Code != 401 || !strings.Contains(w.Body.String(), "signin.js") {
+		t.Fatalf("the page without a sign-in: %d", w.Code)
+	}
+	for _, p := range []string{"/app.js", "/api/events"} {
+		page.path = p
+		if w := page.to(h); w.Code != 401 {
+			t.Errorf("%s without a sign-in: %d", p, w.Code)
+		}
+	}
+	call := in
+	call.path, call.body = "/api/call/Jobs", "[]"
+	if w := call.to(h); w.Code != 401 {
+		t.Errorf("a call without a sign-in: %d", w.Code)
+	}
+	for what, change := range map[string]func(v *visit){
+		"without HTTPS":      func(v *visit) { v.header = nil },
+		"an unknown name":    func(v *visit) { v.host = "203.0.113.1" },
+		"another web page":   func(v *visit) { v.origin = "https://evil.example" },
+		"over HTTP outside":  func(v *visit) { v.origin = "http://videos.example.org" },
+		"no origin (a form)": func(v *visit) { v.origin = "" },
+	} {
+		v := in
+		change(&v)
+		if w := v.to(h); w.Code != 403 {
+			t.Errorf("%s: %d", what, w.Code)
+		}
+	}
+	w := in.to(h)
+	if w.Code != 200 {
+		t.Fatalf("sign in: %d %s", w.Code, w.Body)
+	}
+	if c := w.Result().Cookies()[0]; !c.Secure || c.SameSite != http.SameSiteLaxMode {
+		t.Errorf("cookie: %v", c)
+	}
+	call.cookie = cookieOf(t, w)
+	kept, err := os.ReadFile(signInPath(a.paths.DataDir))
+	if err != nil || strings.Contains(string(kept), strings.TrimPrefix(call.cookie, sessionCookie+"=")) || strings.Contains(string(kept), "gutes") {
+		t.Errorf("the file holds the cookie or the password: %v", err)
+	}
+	for name, body := range map[string]string{"Jobs": "[]", "Space": "[]", "Logins": "[]"} {
+		call.path, call.body = "/api/call/"+name, body
+		if w := call.to(h); w.Code != 200 {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	// What only somebody at the computer may do.
+	for name, far := range pageMethods {
+		if far {
+			continue
+		}
+		call.path, call.body = "/api/call/"+name, "[]"
+		if w := call.to(h); w.Code != 400 {
+			t.Errorf("%s from afar: %d", name, w.Code)
+		}
+	}
+	// A new password ends every session, at once.
+	if err := setPassword(a.paths.DataDir, "ein anderes Wort"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(signInPath(a.paths.DataDir), time.Now(), time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	call.path = "/api/call/Jobs"
+	if w := call.to(h); w.Code != 401 {
+		t.Errorf("the old session after a new password: %d", w.Code)
+	}
+}
+
+func TestSignOutAndIdle(t *testing.T) {
+	_, d, in := farTest(t)
+	h := d.handler()
+	now := time.Now()
+	d.in.now = func() time.Time { return now }
+	call := in
+	call.path, call.body = "/api/call/Jobs", "[]"
+	call.cookie = cookieOf(t, in.to(h))
+	now = now.Add(29 * 24 * time.Hour)
+	if w := call.to(h); w.Code != 200 {
+		t.Fatalf("after 29 days: %d", w.Code)
+	}
+	now = now.Add(29 * 24 * time.Hour) // counted from the last use
+	if w := call.to(h); w.Code != 200 {
+		t.Fatalf("29 days after the last use: %d", w.Code)
+	}
+	now = now.Add(31 * 24 * time.Hour)
+	if w := call.to(h); w.Code != 401 {
+		t.Fatalf("31 days without use: %d", w.Code)
+	}
+	call.cookie = cookieOf(t, in.to(h))
+	out := call
+	out.path, out.body = "/api/signout", "{}"
+	out.to(h)
+	if w := call.to(h); w.Code != 401 {
+		t.Fatalf("after signing out: %d", w.Code)
+	}
+}
+
+// Guessing: four wrong tries are free, then one waits; others are not
+// locked out by it, and the log has the line fail2ban looks for.
+func TestSignInBrake(t *testing.T) {
+	a, d, in := farTest(t)
+	var log bytes.Buffer
+	a.logger = slog.New(slog.NewTextHandler(&log, nil))
+	h := d.handler()
+	wrong := in
+	wrong.body = `{"password":"geraten geraten"}`
+	for i := range 5 {
+		if w := wrong.to(h); w.Code != 401 {
+			t.Fatalf("try %d: %d", i+1, w.Code)
+		}
+	}
+	if w := in.to(h); w.Code != 429 || !strings.Contains(w.Body.String(), "seconds") {
+		t.Errorf("the sixth try: %d", w.Code)
+	}
+	if !strings.Contains(log.String(), `sign-in refused client=203.0.113.9`) {
+		t.Errorf("log: %s", log.String())
+	}
+	other := in
+	other.header = map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.9, 198.51.100.7"} // the first is made up by the visitor
+	if w := other.to(h); w.Code != 200 {
+		t.Errorf("another device: %d", w.Code)
+	}
+}
+
+func TestPasswordRules(t *testing.T) {
+	dir := t.TempDir()
+	for _, bad := range []string{"", "kurz", "mit\nZeilenende", strings.Repeat("x", 201)} {
+		if setPassword(dir, bad) == nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	if err := setPassword(dir, "zehnZeichn"); err != nil {
+		t.Error(err)
+	}
+	in := newSignIn(t.TempDir())
+	if err := in.check("zehnZeichn"); err == nil {
+		t.Error("a password without a file")
+	}
+}
+
+// From afar only the folder of the downloads is reached, also not through a
+// link that leads out.
+func TestRemoteStaysInItsFolder(t *testing.T) {
+	a := pageApp(t)
+	p := remotePage{a}
+	root := a.cfg.DownloadDir
+	outside := t.TempDir()
+	for _, d := range []string{filepath.Join(root, "Serien"), filepath.Join(outside, "secret")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := os.Symlink(outside, filepath.Join(root, "out")) == nil // Windows allows it only sometimes
+	v, err := p.Browse(outside, true)
+	if err != nil || v.Path != root || v.Parent != "" || len(v.Folders) != 1 || v.Folders[0].Name != "Serien" || len(v.Places) != 1 {
+		t.Errorf("Browse: %+v %v", v, err)
+	}
+	bad := []string{outside, filepath.Join(root, "..", "x"), root + "-other", "relative", filepath.Dir(root)}
+	if linked {
+		bad = append(bad, filepath.Join(root, "out"), filepath.Join(root, "out", "secret"), filepath.Join(root, "out", "new"))
+	}
+	for _, dir := range bad {
+		if within(root, dir) {
+			t.Errorf("%s counts as inside", dir)
+		}
+		if _, err := p.Add("https://example.org/a", DownloadOptions{OutputDir: dir, Template: "%(title)s.%(ext)s"}, ""); err == nil {
+			t.Errorf("a download into %s", dir)
+		}
+		if _, err := p.MakeFolder(dir, "x"); err == nil {
+			t.Errorf("a folder in %s", dir)
+		}
+		if _, err := p.RepairAdd([]string{filepath.Join(dir, "a.mp4")}); err == nil {
+			t.Errorf("repairing in %s", dir)
+		}
+	}
+	if v, err := p.MakeFolder(root, "Neu"); err != nil || v.Path != filepath.Join(root, "Neu") || v.Parent != root {
+		t.Errorf("MakeFolder: %+v %v", v, err)
+	}
+	for _, name := range []string{"..", "a/b", "", ".hidden"} {
+		if _, err := p.MakeFolder(root, name); err == nil {
+			t.Errorf("a folder named %q", name)
+		}
+	}
+	if err := p.SaveSettings(Settings{Defaults: a.cfg.Defaults, DownloadDir: outside, Parallel: 2, Language: "de"}); err == nil {
+		t.Error("the folder for downloads moved from afar")
+	}
+	st := p.Initial()
+	if !st.Remote || st.LogFile != "" || st.ConfigFile != "" || len(st.Choices.AfterAll) != 1 {
+		t.Errorf("Initial: %+v", st)
+	}
+	if _, err := p.SetAfterAll("shutdown"); err == nil {
+		t.Error("switched off from afar")
+	}
+}
+
+func TestFileLinks(t *testing.T) {
+	a := pageApp(t)
+	film := filepath.Join(a.cfg.DownloadDir, "Übung 1.mp4")
+	page := filepath.Join(a.cfg.DownloadDir, "x.html")
+	for _, f := range []string{film, page} {
+		if err := os.WriteFile(f, []byte("0123456789"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now()
+	a.links.now = func() time.Time { return now }
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /file/{token}/{name}", a.links.serve)
+	link, err := a.links.add(film)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := visit{method: "GET", path: link}.to(mux)
+	if w.Code != 200 || w.Body.String() != "0123456789" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), "%C3%9Cbung") {
+		t.Errorf("download: %d %v", w.Code, w.Header())
+	}
+	part := visit{method: "GET", path: link + "?play", header: map[string]string{"Range": "bytes=4-", "If-Range": w.Header().Get("ETag")}}.to(mux)
+	if part.Code != 206 || part.Body.String() != "456789" || !strings.HasPrefix(part.Header().Get("Content-Disposition"), "inline") {
+		t.Errorf("the rest: %d %q", part.Code, part.Body)
+	}
+	other, err := a.links.add(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := (visit{method: "GET", path: other + "?play"}).to(mux); w.Header().Get("Content-Type") != "application/octet-stream" || !strings.HasPrefix(w.Header().Get("Content-Disposition"), "attachment") {
+		t.Errorf("a page of a site would be shown: %v", w.Header())
+	}
+	now = now.Add(linkIdle + time.Minute)
+	if w := (visit{method: "GET", path: link}).to(mux); w.Code != 404 {
+		t.Errorf("an old link: %d", w.Code)
+	}
+}
+
+// Deleting takes only what the job itself made, and never while it runs.
+func TestDeleteFiles(t *testing.T) {
+	a := pageApp(t)
+	film := filepath.Join(a.cfg.DownloadDir, "a.mp4")
+	if err := os.WriteFile(film, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.queue.mu.Lock()
+	a.queue.jobs = append(a.queue.jobs, &Job{ID: "d", Status: jobDone, Files: []string{film}}, &Job{ID: "r", Status: jobRunning, Files: []string{film}})
+	a.queue.mu.Unlock()
+	if a.DeleteFiles("r") == nil || a.DeleteFiles("nope") == nil || !fileExists(film) {
+		t.Fatal("deleted what it must not")
+	}
+	if err := a.DeleteFiles("d"); err != nil || fileExists(film) || len(a.queue.List()) != 1 {
+		t.Fatalf("not deleted: %v", err)
+	}
+}
+
+// Events come in order with their numbers; a page that does not read is cut
+// off instead of holding up the program.
+func TestEvents(t *testing.T) {
+	h := newHub()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.serve(w, r, false, nil) }))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow() // ignore: the test ends
+	read := func() event {
+		_, raw, err := c.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var e event
+		if err := json.Unmarshal(raw, &e); err != nil {
+			t.Fatal(err)
+		}
+		return e
+	}
+	if e := read(); e.Name != "hello" || e.Data != version {
+		t.Fatalf("first: %+v", e)
+	}
+	for !func() bool { h.mu.Lock(); defer h.mu.Unlock(); return len(h.pages) == 1 }() {
+		time.Sleep(5 * time.Millisecond)
+	}
+	h.Emit("job", 1)
+	h.Emit("job", 2)
+	if a, b := read(), read(); a.Data != 1.0 || b.Data != 2.0 || b.Seq != a.Seq+1 || h.Seq() != b.Seq {
+		t.Fatalf("%+v %+v", a, b)
+	}
+	if h.Seen() {
+		t.Error("seen, though the page has not said so")
+	}
+	if err := c.Write(ctx, websocket.MessageText, []byte("visible")); err != nil {
+		t.Fatal(err)
+	}
+	for !h.Seen() && ctx.Err() == nil {
+		time.Sleep(5 * time.Millisecond)
+	}
+	slow := h.add(false)
+	for range pageBacklog + 1 {
+		h.Emit("x", nil)
+	}
+	select {
+	case <-slow.gone:
+	default:
+		t.Error("a page that does not read is not cut off")
+	}
+	_, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {"https://evil.example"}}})
+	if err == nil || resp == nil || resp.StatusCode != 403 {
+		t.Errorf("another web page listens: %v", err)
+	}
+}
+
+// A second start hands its links over and gets the page.
+func TestSecondStart(t *testing.T) {
+	a := pageApp(t)
+	a.openURL = func() (string, error) { return "http://127.0.0.1:1/?t=x", nil }
+	srv := httptest.NewServer(a.serveStart("secret", http.NotFoundHandler()))
+	defer srv.Close()
+	if err := os.MkdirAll(a.paths.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	release, err := takeOver(a.paths.DataDir, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := srv.Listener.Addr().(interface{ String() string }).String()
+	var in instance
+	if err := json.Unmarshal([]byte(`{"key":"secret","port":`+port[strings.LastIndex(port, ":")+1:]+`}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveInstance(a.paths.DataDir, in); err != nil {
+		t.Fatal(err)
+	}
+	opened := ""
+	if _, err := takeOver(a.paths.DataDir, nil, func(u string) error { opened = u; return nil }); err != errAlreadyRuns || opened == "" {
+		t.Errorf("a plain second start: %v, opened %q", err, opened)
+	}
+	if _, err := takeOver(a.paths.DataDir, []string{"--add", "https://example.org/v"}, func(string) error { t.Error("a page opened"); return nil }); err != errAlreadyRuns {
+		t.Errorf("a link: %v", err)
+	}
+	if l := a.queue.List(); len(l) != 1 || l[0].URL != "https://example.org/v" {
+		t.Errorf("jobs: %+v", l)
+	}
+	if resp, err := http.Post(srv.URL+"/start", "application/json", strings.NewReader("[]")); err != nil || resp.StatusCode != 403 {
+		t.Errorf("without the key: %v", err)
+	}
+	release()
+	if release, err = takeOver(a.paths.DataDir, nil, nil); err != nil {
+		t.Fatalf("after the end: %v", err)
+	}
+	release()
+}
+
+func TestWatchdog(t *testing.T) {
+	defer func(e, w time.Duration) { watchEvery, watchWait = e, w }(watchEvery, watchWait)
+	watchEvery, watchWait = 20*time.Millisecond, 50*time.Millisecond
+	hang := make(chan struct{})
+	defer close(hang)
+	good := httptest.NewServer(http.NotFoundHandler())
+	defer good.Close()
+	bad := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-hang }))
+	bad.Start()
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	over := make(chan struct{})
+	go watchdog(ctx, []string{good.Listener.Addr().String(), bad.Listener.Addr().String()}, dir, slog.New(slog.DiscardHandler), func() { close(over) })
+	select {
+	case <-over:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it does not notice")
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "hang-report.txt")); err != nil || !strings.Contains(string(raw), "goroutine") {
+		t.Errorf("report: %v", err)
+	}
+	fine, stop := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer stop()
+	watchdog(fine, []string{good.Listener.Addr().String()}, dir, slog.New(slog.DiscardHandler), func() { t.Error("ended a program that answers") })
+}
+
+func TestAssetsHaveTheirKinds(t *testing.T) {
+	for name, kind := range map[string]string{"/": "text/html", "/app.js": "text/javascript", "/style.css": "text/css", "/manifest.webmanifest": "application/manifest+json", "/icon-192.png": "image/png"} {
+		w := httptest.NewRecorder()
+		serveAsset(w, httptest.NewRequest("GET", name, nil))
+		if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), kind) {
+			t.Errorf("%s: %d %s", name, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+	for _, name := range []string{"/../main.go", "/nothing.js", "/%2e%2e/config.go"} {
+		w := httptest.NewRecorder()
+		serveAsset(w, httptest.NewRequest("GET", name, nil))
+		if b, _ := io.ReadAll(w.Body); w.Code != 404 { // ignore: from memory
+			t.Errorf("%s: %d %.40s", name, w.Code, b)
+		}
+	}
+}

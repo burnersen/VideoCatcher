@@ -359,6 +359,14 @@ export async function startSite(media) {
       return text(res, "text/html; charset=utf-8", page(c.title || "Film " + c.name, c.html(Math.random().toString(36).slice(2), who(req))), 200,
         c.name === "file-signed" ? { "Set-Cookie": "CloudFront-Signature=abc123; Path=/; HttpOnly" } : {});
     }
+    // Ten seconds for a film.
+    if (p === "/slow/movie.mp4") {
+      const data = fs.readFileSync(path.join(media, "movie.mp4")), step = Math.ceil(data.length / 10);
+      res.writeHead(200, { "Content-Type": "video/mp4", "Content-Length": data.length });
+      if (req.method === "HEAD") return void res.end();
+      const next = (at) => { if (res.destroyed) return; if (at >= data.length) return void res.end(); res.write(data.subarray(at, at + step)); setTimeout(next, 1000, at + step); };
+      return next(0);
+    }
     if ((m = /^\/m\/(.+)$/.exec(p))) return sendFile(req, res, path.join(media, m[1]));
     if (/^\/raw\/\d+$/.test(p)) return sendFile(req, res, path.join(media, "movie.mp4"), "application/octet-stream");
     if (p === "/signed/movie.mp4") {
