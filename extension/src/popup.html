@@ -17,6 +17,18 @@
     <p data-i18n="notConnected"></p>
   </section>
 
+  <section id="target" class="target" hidden>
+    <span class="hint" data-i18n="target"></span>
+    <span class="choice"><button id="to-pc" type="button" data-i18n="toPc"></button><button id="to-server" type="button" data-i18n="toServer"></button></span>
+    <button id="open-server" type="button" class="ghost small" data-i18n="openShort"></button>
+    <label id="folder-part" class="folder" hidden><span data-i18n="serverFolder"></span> <select id="server-folder"></select></label>
+  </section>
+
+  <section id="no-server" class="notice" hidden>
+    <p id="no-server-text"></p>
+    <button id="sign-in-server" type="button" class="primary" data-i18n="openServer"></button>
+  </section>
+
   <section id="need-access" class="notice" hidden>
     <p data-i18n="allowSitesHint"></p>
     <button id="allow-sites" type="button" class="primary" data-i18n="allowSites"></button>
@@ -27,13 +39,15 @@
     <p id="best-result" class="result" hidden></p>
   </section>
 
-  <section class="record">
+  <section id="record-part" class="record">
     <button id="record-more" type="button" class="primary" data-i18n="recordMore" hidden></button>
     <button id="record" type="button" class="primary" data-i18n="record"></button>
     <p id="record-state" class="result" hidden></p>
     <p id="record-hint" class="hint" data-i18n="recordHint"></p>
     <label class="speed"><span id="record-speed-text"></span><input id="record-speed" type="range" min="0" max="100" step="any"></label>
   </section>
+
+  <p id="record-here" class="hint aside" data-i18n="recordHere" hidden></p>
 
   <section class="found">
     <div class="found-head">
@@ -58,7 +72,16 @@
 
   <footer class="foot">
     <label class="check"><input id="with-cookies" type="checkbox"> <span data-i18n="withCookies"></span></label>
-    <p class="hint" data-i18n="withCookiesHint"></p>
+    <p id="cookies-hint" class="hint"></p>
+    <details class="server">
+      <summary data-i18n="ownServer"></summary>
+      <p class="hint" data-i18n="ownServerHint"></p>
+      <form id="server-form">
+        <input id="server-address" type="text" placeholder="videos.example.org" autocomplete="off" spellcheck="false" aria-label="https://">
+        <button type="submit" data-i18n="save"></button>
+      </form>
+      <p id="server-result" class="result" hidden></p>
+    </details>
   </footer>
 
   <script src="common.js"></script>

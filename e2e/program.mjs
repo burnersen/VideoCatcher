@@ -14,6 +14,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { farFolder, openDoor } from "./server.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hostName = "de.burnersen.videocatcher_v2";
@@ -35,7 +36,10 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   if (process.env.E2E_EXE) fs.copyFileSync(process.env.E2E_EXE, own);
   else execFileSync("go", ["test", "-c", "-o", own, "."], { cwd: root, stdio: "inherit" });
   fs.chmodSync(own, 0o755);
-  fs.writeFileSync(path.join(home, "VideoCatcher-v2.ini"), `downloadFolder = ${out}\nparallelDownloads = 4\nlanguage = en\n`);
+  // On Linux also as a server for other devices (server.mjs).
+  const door = windows ? null : await openDoor(run);
+  fs.mkdirSync(path.join(out, farFolder), { recursive: true });
+  fs.writeFileSync(path.join(home, "VideoCatcher-v2.ini"), `downloadFolder = ${out}\nparallelDownloads = 4\nlanguage = en\n${door ? door.settings : ""}`);
   // What was fetched is kept for the next run in the same folder; the
   // program checks it as its own.
   const kept = path.join(work, "programs");
@@ -54,6 +58,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
     env.HOME = browserHome;
     delete env.XDG_CONFIG_HOME;
   }
+  if (door) door.setPassword(own, { cwd: home, env });
   const log = fs.openSync(path.join(run, "app.log"), "a");
   const app = spawn(own, windows ? [] : ["--service"], { cwd: home, env, stdio: ["ignore", log, log] });
   let gone = false;
@@ -127,7 +132,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
 
   let adding = Promise.resolve();
   return {
-    bin, browserHome, env, exe: own,
+    door, run, bin, browserHome, env, exe: own,
     jobs: () => { try { return JSON.parse(fs.readFileSync(path.join(data, "queue.json"), "utf8")).jobs || []; } catch { return []; } },
     // One link after the other, as with one pair of hands.
     add: (link) => (adding = adding.catch(() => {}).then(async () => {
@@ -154,6 +159,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
         }
       }
       if (browser) await browser.close();
+      if (door) door.close();
       fs.closeSync(log);
       try { fs.appendFileSync(path.join(run, "app.log"), fs.readFileSync(path.join(home, "logs", "videocatcher-v2.log"))); } catch { /* no log, nothing to keep */ }
     },

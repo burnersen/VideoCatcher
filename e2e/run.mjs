@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { makeMedia } from "./media.mjs";
 import { startChromium, startFirefox } from "./browser.mjs";
 import { startProgram } from "./program.mjs";
+import { sendToServer } from "./server.mjs";
 import { startSite } from "./site.mjs";
 
 const require = createRequire(path.join(process.env.E2E_NODE_MODULES || path.dirname(fileURLToPath(import.meta.url)), "x.js"));
@@ -107,10 +108,12 @@ async function throughPopup(tab, c) {
 // part and records the rest.
 async function inTwoParts(tab, c, newJob) {
   const until = async (what, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const got = await what(); if (got) return got; } return null; };
-  if (!await until(async () => ((await tab.recording()) || {}).at >= c.stopAt, 40000)) return "the first part does not come: " + JSON.stringify(await tab.recording());
+  const began = Date.now(), seen = []; // how it went, for a failure: seconds, and how far the film was
+  const at = async () => { const r = (await tab.recording()) || {}; seen.push(`${((Date.now() - began) / 1000).toFixed(1)}: ${Math.round(r.at || 0)}`); return r.at; };
+  if (!await until(async () => await at() >= c.stopAt, 40000)) return "the first part does not come: " + JSON.stringify(await tab.recording());
   await tab.endRecord();
   const rec = await tab.recording();
-  if (!rec || rec.state !== "done" || !rec.recording || !(rec.at < rec.of - 6)) return "nothing to go on with: " + JSON.stringify(rec);
+  if (!rec || rec.state !== "done" || !rec.recording || !(rec.at < rec.of - 6)) return "nothing to go on with: " + JSON.stringify(rec) + " | " + seen.slice(-12).join(", ") + `, stopped after ${((Date.now() - began) / 1000).toFixed(1)}`;
   const first = await until(() => { const j = newJob(); return j && j.status === "done" ? j : null; }, 30000);
   if (!first) return "no film of the first part: " + JSON.stringify(newJob());
   const seconds = look(first.files[0]).seconds;
@@ -170,7 +173,17 @@ async function one(c) {
     j = newJob();
     if (j && ["done", "failed", "cancelled"].includes(j.status)) break;
     if (c.live && j && j.status === "running" && !stopped && Date.now() - Date.parse(j.started) > 14000) { await program.cancel(j.id); stopped = true; }
-    if (Date.now() > end) { if (tab) await tab.close(); return fail("not done in time: " + (j ? j.status + " " + j.stage : "no job")); }
+    if (Date.now() > end) {
+      // For a recording that hangs: what the extension and the page say.
+      let how = "";
+      if (tab && c.send === "record" && !j) {
+        how = " " + JSON.stringify([await tab.recording().catch(String), await tab.inPage(`return { hidden: document.hidden, buttons: document.querySelectorAll("button").length,
+          videos: [...document.querySelectorAll("video")].map((v) => ({ at: v.currentTime, of: v.duration, paused: v.paused, ended: v.ended, rate: v.playbackRate, ready: v.readyState, error: v.error && v.error.message,
+            ranges: [...Array(v.buffered.length).keys()].map((i) => [v.buffered.start(i), v.buffered.end(i)]) })) };`).catch(String)]);
+      }
+      if (tab) await tab.close();
+      return fail("not done in time: " + (j ? j.status + " " + j.stage : "no job") + how);
+    }
     await sleep(300);
   }
   if (tab) await tab.close();
@@ -245,8 +258,9 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
-  for (const [name, test] of [["crowd", crowd], ["lost-page", lostPage]]) {
-    if (firefox || (only.length > 0 && !only.includes(name))) continue;
+  for (const [name, test] of [["to-server", () => sendToServer({ browser, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]]) {
+    if (name === "to-server" ? !program.door : firefox) continue;
+    if ((only.length > 0 && !only.includes(name))) continue;
     const t = Date.now(), r = await test().catch((e) => ({ name, ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);
     console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);

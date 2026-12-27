@@ -264,7 +264,9 @@ export function cases(A, B) {
       html: () => player(`const v = video(); let there = false; const b = document.createElement("button"); b.textContent = "Weiter schauen"; b.onclick = () => { there = true; b.remove(); v.play(); };
         const ask = () => { if (v.currentTime > 25 && !there) { document.body.append(b); v.pause(); } }; v.addEventListener("timeupdate", ask); v.addEventListener("play", ask);
         go(() => follow(v, { count: 24, ahead: 30, quality: () => "high" }));`) },
-    { name: "record-rest", what: "a recording stopped in the middle, and the rest recorded after that", send: "record", sound: true, min: 95, max: 97, height: 360, stopAt: 30, limit: 6,
+    // Not too fast: after a pause of a busy computer a recording catches up
+    // to its limit, and at 6 the whole film was there before it was stopped.
+    { name: "record-rest", what: "a recording stopped in the middle, and the rest recorded after that", send: "record", sound: true, min: 95, max: 97, height: 360, stopAt: 30, limit: 3,
       html: () => player(`go(() => follow(video(), { count: 24, ahead: 12, quality: () => "high" }));`) },
     { name: "record-watch", what: "recorded as it plays, and the visitor loads the page anew in the middle", send: "record", sound: true, min: 95, max: 97, height: 360, limit: 1,
       html: () => player(`const n = Number(sessionStorage.n || 0) + 1; sessionStorage.n = n; if (n === 2) setTimeout(() => location.reload(), 15000);

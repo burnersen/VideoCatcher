@@ -20,7 +20,8 @@ package main
 //     bookmark of a phone comes from another site and only opens the page,
 //     send.go), kept here only as SHA-256; it ends after 30 days without use, by signing
 //     out, or when the password changes.
-//   - Changing requests come from the page itself (Origin) and are JSON.
+//   - Changing requests come from the page itself (Origin) and are JSON; one
+//     address is for the browser extension (extension.go).
 //   - Only the methods marked for it (pageMethods), and only the folder of
 //     the downloads (folders.go).
 
@@ -338,6 +339,7 @@ func (d *farDoor) handler() http.Handler {
 	}))
 	mux.HandleFunc("GET /file/{token}/{name}", d.a.links.serve) // the token is the key (filelinks.go)
 	mux.HandleFunc("POST /api/call/{method}", d.signedIn(requireJSON(serveCall(remotePage{d.a}, true, d.a.logger))))
+	mux.HandleFunc("POST /api/extension", d.signedIn(requireJSON(d.a.serveExtension)))
 	mux.HandleFunc("GET /api/events", d.signedIn(func(w http.ResponseWriter, r *http.Request) {
 		d.a.pages.serve(w, r, true, func() bool { return d.in.valid(r) })
 	}))
@@ -359,7 +361,7 @@ func (d *farDoor) handler() http.Handler {
 			http.Error(w, "This address works only through a web server with HTTPS on the same computer.", http.StatusForbidden)
 		case !d.hostOK(r.Host):
 			http.Error(w, "Forbidden: unknown host name.", http.StatusForbidden)
-		case r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r, true):
+		case r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r, true) && !(r.URL.Path == "/api/extension" && fromExtension(r)):
 			http.Error(w, "Forbidden.", http.StatusForbidden)
 		default:
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000")

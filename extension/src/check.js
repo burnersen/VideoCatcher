@@ -13,7 +13,7 @@
 (() => {
   "use strict";
 
-  const { api, nativeHost, messageFor, checkKey } = globalThis.vc;
+  const { api, nativeHost, messageFor, checkKey, targetServer, sendToServer } = globalThis.vc;
   const atOnce = 2;
   const patience = 70 * 1000; // the helper gives up after 45 s and has to answer by then
 
@@ -65,6 +65,19 @@
     });
   }
 
+  // askServer is the same question to a server of one's own.
+  async function askServer(server, name, message) {
+    const ending = new AbortController();
+    let code = "";
+    const end = (why) => { code = code || why; ending.abort(); };
+    const timer = setTimeout(() => end("slow"), patience);
+    running.set(name, () => end("stopped"));
+    const reply = await sendToServer(server, message, ending.signal);
+    clearTimeout(timer);
+    running.delete(name);
+    return code ? { ok: false, code } : reply;
+  }
+
   async function one(job) {
     const { tabId, item, cookies } = job;
     const name = nameOf(tabId, item.url);
@@ -72,7 +85,8 @@
     try {
       const tab = await api.tabs.get(tabId);
       const message = { ...(await messageFor(tab, item, cookies)), type: "check" };
-      const reply = job.stopped ? { ok: false, code: "stopped" } : await ask(name, message);
+      const server = await targetServer();
+      const reply = job.stopped ? { ok: false, code: "stopped" } : await (server ? askServer(server, name, message) : ask(name, message));
       if (reply.ok && reply.check) {
         const c = reply.check;
         // "again": the player had opened this link before, and it opened once more.

@@ -59,6 +59,8 @@ message, the link and the version, for a bug report.
 | Works / Does not work / Not clear | What VideoCatcher-v2 found out when it loaded the first piece of the video. "Not clear" says nothing about the video: the site did not answer in time, wants a break or cannot be reached. **Check again** asks once more. |
 | **Check** instead of an answer | Nobody has opened this link yet, and some links are good for one time only. A click on **Check** opens it; **Download** works without the check. |
 | No answer at all, no **Check** button | VideoCatcher-v2 is older than 0.11.0 or not connected, or the tab is being recorded. |
+| You are not signed in at your server in this browser | The extension uses the sign-in of the server's page in the same browser. Open it, sign in, open the extension's window again. A private window or a Firefox container has a sign-in of its own that does not count. |
+| ... does not answer as a VideoCatcher-v2 server | The address is wrong, the server cannot be reached, or VideoCatcher-v2 there is older than 1.0.0-beta.2. Does its page open in the browser? |
 | This needs a newer VideoCatcher-v2 | The extension is newer than the program. Update VideoCatcher-v2. |
 | Nothing was recorded | No player fed a video to the browser after the page loaded anew. Start the video, and try the normal list first: a plain video file does not need a recording. |
 | 43 of 90 min are recorded ... The rest is missing | The recording ended before the film did (stopped, or the player kept hanging). **Record the rest** goes on at that place. |
