@@ -8,7 +8,7 @@
 // as text (textContent), never as markup.
 "use strict";
 
-const { api, sendToApp, messageFor, tabKey, textKey, checkKey, recKey, hostOf, shortPath, formatSize, formatDuration, recordLimit, limitAt, placeOf } = globalThis.vc;
+const { api, deliver, serverAddress, messageFor, tabKey, textKey, checkKey, recKey, hostOf, shortPath, formatSize, formatDuration, recordLimit, limitAt, placeOf } = globalThis.vc;
 const { videos: videosOf, wanted, choose, toCheck } = globalThis.vcQuality;
 
 const msg = (key, ...subs) => api.i18n.getMessage(key, subs.map(String)) || key;
@@ -16,6 +16,8 @@ const $ = (id) => document.getElementById(id);
 
 const popup = {
   tab: null,
+  address: "", // of the server of one's own, if there is one
+  server: "", // the same while videos go there, "" while they go to this computer
   app: null, // what VideoCatcher-v2 answered: its version, what it can, its quality setting
   checks: {},
   picked: new Map(), // url -> the quality picked for its video
@@ -39,17 +41,100 @@ const popup = {
   },
 
   async checkConnection() {
-    const reply = await sendToApp({ type: "ping" });
-    if (reply.ok) this.app = reply;
-    $("not-connected").hidden = reply.ok;
-    $("status").textContent = reply.ok ? msg("connected", reply.version || "") : "";
+    const reply = await deliver({ type: "ping" });
+    this.app = reply.ok ? reply : null;
+    this.showNoWay(reply);
+    $("status").textContent = !reply.ok ? "" : this.server ? msg("connectedServer", hostOf(this.server)) : msg("connected", reply.version || "");
+    await this.showFolders();
     return reply.ok;
+  },
+
+  // showNoWay says why nothing can be sent: the helper, or the server.
+  showNoWay(reply) {
+    const server = ["sign-in", "no-server"].includes(reply.code);
+    $("not-connected").hidden = reply.ok || server;
+    $("no-server").hidden = !server;
+    if (server) $("no-server-text").textContent = this.explain(reply);
+  },
+
+  // --- a server of one's own ---
+
+  // showTarget shows where videos go: this computer or the server.
+  showTarget() {
+    $("target").hidden = !this.address;
+    $("to-pc").setAttribute("aria-pressed", String(!this.server));
+    $("to-server").setAttribute("aria-pressed", String(!!this.server));
+    $("cookies-hint").textContent = msg(this.server ? "withCookiesHintServer" : "withCookiesHint");
+    this.showRecordPart();
+  },
+  // Recordings are written by the program on this computer while they run.
+  showRecordPart() {
+    $("record-part").hidden = !!this.server && !this.recording;
+    $("record-here").hidden = !this.server || !!this.recording;
+  },
+
+  async readTarget() {
+    const s = await api.storage.local.get(["server", "toServer"]);
+    this.address = serverAddress(s.server);
+    this.server = s.toServer === true ? this.address : "";
+    this.showTarget();
+  },
+
+  async setTarget(change) {
+    await api.storage.local.set(change);
+    // What the one could load says nothing about the other.
+    if (this.tab) await api.storage.session.remove(checkKey(this.tab.id));
+    this.sent.clear();
+    this.asked.clear();
+    this.app = null;
+    await this.readTarget();
+    await this.checkConnection();
+    await this.showItems();
+    $("check-part").hidden = !this.can("check");
+  },
+
+  async saveServer() {
+    const text = $("server-address").value.trim();
+    const address = serverAddress(text);
+    const out = $("server-result");
+    out.hidden = !text || !!address;
+    out.className = "result bad";
+    out.textContent = out.hidden ? "" : msg("errServerAddress");
+    if (text && !address) return;
+    $("server-address").value = address;
+    await this.setTarget({ server: address, toServer: !!address, serverFolder: "" });
+    if (!address) return;
+    out.hidden = false;
+    out.className = "result " + (this.app ? "ok" : "bad");
+    out.textContent = this.app ? msg("connectedServer", hostOf(address)) : $("no-server-text").textContent;
+  },
+
+  // showFolders offers the folders the server has for its videos.
+  async showFolders() {
+    const names = (this.server && this.app && this.app.folders) || [];
+    $("folder-part").hidden = names.length === 0;
+    const select = $("server-folder");
+    select.textContent = "";
+    if (names.length === 0) return;
+    const { serverFolder } = await api.storage.local.get("serverFolder");
+    // A folder that is gone: back to the usual one.
+    if (serverFolder && !names.includes(serverFolder)) await api.storage.local.set({ serverFolder: "" });
+    for (const name of ["", ...names]) {
+      const o = document.createElement("option");
+      o.value = name;
+      o.textContent = name || msg("folderUsual");
+      o.selected = name === (serverFolder || "");
+      select.append(o);
+    }
   },
 
   // explain turns a reply of the helper into a sentence.
   explain(reply) {
     switch (reply.code) {
       case "not-connected": return msg("notConnected");
+      case "sign-in": return msg("errSignIn");
+      case "no-server": return msg("errNoServer", hostOf(this.server || this.address));
+      case "no-folder": return msg("errNoFolder");
       case "bad-link": return msg("errBadLink");
       case "start": return msg("errStart");
       case "locked": return msg("lockedVideo");
@@ -65,8 +150,8 @@ const popup = {
   showResult(el, reply) {
     el.hidden = false;
     el.className = "result " + (reply.ok ? "ok" : "bad");
-    el.textContent = reply.ok ? msg("sent") : this.explain(reply);
-    if (reply.code === "not-connected") $("not-connected").hidden = false;
+    el.textContent = reply.ok ? msg(this.server ? "sentServer" : "sent") : this.explain(reply);
+    if (["not-connected", "sign-in", "no-server"].includes(reply.code)) this.showNoWay(reply);
   },
 
   async send(item, button, resultEl, more) {
@@ -75,7 +160,7 @@ const popup = {
     resultEl.hidden = false;
     resultEl.className = "result";
     resultEl.textContent = msg("sending");
-    const reply = await sendToApp(await messageFor(this.tab, item, $("with-cookies").checked, more));
+    const reply = await deliver(await messageFor(this.tab, item, $("with-cookies").checked, more));
     this.showResult(resultEl, reply);
     button.disabled = reply.ok;
     return reply;
@@ -298,6 +383,7 @@ const popup = {
     const rec = (await api.storage.session.get(key))[key];
     const running = !!rec && ["waiting", "running", "again"].includes(rec.state);
     this.recording = running;
+    this.showRecordPart();
     const button = $("record");
     button.textContent = msg(running ? "recordStop" : "record");
     $("record-hint").hidden = running;
@@ -389,6 +475,16 @@ const popup = {
       api.storage.local.set({ checkFound: e.target.checked });
       this.showItems();
     });
+    await this.readTarget();
+    $("server-address").value = this.address;
+    $("to-pc").addEventListener("click", () => this.setTarget({ toServer: false }));
+    $("to-server").addEventListener("click", () => this.setTarget({ toServer: true }));
+    $("server-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.saveServer();
+    });
+    for (const id of ["open-server", "sign-in-server"]) $(id).addEventListener("click", () => api.tabs.create({ url: this.address + "/" }));
+    $("server-folder").addEventListener("change", (e) => api.storage.local.set({ serverFolder: e.target.value }));
     $("best").addEventListener("click", () => this.bestVideo && this.sendVideo(this.bestVideo, $("best"), $("best-result")));
     $("items").addEventListener("focusout", () => setTimeout(() => this.later && this.showItems(), 0));
     $("send-page").disabled = !this.tab || !/^https?:/i.test(this.tab.url || "");

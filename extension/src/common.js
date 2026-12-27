@@ -4,7 +4,8 @@
 //
 // What background.js and popup.js share: which requests are videos, how the
 // list of a tab is kept, the login that goes with a download (cookies and
-// request headers), and the way to VideoCatcher-v2. Plain functions without
+// request headers), and the way to VideoCatcher-v2, on this
+// computer or on a server of one's own. Plain functions without
 // browser state, so extension_check.js can test them without a browser.
 // Everything stays inside this function: background.js and popup.js are
 // loaded next to this file and share one global scope with it. A "const api"
@@ -487,6 +488,51 @@
     }
   }
 
+  // --- a server of one's own instead of the program on this computer ---
+
+  // serverAddress makes the address of the server's page out of what the
+  // user typed ("videos.example.org"): only HTTPS, no path. "" is none.
+  function serverAddress(text) {
+    const t = String(text || "").trim();
+    if (!t || /\s/.test(t)) return "";
+    try {
+      const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : "https://" + t);
+      return u.protocol === "https:" && u.hostname && !u.username && !u.password ? u.origin : "";
+    } catch (e) {
+      return "";
+    }
+  }
+
+  // targetServer is the server videos go to, or "" for this computer.
+  async function targetServer() {
+    const s = await api.storage.local.get(["server", "toServer"]);
+    return s.toServer === true ? serverAddress(s.server) : "";
+  }
+
+  // sendToServer sends the same message as sendToApp to the server's page
+  // (extension.go). The browser has to be signed in there: its cookie goes
+  // along, the extension keeps no key.
+  async function sendToServer(server, message, signal) {
+    let r;
+    try {
+      r = await fetch(server + "/api/extension", { method: "POST", credentials: "include", cache: "no-store", redirect: "error", signal,
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify(message) });
+      if (r.status === 401) return { ok: false, code: "sign-in" };
+      const reply = await r.json();
+      return typeof reply.ok === "boolean" ? reply : { ok: false, code: "no-server" };
+    } catch (e) {
+      return { ok: false, code: "no-server", error: String((e && e.message) || e) };
+    }
+  }
+
+  // deliver sends a message to where the user wants the videos.
+  async function deliver(message, signal) {
+    const server = await targetServer();
+    if (!server) return sendToApp(message);
+    const { serverFolder } = await api.storage.local.get("serverFolder");
+    return sendToServer(server, message.type === "add" && serverFolder ? { ...message, folder: serverFolder } : message, signal);
+  }
+
   // storeOf names the cookie store of a tab: a private window and a
   // Firefox container have cookies of their own. Firefox says it on the
   // tab; Chrome and Edge list the tabs of each store.
@@ -755,7 +801,7 @@
 
   globalThis.vc = {
     api, nativeHost, maxItemsPerTab, classify, totalSize, header, netscapeCookies, hostOf, shortPath,
-    formatSize, formatDuration, addItem, rank, kindOfUrl, pageItems, sendToApp, cookiesFor, withLogin, buildMessage,
+    formatSize, formatDuration, addItem, rank, kindOfUrl, pageItems, sendToApp, serverAddress, targetServer, sendToServer, deliver, cookiesFor, withLogin, buildMessage,
     sentHeaders, browserHeaders, withPass, brief, traceLine, pageNotes, reportText, maxTrace, maxNotes,
     tidyLink, leavePage, pageTexts, addTexts, knownLists, messageFor, tabKey, textKey, checkKey, recKey, browserKey, minFileBytes, recordLimit, limitAt, placeOf,
   };

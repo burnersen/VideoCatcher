@@ -20,7 +20,7 @@
 if (typeof globalThis.vc === "undefined" && typeof importScripts === "function") {
   importScripts("common.js", "quality.js", "recorder.js", "check.js");
 }
-const { api, classify, addItem, pageItems, sendToApp, withLogin, withPass, messageFor, totalSize, header, sentHeaders, browserHeaders,
+const { api, classify, addItem, pageItems, deliver, withLogin, withPass, messageFor, totalSize, header, sentHeaders, browserHeaders,
   traceLine, pageNotes, pageTexts, addTexts, tidyLink, leavePage, reportText, maxTrace, maxNotes, minFileBytes, tabKey, textKey, checkKey, recKey, browserKey, recordLimit } = globalThis.vc;
 const recorder = globalThis.vcRecorder;
 const checks = globalThis.vcChecks;
@@ -330,7 +330,7 @@ api.contextMenus.onClicked.addListener(async (info, tab) => {
   } else {
     msg = await messageFor(tab, info.menuItemId === "vc-media" ? await clickedVideo(tab, info) : null, withCookies);
   }
-  const reply = await sendToApp(msg);
+  const reply = await deliver(msg);
   if (!reply.ok) {
     showCount(tab.id, 0);
     api.action.setBadgeText({ tabId: tab.id, text: "!" }).catch(() => {});

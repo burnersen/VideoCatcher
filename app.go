@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -44,6 +45,7 @@ type App struct {
 	awake  *awake    // keeps the PC from sleeping while downloads run
 	client *http.Client
 	films  *repairs // the videos of the window "Repair videos"
+	checks *checker // looks at videos for the extension of another device (extension.go)
 
 	pages     *hub                   // the open pages (events.go)
 	links     *fileLinks             // finished files on the way to a device
@@ -102,6 +104,7 @@ func NewApp(paths appPaths, logger *slog.Logger) *App {
 	a.tools = newToolbox(ts, a.client, logger, rt)
 	a.queue = newQueue(a.run, ts, a.tools.Ready, paths.DataDir, logger)
 	a.intake = newIntake(paths.DataDir, logger)
+	a.checks = newChecker(a.run, ts, func(tool string) bool { return fileExists(filepath.Join(ts.Dir, exeName(tool))) }, paths.DataDir, logger)
 	a.cfg = defaultConfig()
 	a.after = newFinishWatch(a.afterAllDone)
 	a.films = newRepairs(filmTools(a.run, ts), logger, func(f RepairItem) { a.emit("repair", f); a.workChanged() })
@@ -456,15 +459,26 @@ func (a *App) lookForNewVersion() {
 // accept is where links from outside the page arrive (intake.go). true: the
 // link waits for an OK on the page.
 func (a *App) accept(req intakeRequest) (waits bool) {
+	waits, err := a.take(req)
+	if err != nil {
+		a.logError(err)
+		a.tell(a.texts().FailedTitle, firstLine(errorText(err)))
+	}
+	return waits
+}
+
+// take is accept without a word about what went wrong.
+func (a *App) take(req intakeRequest) (waits bool, err error) {
 	if req.Problem != nil {
-		a.logError(req.Problem)
-		a.tell(a.texts().FailedTitle, firstLine(errorText(req.Problem)))
-		return false
+		return false, req.Problem
 	}
 	a.mu.Lock()
 	o := a.cfg.Defaults
 	o.OutputDir = a.downloadDirLocked()
 	a.mu.Unlock()
+	if req.outputDir != "" {
+		o.OutputDir = req.outputDir
+	}
 	if o.Playlist != "all" {
 		// A stream from the extension has no title of its own for yt-dlp
 		// ("index-v1-a1"); the page's title is the better name.
@@ -485,20 +499,18 @@ func (a *App) accept(req intakeRequest) (waits bool) {
 	if k, ok := a.queue.Known(req.URL); ok && !isFinished(k.Status) && req.Recording == "" && k.Options.Quality == o.Quality {
 		dropLogin() // the job in the list has its own
 		a.uiLogKey("info", "log.duplicate", "This link is already in the list: "+k.URL, map[string]string{"url": k.URL})
-		return false
+		return false, nil
 	}
 	j, err := a.queue.AddWith(req.URL, o, req.Source, req.Referer, req.Title, req.CookieFile,
 		jobExtras{PageURL: req.PageURL, UserAgent: req.UserAgent, Language: req.Language, HeaderFile: req.HeaderFile, ListFiles: req.ListFiles, ListLater: req.ListLater,
 			SoundURL: req.SoundURL, Recording: req.Recording, Partial: req.Partial, Continues: req.Continues, Others: req.OtherLinks})
 	if err != nil {
 		dropLogin() // the job that would have used it does not exist
-		a.logError(err)
-		a.tell(a.texts().FailedTitle, firstLine(errorText(err)))
-		return false
+		return false, err
 	}
 	if j.Status == jobConfirm {
 		a.uiLogKey("warn", "log.webLink", "A web page sent a link. It waits in the list until you click OK: "+j.URL, map[string]string{"url": j.URL})
-		return true
+		return true, nil
 	}
 	a.uiLogKey("info", "log.received", "Link received: "+j.URL, map[string]string{"url": j.URL})
 	if t := a.texts(); t.AddedTitle != "" {
@@ -508,5 +520,5 @@ func (a *App) accept(req intakeRequest) (waits bool) {
 		}
 		a.tell(t.AddedTitle, name)
 	}
-	return false
+	return false, nil
 }

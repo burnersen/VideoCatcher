@@ -59,3 +59,19 @@ button:disabled { opacity: 0.6; cursor: default; }
 button.recording { background: #b3261e; border-color: #b3261e; color: #fff; }
 .foot { padding: 8px 14px 12px; border-top: 1px solid var(--line); }
 .check { display: flex; gap: 6px; align-items: center; }
+.target { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.target[hidden] { display: none; }
+.target .hint { margin-top: 0; }
+.choice { display: inline-flex; }
+.choice button { border-radius: 0; padding: 4px 10px; }
+.choice button:first-child { border-radius: 6px 0 0 6px; }
+.choice button:last-child { border-radius: 0 6px 6px 0; border-left: 0; }
+.choice button[aria-pressed="true"] { background: var(--petrol); border-color: var(--petrol); color: #fff; }
+.target .folder { flex-basis: 100%; display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.target .folder[hidden] { display: none; }
+.target select { font: inherit; flex: 1; min-width: 0; padding: 2px 4px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.hint.aside { padding: 8px 14px 0; }
+.server { margin-top: 10px; }
+.server summary { cursor: pointer; font-size: 12px; }
+.server form { display: flex; gap: 6px; margin-top: 6px; }
+.server input { font: inherit; flex: 1; min-width: 0; padding: 4px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }

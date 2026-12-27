@@ -5,7 +5,7 @@
 // The browser for the end to end test, with the extension in it. Two kinds
 // with the same handles: open(url) gives a tab with state (what the
 // extension found), send (the first entry of its list, as a click in the
-// popup does), popup (the window of the extension for this tab, a function
+// popup does), inPage (a script in the page itself), popup (the window of the extension for this tab, a function
 // that runs a script in it), record and close; stop ends the browser.
 //
 //	startChromium  through Playwright
@@ -35,7 +35,7 @@ const firefoxID = "videocatcher-v2@burnersen.de";
 export async function startChromium({ chromium, ext, profile }) {
   // German: in English the browser would send the very language yt-dlp makes up when it plays one.
   const context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true, locale: "de-DE",
-    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--autoplay-policy=no-user-gesture-required"] });
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, "--autoplay-policy=no-user-gesture-required", "--ignore-certificate-errors"] });
   const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
   // The worker is there before its script has run: a page opened in between
   // would be loaded without the extension seeing the requests.
@@ -61,6 +61,7 @@ export async function startChromium({ chromium, ext, profile }) {
           }
           return window.evaluate(`(async (args) => { const api = chrome, w = window; ${popupFor} ${script} })(${JSON.stringify([id, ...more])})`);
         },
+        inPage: (script) => tab.evaluate(`(() => { ${script} })()`),
         picture: (file) => window.screenshot({ path: file, fullPage: true }),
         record: (options) => worker.evaluate(([id, options]) => globalThis.vcRecord(id, options), [id, options]),
         endRecord: () => worker.evaluate((id) => globalThis.vcRecorder.stop(id), id),
@@ -135,7 +136,7 @@ export async function startFirefox({ exe, ext, profile, home, port = 2829 }) {
 
 async function driveFirefox({ port, ext, app, gone }) {
   const ask = await marionette(port, gone);
-  await ask("WebDriver:NewSession", { pageLoadStrategy: "eager" });
+  await ask("WebDriver:NewSession", { capabilities: { alwaysMatch: { pageLoadStrategy: "eager", acceptInsecureCerts: true } } });
   await ask("WebDriver:SetTimeouts", { script: 30000, pageLoad: 30000 });
   await ask("Addon:Install", { path: ext, temporary: true });
 
@@ -179,6 +180,10 @@ async function driveFirefox({ port, ext, app, gone }) {
           return bg.vc.sendToApp(await bg.vc.messageFor(tab, t.items[0], false));`, [id])),
         // One page for all tabs here: everything a test does in it is one script.
         popup: (script, ...more) => alone(() => run(`const w = window.wrappedJSObject || window; ${popupFor} ${script}`, [id, ...more])),
+        inPage: (script) => alone(async () => {
+          await ask("WebDriver:SwitchToWindow", { handle, focus: false });
+          return (await ask("WebDriver:ExecuteScript", { script, args: [] })).value;
+        }),
         picture: async () => {},
         record: (options) => alone(() => run(`${background} return bg.vcRecord(tab.id, bg.JSON.parse(args[1]));`, [id, JSON.stringify(options)])),
         endRecord: () => alone(() => run(`${background} return bg.vcRecorder.stop(tab.id);`, [id])),

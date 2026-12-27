@@ -15,6 +15,7 @@
 //	server.go    the local page: which methods it may call, its files
 //	guard.go     who may use the page at this computer
 //	signin.go    the page for other devices: password, sessions
+//	extension.go  videos the extension of another device sends to this server
 //	watchdog.go  a service that does not answer any more starts again
 //	events.go    what the program tells the open pages
 //	app.go       what runs from start to end, and what it tells

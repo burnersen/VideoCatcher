@@ -20,8 +20,8 @@ function check(name, ok, detail) {
   if (!ok) failures++;
 }
 
-function load(api) {
-  const context = vm.createContext({ URL, console, chrome: api || {} });
+function load(api, fetch) {
+  const context = vm.createContext({ URL, console, fetch, chrome: api || {} });
   for (const f of ["common.js", "quality.js"]) vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), context, { filename: f });
   context.vc.quality = context.vcQuality;
   return context.vc;
@@ -192,14 +192,15 @@ function load(api) {
   // Asking VideoCatcher-v2 (check.js): two at a time, the answers beside the
   // tab's list, and an end when the tab is gone.
   {
-    const store = {}, ports = [];
+    const store = {}, ports = [], local = {}, asked = [];
     const ev = () => { const l = []; return { addListener: (f) => l.push(f), fire: (...a) => l.forEach((f) => f(...a)) }; };
     const api = {
-      storage: { session: { get: async (k) => (Array.isArray(k) ? {} : { [k]: store[k] && JSON.parse(JSON.stringify(store[k])) }), set: async (o) => { Object.assign(store, JSON.parse(JSON.stringify(o))); } } },
+      storage: { local: { get: async () => ({ ...local }) }, session: { get: async (k) => (Array.isArray(k) ? {} : { [k]: store[k] && JSON.parse(JSON.stringify(store[k])) }), set: async (o) => { Object.assign(store, JSON.parse(JSON.stringify(o))); } } },
       cookies: { getAll: async () => [], getAllCookieStores: async () => [] }, tabs: { get: async (id) => ({ id, url: "https://site.net/", title: "T" }) },
       runtime: { connectNative: (host) => { const p = { host, onMessage: ev(), onDisconnect: ev(), sent: [], gone: false, postMessage: (m) => p.sent.push(m), disconnect: () => { p.gone = true; } }; ports.push(p); return p; } },
     };
-    const ctx = vm.createContext({ URL, console, setTimeout, clearTimeout, chrome: api });
+    const fetch = (url, o) => new Promise((ok, bad) => { asked.push({ url, o, ok }); o.signal.addEventListener("abort", () => bad(new Error("aborted"))); });
+    const ctx = vm.createContext({ URL, console, setTimeout, clearTimeout, AbortController, fetch, chrome: api });
     for (const f of ["common.js", "quality.js", "check.js"]) vm.runInContext(fs.readFileSync(path.join(src, f), "utf8"), ctx, { filename: f });
     const settle = () => new Promise((r) => setTimeout(r, 20));
     const item = (n) => ({ url: "https://a.net/" + n, kind: "video", via: "net", time: 1 });
@@ -222,6 +223,17 @@ function load(api) {
     ports[3].onDisconnect.fire();
     await settle();
     check("no helper, no answer", !store["checks:4"]["https://a.net/5"], store["checks:4"]);
+    // The same questions to a server of one's own.
+    Object.assign(local, { server: "https://videos.example.org", toServer: true });
+    await ctx.vcChecks.start(5, [item(6), item(7)], false);
+    await settle();
+    check("a server is asked instead of the helper", ports.length === 4 && asked.length === 2 && asked[0].url === "https://videos.example.org/api/extension" &&
+      asked[0].o.credentials === "include" && JSON.parse(asked[0].o.body).type === "check", asked);
+    asked[0].ok({ status: 200, json: async () => ({ ok: true, check: { state: "yes" } }) });
+    await settle();
+    ctx.vcChecks.stop(5);
+    await settle();
+    check("the server's answer, and the end of a question", store["checks:5"]["https://a.net/6"].state === "yes" && asked[1].o.signal.aborted && !store["checks:5"]["https://a.net/7"], store["checks:5"]);
   }
 
   // The headers of a request that go on with the download: the login and
@@ -685,6 +697,24 @@ function load(api) {
     const w = load({ runtime: { sendNativeMessage: async (host, m) => ({ ok: true, version: "0.2.0", host, m }) } });
     const r2 = await w.sendToApp({ type: "ping" });
     check("helper name", r2.ok && r2.host === "de.burnersen.videocatcher_v2");
+    // A server of one's own (extension.go).
+    const addresses = { "videos.example.org": "https://videos.example.org", " https://Videos.example.org/#send ": "https://videos.example.org", "https://videos.example.org:8443/x": "https://videos.example.org:8443",
+      "http://videos.example.org": "", "a b": "", "": "", "javascript:alert(1)": "", "https://me:pw@videos.example.org": "" };
+    for (const [typed, want] of Object.entries(addresses)) check(`server address "${typed}"`, vc.serverAddress(typed) === want, vc.serverAddress(typed));
+    const calls = [], local = { server: "https://videos.example.org", toServer: true, serverFolder: "Serien" };
+    let answer = { status: 200, json: async () => ({ ok: true }) };
+    const s = load({ storage: { local: { get: async () => local } }, runtime: { sendNativeMessage: async () => ({ ok: true, native: true }) } }, async (url, o) => { calls.push(o); if (answer instanceof Error) throw answer; return answer; });
+    check("to the server, into the chosen folder", (await s.deliver({ type: "add", url: "https://a.net/" })).ok && JSON.parse(calls[0].body).folder === "Serien" && calls[0].redirect === "error", calls);
+    await s.deliver({ type: "ping" });
+    check("the folder only with a video", !("folder" in JSON.parse(calls[1].body)));
+    answer = { status: 401, json: async () => ({ error: "Please sign in." }) };
+    check("not signed in", (await s.deliver({ type: "ping" })).code === "sign-in");
+    for (const a of [new Error("down"), { status: 200, json: async () => { throw new Error("HTML"); } }, { status: 404, json: async () => ({ error: "x" }) }]) {
+      answer = a;
+      check("no such server: " + (a.message || a.status), (await s.deliver({ type: "ping" })).code === "no-server");
+    }
+    local.toServer = false;
+    check("back to this computer", (await s.deliver({ type: "ping" })).native === true);
     const hostGo = /nativeHostName = "([^"]+)"/.exec(fs.readFileSync(path.join(__dirname, "..", "nativehost.go"), "utf8"))[1];
     check("same helper name as nativehost.go", hostGo === vc.nativeHost);
   }

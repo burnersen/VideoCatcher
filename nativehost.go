@@ -94,6 +94,8 @@ type nativeMessage struct {
 	// the same one (intake.go).
 	Height int         `json:"height"`
 	Others []videoLink `json:"others"`
+	// Folder is one of the folders a server named (extension.go), not used here.
+	Folder string `json:"folder"`
 	// A recording: which player and which of its tracks, what the browser
 	// called it, and the bytes (base64 in JSON).
 	Source int     `json:"source"`
@@ -122,6 +124,8 @@ type nativeReply struct {
 	Can     []string     `json:"can,omitempty"`
 	Quality string       `json:"quality,omitempty"`
 	Check   *checkResult `json:"check,omitempty"`
+	// Folders are those a video can go to on a server (extension.go).
+	Folders []string `json:"folders,omitempty"`
 	// Recording is the name of a recording that is not whole and is kept,
 	// so the user can go on with it.
 	Recording string `json:"recording,omitempty"`

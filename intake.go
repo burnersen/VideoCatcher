@@ -93,6 +93,10 @@ type intakeRequest struct {
 	// was refused). The window says why instead of staying silent after
 	// the browser said "sent".
 	Problem error `json:"-"`
+
+	// outputDir is a folder chosen in the extension (extension.go); never
+	// read from a request.
+	outputDir string
 }
 
 // videoLink is one more link of the same video, as the extension sends it.
