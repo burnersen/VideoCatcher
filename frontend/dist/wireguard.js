@@ -24,7 +24,7 @@ Object.assign(ui, {
     on("settings", "close", () => this.clearPhone());
     on("phones-list", "click", (e) => {
       const b = e.target.closest("button[data-id]");
-      if (b) this.twice(b, () => this.removePhone(b.dataset.id));
+      if (b) this.twice(b, () => (b.dataset.action === "keep" ? this.keepPhone(b.dataset.id) : this.removePhone(b.dataset.id)));
     });
   },
 
@@ -63,8 +63,10 @@ Object.assign(ui, {
     this.el("phones-form").hidden = !a.can;
     if (!a.can) this.el("phones-says").textContent = t("wg.old");
     if (a.busy) this.el("phones-says").textContent = t("wg.err.busy");
+    const several = (a.phones || []).length > 1;
     this.el("phones-list").innerHTML = (a.phones || []).map((p) => `<li><strong>${esc(p.name)}</strong>
       <span class="muted">${esc(p.last ? t("wg.last", { d: formatWhen(new Date(p.last * 1000).toISOString()) }) : t("wg.never"))}</span>
+      ${several ? `<button type="button" class="ghost small" data-action="keep" data-id="${esc(p.key)}">${esc(t("wg.keep"))}</button>` : ""}
       <button type="button" class="ghost small" data-action="phone" data-id="${esc(p.key)}">${esc(t("wg.remove"))}</button></li>`).join("");
   },
 
@@ -154,5 +156,23 @@ Object.assign(ui, {
     const a = await this.askPhones({ what: "remove", key });
     this.el("phones-says").textContent = a.ok ? "" : a.why;
     if (a.ok) this.listPhones(a);
+    return a.ok;
+  },
+
+  // keepPhone removes all the others, one after the other.
+  async keepPhone(key) {
+    const now = await this.askPhones({ what: "state" });
+    if (!now.ok) {
+      this.el("phones-says").textContent = now.why;
+      return;
+    }
+    // Only as long as the one to keep is there: else nobody would be left.
+    if (!(now.phones || []).some((p) => p.key === key)) {
+      this.listPhones(now);
+      return;
+    }
+    for (const p of now.phones) {
+      if (p.key !== key && !await this.removePhone(p.key)) return;
+    }
   },
 });

@@ -108,7 +108,7 @@ It is off until you connect the first phone:
 3. Allow the VPN configuration and switch it on. The page says when the phone is connected, and which address it has now.
 
 Switch it off in the app and the phone is in the internet as before. Every phone gets an entry of its own, and
-**Remove** shuts it out at once; with the last one WireGuard is switched off on the server. If a phone does not
+**Remove** shuts it out at once, **Keep only this one** shuts out all the others; with the last one WireGuard is switched off on the server. If a phone does not
 connect, look at the firewall of your provider: the page names the port (UDP) that has to be open there. Only IPv4
 goes through the server, and while a phone is connected to it downloads take IPv4 too, so that the addresses match.
 
