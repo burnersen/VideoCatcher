@@ -136,7 +136,7 @@ export async function startFirefox({ exe, ext, profile, home, port = 2829 }) {
 
 async function driveFirefox({ port, ext, app, gone }) {
   const ask = await marionette(port, gone);
-  await ask("WebDriver:NewSession", { capabilities: { alwaysMatch: { pageLoadStrategy: "eager", acceptInsecureCerts: true } } });
+  await ask("WebDriver:NewSession", { pageLoadStrategy: "eager", acceptInsecureCerts: true });
   await ask("WebDriver:SetTimeouts", { script: 30000, pageLoad: 30000 });
   await ask("Addon:Install", { path: ext, temporary: true });
 

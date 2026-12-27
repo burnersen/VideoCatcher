@@ -53,9 +53,26 @@ file of its own and one line in the Caddyfile; everything else in there stays as
 your page opens with what it found and asks before it downloads. The bookmark holds no password and no
 key; without being signed in it does nothing.
 
+### Sending a video from the browser of your PC
+
+The [browser extension](../MANUAL.md#-browser-extension) can send what it finds straight to the server,
+which then loads it itself:
+
+1. Install the extension on the PC. VideoCatcher-v2 itself is not needed there.
+2. Open the server's page in the same browser and sign in.
+3. In the extension's window open **My own server**, type the address (`videos.example.org`) and click **Save**.
+
+Now choose **My server** at the top of that window, and the folder below the one for the videos, if there
+are any (make new ones on the page with **Choose ...** beside *Save to*). **Works** or **Does not work** beside
+a video now means the server. With the tick **Send the site's login (cookies) along** the server gets the
+login of that site for this one video; without it, it does not.
+
+Some sites tie a link or a login to the internet address it was made for. Then the browser has to reach the
+site with the address of the server, for example through an SSH tunnel to it.
+
 ### Videos behind a login
 
-Two ways, both kept on the server only:
+Besides the tick in the extension there are two ways, both kept on the server only:
 
 - **A `cookies.txt`** of the site, added under **Settings**, **Logins of sites**. It is used for that site only.
 - **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*

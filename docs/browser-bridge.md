@@ -95,6 +95,19 @@ Each message is 4 bytes of length (little endian) and then JSON, both ways.
 The messages of a recording are in "Recording" below. `code` `start` means the program could not be started; the request stays in
 the inbox and is taken at the next start.
 
+### The same messages to a server
+
+With an address under "My own server" the extension sends `ping`, `check` and `add` as JSON to
+`POST https://<server>/api/extension` instead (`extension.go`, `deliver` in `common.js`); the answers are the
+same. `ping` also names the folders right below the one for downloads (`folders`), and `add` may carry one of
+them (`folder`: a name from that list, never a path). Recordings go to the helper only.
+
+What counts is the session of the server's page in that browser (its cookie, `signin.go`); the extension keeps
+no key. The address takes requests only from this extension's ID in Chrome and Edge and from extensions in
+Firefox (every installation there has an ID of its own), never from a web page, and it answers no question of
+a browser whether another origin may send (CORS), so an extension without the right for the server's address
+gets nowhere either.
+
 ### Request files
 
 For an `add`, the helper:

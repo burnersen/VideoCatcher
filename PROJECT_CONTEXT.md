@@ -9,7 +9,7 @@ until this one has proved itself.
 
 | | |
 |---|---|
-| Version | 1.0.0-beta.1 (first one for testing) |
+| Version | 1.0.0-beta.2 (for testing) |
 | Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
 | Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
 
@@ -19,6 +19,8 @@ until this one has proved itself.
 - Server: one account with a password, a host name of its own beside CryptBridge-v2, HTTPS by Caddy.
 - A finished video can be saved on the device that has the page open; it stays on the server until it is deleted.
 - The iPhone sends videos with a bookmark that holds no key. Logins of sites are kept on the server.
+- The extension sends videos to the program on the same computer or to the user's server (`extension.go`), which loads
+  them itself: signed in browser, no key in the extension, the login of a site only with the tick.
 - Own names, folders and extension IDs beside the first VideoCatcher.
 - A pre-release first, tested by the user on their machines, then 1.0.0.
 
@@ -32,4 +34,4 @@ until this one has proved itself.
 
 - To be tried by the user: Windows, Ubuntu desktop, the server, a real iPhone (bookmark, saving to Files).
 - The extension for Firefox needs Mozilla's signature: secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` in this repository.
-- Ideas, only when wished for: a button in the extension that sends a site's login to the server.
+- Recording straight to a server is not possible (the pieces go to the helper on the same computer).
