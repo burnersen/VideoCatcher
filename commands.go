@@ -9,15 +9,18 @@ package main
 //	-version        name and version
 //	password        the password of the page for other devices (signin.go)
 //	status          does it run, and where
+//	newest          the tag of a newer release, or nothing (for linux/setup.sh)
 //	install, uninstall, setup, setup-script   Linux only (install_linux.go)
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"golang.org/x/term"
 )
@@ -31,6 +34,7 @@ var commands = map[string]func(paths appPaths, args []string) int{
 	"password":  passwordCommand,
 	"status":    statusCommand,
 	"set":       setCommand,
+	"newest":    newestCommand,
 }
 
 func printVersion(appPaths, []string) int {
@@ -115,6 +119,20 @@ func statusCommand(paths appPaths, _ []string) int {
 		for _, h := range c.ServerHosts {
 			fmt.Fprintf(out, "For other devices: https://%s\n", h) // ignore: nobody listens
 		}
+	}
+	return 0
+}
+
+// newestCommand prints the tag of a newer release ("v1.2.3"), or nothing.
+func newestCommand(appPaths, []string) int {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	v, err := newerApp(ctx, newHTTPClient(), version)
+	if err != nil {
+		return complain(err)
+	}
+	if v != "" {
+		fmt.Fprintln(console(), "v"+v) // ignore: nobody listens
 	}
 	return 0
 }

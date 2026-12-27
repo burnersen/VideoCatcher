@@ -42,7 +42,10 @@ func (a *App) TakeOldSettings() error {
 		return a.uiError(userError(errors.New("no old settings"), "There are no settings of VideoCatcher", ""))
 	}
 	c := peekConfig(p) // unknown lines (the window, its close button) are passed over
+	a.mu.Lock()
+	browser, linkTo, auto := a.cfg.Browser, a.cfg.LinkTo, a.cfg.AutoUpdate
+	a.mu.Unlock()
 	s := Settings{Defaults: c.Defaults, DownloadDir: c.DownloadDir, Parallel: c.Parallel, CheckUpdates: c.CheckUpdates,
-		Language: c.Language, WatchClipboard: c.WatchClipboard}
+		Language: c.Language, WatchClipboard: c.WatchClipboard, Browser: browser, LinkTo: linkTo, AutoUpdate: auto}
 	return a.SaveSettings(s)
 }

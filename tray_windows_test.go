@@ -14,7 +14,7 @@ import (
 // (a service session has no notification area), so that is only logged.
 func TestTrayStartsAndCloses(t *testing.T) {
 	for round := 0; round < 2; round++ { // a second tray after the first is closed
-		tr, err := newTray(func() {}, func() {})
+		tr, err := newTray(func() {}, func() {}, func() {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -24,6 +24,9 @@ func TestTrayStartsAndCloses(t *testing.T) {
 		}
 		tr.SetTip("VideoCatcher-v2: 2")
 		tr.Notify("VideoCatcher-v2", "All downloads are done")
+		if !tr.Copy("http://127.0.0.1:47924/") || clipboardText() != "http://127.0.0.1:47924/" {
+			t.Errorf("the clipboard holds %q", clipboardText())
+		}
 		tr.Hide()
 		if tr.Visible() {
 			t.Fatal("still visible after Hide")

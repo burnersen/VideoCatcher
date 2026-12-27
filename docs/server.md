@@ -88,7 +88,7 @@ download on your own PC.
 |---|---|
 | `videocatcher-v2 setup status` | What runs, where, and how many addresses are blocked |
 | `videocatcher-v2 setup password` | A new password; every device has to sign in again |
-| `videocatcher-v2 setup update` | The newest version, checked against the checksums of the release |
+| `videocatcher-v2 setup update` | The newest version, checked against the checksums of the release. **Update now** on the page does the same, and with a tick in the settings it happens by itself |
 | `videocatcher-v2 setup back` | The version of before the last update |
 | `videocatcher-v2 setup` | The whole setup again, with your answers as suggestions |
 | `videocatcher-v2 uninstall` | Removes the program; videos and settings stay |
@@ -109,3 +109,6 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
   provider? `journalctl -u caddy` says why there is no certificate.
 - **The service:** `journalctl -u videocatcher-v2`. The program's own log is
   `~/.local/state/videocatcher-v2/videocatcher-v2.log`.
+- The update from the page: the program cannot replace itself, its file belongs to root. It can only ask: an empty file in
+  `/var/lib/videocatcher-v2/requests` makes systemd run the update of the setup, which installs the newest release of
+  VideoCatcher-v2 after checking it, and nothing else.

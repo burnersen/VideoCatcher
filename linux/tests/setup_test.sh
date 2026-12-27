@@ -107,6 +107,20 @@ write_unit >/dev/null
 check "the service runs as the user" "User=me" "$(grep ^User= "$UNIT")"
 check "the service starts as a service" "ExecStart=/usr/local/bin/videocatcher-v2 --service" "$(grep ^ExecStart= "$UNIT")"
 
+# --- the update from the page ----------------------------------------------
+install_update_helper >/dev/null 2>&1
+check "helper: watches the request of the program" "PathExists=/var/lib/videocatcher-v2/requests/update" "$(grep '^PathExists=' "$ROOT/etc/systemd/system/$HELPER_UNIT.path")"
+check "helper: runs only the setup, as helper" "ExecStart=/usr/local/bin/videocatcher-v2 setup helper" "$(grep '^ExecStart=' "$ROOT/etc/systemd/system/$HELPER_UNIT.service")"
+check "helper: a folder for the requests, for the user only" 700 "$(stat -c %a "$HELPER_REQUESTS")"
+fake="$ROOT/fake-setup"
+printf 'echo updated\n' >"$fake"
+: >"$HELPER_REQUESTS/update"
+HELPER_SELF="$fake" helper >/dev/null 2>&1
+check "helper: request gone, outcome ok" "no ok" "$(yes_no test -e "$HELPER_REQUESTS/update") $(cut -d' ' -f2 "$HELPER_RESULT")"
+printf 'printf "  \\033[31m✗ No way.\\033[0m\\n" >&2; exit 1\n' >"$fake"
+(HELPER_SELF="$fake" helper >/dev/null 2>&1) || true
+check "helper: a failure with its reason, without colours" "failed No way." "$(cut -d' ' -f2- "$HELPER_RESULT")"
+
 # --- fail2ban --------------------------------------------------------------
 setup_fail2ban >/dev/null
 check "fail2ban reads the log of the program" "logpath  = /home/me/.local/state/videocatcher-v2/videocatcher-v2.log" "$(grep ^logpath "$F2B_JAIL")"

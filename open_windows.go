@@ -47,9 +47,8 @@ func openFile(path string) error {
 	return nil
 }
 
-// openBrowser opens a page in the default browser. The address is made by
-// this program (single.go, app.go), never by a site.
-func openBrowser(u string) error { return openFile(u) }
+// openDefaultBrowser opens a page in the default browser.
+func openDefaultBrowser(u string) error { return openFile(u) }
 
 // systemDownloads is the user's folder for downloads, also when it was moved
 // to another drive.

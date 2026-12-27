@@ -14,6 +14,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 )
@@ -45,4 +46,27 @@ func clipboardText() string {
 		return "" // empty, or a picture
 	}
 	return string(out)
+}
+
+// Copy puts text into the clipboard, with one of the small programs for it.
+func (t *trayIcon) Copy(text string) bool {
+	tools := [][]string{{"xclip", "-selection", "clipboard"}, {"xsel", "--clipboard", "--input"}}
+	if os.Getenv("WAYLAND_DISPLAY") != "" {
+		tools = append([][]string{{"wl-copy"}}, tools...) // the others reach it through XWayland
+	}
+	for _, c := range tools {
+		p, err := exec.LookPath(c[0])
+		if err != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		cmd := exec.CommandContext(ctx, p, c[1:]...)
+		cmd.Stdin = strings.NewReader(text)
+		err = cmd.Run() // it goes on in the background and holds the text
+		cancel()
+		if err == nil {
+			return true
+		}
+	}
+	return false
 }

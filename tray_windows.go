@@ -6,7 +6,8 @@ package main
 
 // The icon in the notification area, there as long as the program runs, in
 // plain Win32: a hidden window on a thread of its own receives the clicks.
-// Left click opens the page, the right-click menu has "Open" and "Quit".
+// Left click opens the page, the right-click menu has "Open",
+// "Copy the address" and "Quit".
 //
 // Calls from other threads go to that window with SendMessage, so the icon
 // is only ever changed on its own thread, and the caller learns whether it
@@ -85,6 +86,7 @@ const (
 
 	trayCmdOpen = 1
 	trayCmdQuit = 2
+	trayCmdCopy = 3
 )
 
 type notifyIconData struct {
@@ -140,6 +142,7 @@ type trayIcon struct {
 	news    [2]string // title and text of the next balloon (Notify)
 	visible bool
 	onOpen  func()
+	onCopy  func()
 	onQuit  func()
 	done    chan struct{}
 	// TaskbarCreated: Explorer restarted, icons must be added again.
@@ -153,8 +156,8 @@ var (
 	trayWndProc = windows.NewCallback(trayWindowProc)
 )
 
-func newTray(onOpen, onQuit func()) (*trayIcon, error) {
-	t := &trayIcon{onOpen: onOpen, onQuit: onQuit, done: make(chan struct{}),
+func newTray(onOpen, onCopy, onQuit func()) (*trayIcon, error) {
+	t := &trayIcon{onOpen: onOpen, onCopy: onCopy, onQuit: onQuit, done: make(chan struct{}),
 		texts: defaultTrayTexts()}
 	ready := make(chan error, 1)
 	go t.loop(ready)
@@ -359,6 +362,7 @@ func (t *trayIcon) showNews() {
 func (t *trayIcon) menu() {
 	t.mu.Lock()
 	open := windows.StringToUTF16(t.texts.Open)
+	copyText := windows.StringToUTF16(t.texts.Copy)
 	quit := windows.StringToUTF16(t.texts.Quit)
 	t.mu.Unlock()
 	m, _, _ := procCreatePopupMenu.Call()
@@ -367,6 +371,7 @@ func (t *trayIcon) menu() {
 	}
 	defer procDestroyMenu.Call(m)
 	procAppendMenuW.Call(m, mfString, trayCmdOpen, uintptr(unsafe.Pointer(&open[0])))
+	procAppendMenuW.Call(m, mfString, trayCmdCopy, uintptr(unsafe.Pointer(&copyText[0])))
 	procAppendMenuW.Call(m, mfSeparator, 0, 0)
 	procAppendMenuW.Call(m, mfString, trayCmdQuit, uintptr(unsafe.Pointer(&quit[0])))
 	var pt struct{ X, Y int32 }
@@ -376,10 +381,13 @@ func (t *trayIcon) menu() {
 	cmd, _, _ := procTrackPopupMenu.Call(m, tpmReturnCmd|tpmNoNotify|tpmRightBtn, uintptr(pt.X), uintptr(pt.Y), 0, t.hwnd, 0)
 	procPostMessageW.Call(t.hwnd, wmNull, 0, 0)
 	runtime.KeepAlive(open)
+	runtime.KeepAlive(copyText)
 	runtime.KeepAlive(quit)
 	switch cmd {
 	case trayCmdOpen:
 		go t.onOpen()
+	case trayCmdCopy:
+		go t.onCopy()
 	case trayCmdQuit:
 		go t.onQuit()
 	}

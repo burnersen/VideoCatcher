@@ -49,10 +49,18 @@ readonly F2B_JAIL="$ROOT/etc/fail2ban/jail.d/videocatcher-v2.conf"
 readonly MENU_ENTRY="$ROOT/usr/local/share/applications/videocatcher-v2.desktop"
 readonly MENU_ICON="$ROOT/usr/local/share/icons/hicolor/512x512/apps/videocatcher-v2.png"
 readonly LOG_FILE="$ROOT/var/log/videocatcher-v2-setup.log"
+# The update from the page (install_update_helper): the program asks by
+# putting a file into REQUESTS, systemd starts this script as root.
+readonly HELPER_PATH="/var/lib/videocatcher-v2" # as written into the units, and known to the program
+readonly HELPER_DIR="$ROOT$HELPER_PATH"
+readonly HELPER_REQUESTS="$HELPER_DIR/requests"
+readonly HELPER_RESULT="$HELPER_DIR/result"
+readonly HELPER_UNIT="videocatcher-v2-update"
 readonly MARKER="# Managed by VideoCatcher-v2"
 
 # --- The program ---------------------------------------------------------
-readonly RELEASE="${VC2_RELEASE:-https://github.com/burnersen/videocatcher-v2/releases/latest/download}"
+readonly RELEASES="${VC2_RELEASES:-https://github.com/burnersen/videocatcher-v2/releases}"
+RELEASE="$RELEASES/latest/download" # update() names the exact one
 # Where Caddy (or nginx, Apache) hands the requests to: only on this
 # computer, never reachable from outside.
 readonly REMOTE_ADDR="127.0.0.1:47925"
@@ -794,6 +802,7 @@ setup() {
 	choose_password
 	write_settings_of_program
 	setup_fail2ban
+	install_update_helper
 	write_unit
 	case "$VC2_WEB" in
 	caddy) write_caddy ;;
@@ -814,6 +823,17 @@ need_setup() {
 update() {
 	need_setup
 	check_system
+	# The program knows which release is newer, also from one beta to the next.
+	if [[ -z "${VC2_BINARY:-}" ]]; then
+		local tag
+		tag="$("$BIN" newest 2>>"$LOG_FILE")" || die "Could not ask GitHub for the newest version. Nothing was changed."
+		if [[ -z "$tag" ]]; then
+			ok "$("$BIN" -version) is the newest"
+			return 0
+		fi
+		[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-z.]+)?$ ]] || die "The newest version has an odd name. Nothing was changed."
+		RELEASE="$RELEASES/download/$tag"
+	fi
 	install_program
 	# The rest is done by the script inside the new program: a new release
 	# may bring steps this one does not know.
@@ -823,8 +843,69 @@ update() {
 
 finish_update() {
 	need_setup
+	install_update_helper
 	write_unit
 	setup_desktop
+}
+
+# --------------------------------------------------------------------------
+# The update from the page (as in CryptBridge-v2)
+#
+# The program runs as a normal user and its file belongs to root, so it
+# cannot replace itself. It puts an empty file "update" into REQUESTS (the
+# one folder there that belongs to its user), a systemd path unit sees it
+# and starts this script as root with "helper". Nothing in the file is read,
+# so the program can ask for this one thing and nothing else: the newest
+# release of this program, checked. The outcome goes into RESULT.
+
+install_update_helper() {
+	install -d -m 0755 "$HELPER_DIR"
+	install -d -m 0700 "$HELPER_REQUESTS"
+	[[ -n "$ROOT" ]] || chown "$VC2_USER:$VC2_GROUP" "$HELPER_REQUESTS"
+	cat >"$(dirname "$UNIT")/$HELPER_UNIT.path" <<EOF
+$MARKER
+# The page of the program asks for an update by putting this file there.
+[Unit]
+Description=VideoCatcher-v2: update asked for on the page
+
+[Path]
+PathExists=$HELPER_PATH/requests/update
+Unit=$HELPER_UNIT.service
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	cat >"$(dirname "$UNIT")/$HELPER_UNIT.service" <<EOF
+$MARKER
+[Unit]
+Description=VideoCatcher-v2: update, asked for on the page
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=$BIN_PATH setup helper
+EOF
+	[[ -n "$ROOT" ]] && return 0
+	systemctl daemon-reload
+	systemctl enable --now "$HELPER_UNIT.path" >>"$LOG_FILE" 2>&1 || warn "$HELPER_UNIT.path did not start: the update from the page stays off (sudo videocatcher-v2 setup update works)."
+}
+
+# helper: started by systemd for the page. The request goes first (the path
+# unit would start this again), then the work runs as a command of its own,
+# and its outcome is kept for the page: "TIME ok" or "TIME failed REASON".
+helper() {
+	local out state=ok reason=""
+	rm -f "$HELPER_REQUESTS/update"
+	if ! out="$(bash "${HELPER_SELF:-$0}" update 2>&1)"; then
+		state=failed
+		# The line of die, without colours.
+		reason="$(printf '%s\n' "$out" | grep '✗' | tail -n1 | sed -e 's/\x1b\[[0-9;]*m//g' -e 's/^[[:space:]]*✗[[:space:]]*//' | cut -c1-300 || true)"
+	fi
+	printf '%s\n' "$out" >>"$LOG_FILE"
+	printf '%s %s %s\n' "$(date +%s)" "$state" "$reason" >"$HELPER_RESULT.new"
+	chmod 0644 "$HELPER_RESULT.new"
+	mv -f "$HELPER_RESULT.new" "$HELPER_RESULT"
+	[[ "$state" == ok ]] || exit 1
 }
 
 # back: the program of before the last update again; the one of now is
@@ -866,7 +947,12 @@ uninstall() {
 	info "Stays: your videos, and settings, logins and log of the program in the home of ${VC2_USER:-its user}"
 	info "(~/.config/videocatcher-v2, ~/.local/state/videocatcher-v2). Caddy and other programs run on."
 	confirm "Uninstall VideoCatcher-v2?" n || exit 0
-	if [[ -z "$ROOT" ]]; then systemctl disable --now "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true; fi
+	if [[ -z "$ROOT" ]]; then
+		systemctl disable --now "$HELPER_UNIT.path" >>"$LOG_FILE" 2>&1 || true
+		systemctl disable --now "$UNIT_NAME" >>"$LOG_FILE" 2>&1 || true
+	fi
+	rm -f "$(dirname "$UNIT")/$HELPER_UNIT.path" "$(dirname "$UNIT")/$HELPER_UNIT.service"
+	rm -rf "$HELPER_DIR"
 	rm -f "$UNIT" "$F2B_FILTER" "$F2B_JAIL"
 	if [[ -z "$ROOT" ]]; then
 		systemctl daemon-reload || true
@@ -886,7 +972,7 @@ usage() {
 main() {
 	local command="${1:-setup}"
 	case "$command" in
-	setup | update | back | password | status | uninstall) ;;
+	setup | update | helper | back | password | status | uninstall) ;;
 	finish-update) command=finish_update ;;
 	-h | --help | help)
 		usage

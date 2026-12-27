@@ -23,8 +23,10 @@ type config struct {
 	DownloadDir    string          // empty: the default folder (defaultDownloadDir)
 	Parallel       int
 	CheckUpdates   bool
+	AutoUpdate     bool   // install a newer VideoCatcher-v2 by itself (selfupdate.go)
 	Language       string // auto, en, de
 	WatchClipboard bool
+	Browser        string // which one the program opens (browsers.go): "" the default, "none", or an ID
 	LinkTo         string // a page of the user's the top bar leads to, e.g. CryptBridge-v2
 	SpeedPercent   int    // the speed slider, 1 to 100
 	MeasuredSpeed  int64  // bytes per second: 100 % of the slider (speed.go); 0 = not measured yet
@@ -140,10 +142,14 @@ var settings = []setting{
 		}, get: func(c config) string { return strconv.Itoa(c.Parallel) }},
 	{key: "checkUpdatesAtStart", def: "true", comment: "Look for a new yt-dlp at every start (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.CheckUpdates = v }), get: func(c config) string { return onOff(c.CheckUpdates) }},
+	{key: "autoUpdate", def: "false", comment: "Install a newer VideoCatcher-v2 by itself, when nothing is loading and no page is in front (true or false).",
+		apply: boolSetting(func(c *config, v bool) { c.AutoUpdate = v }), get: func(c config) string { return onOff(c.AutoUpdate) }},
 	{key: "language", def: "auto", comment: "Language of the page: auto (like the browser), en, de.",
 		apply: choice([]string{"auto", "en", "de"}, func(c *config, v string) { c.Language = v }), get: func(c config) string { return c.Language }},
 	{key: "watchClipboard", def: "false", comment: "Offer a link as soon as one is copied (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.WatchClipboard = v }), get: func(c config) string { return onOff(c.WatchClipboard) }},
+	{key: "browser", def: "", comment: "The browser the program opens its page in. Empty: the default browser. none: no browser, the address works in every one. Chosen in the settings.",
+		apply: func(c *config, v string) error { c.Browser = v; return nil }, get: func(c config) string { return c.Browser }},
 	{key: "linkTo", def: "", comment: "A page of yours the top bar leads to, e.g. another program on the same server. Empty: none.",
 		apply: func(c *config, v string) (err error) {
 			if v != "" {

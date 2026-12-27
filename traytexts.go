@@ -17,10 +17,16 @@ import (
 // TrayTexts come from the page.
 type TrayTexts struct {
 	Open         string `json:"open"`         // menu: open the page
+	Copy         string `json:"copy"`         // menu: copy the address of the page
 	Quit         string `json:"quit"`         // menu: quit VideoCatcher-v2
 	Running      string `json:"running"`      // tooltip while downloads run, "{n}" is their number
 	BalloonTitle string `json:"balloonTitle"` // at the first start: the program is here from now on
 	BalloonText  string `json:"balloonText"`
+	AddressTitle string `json:"addressTitle"` // the address was copied
+	AddressText  string `json:"addressText"`  // "{a}" is the address
+	// Without a browser to open: the countdown of "when all are done" runs.
+	CountdownTitle string `json:"countdownTitle"`
+	CountdownText  string `json:"countdownText"`
 	// What happened while no page was in front (notify.go): "{d}" downloads
 	// done, "{f}" failed, "{t}" the title of the one that failed.
 	AllDoneTitle string `json:"allDoneTitle"`

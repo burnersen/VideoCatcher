@@ -73,7 +73,8 @@ message, the link and the version, for a bug report.
 | Message | What to do |
 |---|---|
 | No connection to the program. Trying again ... | The page lost its program. It comes back by itself; if not, start VideoCatcher-v2 once more. Downloads do not need the page. |
-| This browser does not know the program yet | The page was opened by its address in a browser that has no key yet. Start VideoCatcher-v2 or click its icon: it opens the page itself. |
+| VideoCatcher-v2 could not see that this browser is yours | The page at its plain address opens only for browsers of the same user. A security program that reads along, or a browser started as another user, hides that. Choose this browser in the settings and click the icon, or start VideoCatcher-v2 again: it opens the page itself. |
+| The update did not work | The old version runs on. The message says why; on a server `sudo videocatcher-v2 setup update` in a terminal does the same. |
 | This can only be changed on the computer itself | A page from another device may not change this. Do it on the server, see [server.md](server.md). |
 | This device cannot play the file | Save it with **To this device**, or load it again with the file format **MP4 that every phone plays**. |
 

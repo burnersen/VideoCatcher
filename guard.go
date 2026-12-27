@@ -17,6 +17,11 @@ package main
 //   - The browser gets the cookie with a ticket in the address the program
 //     opens. A ticket works once and for a minute: what stays in the history
 //     or can be seen in the list of processes opens nothing.
+//   - A browser without the key gets it when it opens the page itself and
+//     belongs to this user: the system says whose program made the
+//     connection (peer_*.go). So the plain address works in every browser
+//     (the user's wish), as a bookmark too. Such a program could read the
+//     file with the key anyway; other users and other web pages stay out.
 //   - Changing requests are POST with JSON from this very page.
 
 import (
@@ -29,6 +34,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -45,6 +51,7 @@ type guard struct {
 	port   int
 	key    string
 	cookie string
+	mine   func(r *http.Request) bool // a program of this user asks (tests set their own)
 
 	mu      sync.Mutex
 	tickets map[string]time.Time
@@ -73,7 +80,29 @@ func loadGuard(keyFile string, port int) (*guard, error) {
 	case err != nil:
 		return nil, fmt.Errorf("read the key of the page: %w", err)
 	}
-	return &guard{port: port, key: key, cookie: fmt.Sprintf("vc2_%d", port), tickets: map[string]time.Time{}}, nil
+	g := &guard{port: port, key: key, cookie: fmt.Sprintf("vc2_%d", port), tickets: map[string]time.Time{}}
+	g.mine = g.fromThisUser
+	return g, nil
+}
+
+// Address is the page as a bookmark: it stays the same.
+func (g *guard) Address() string { return fmt.Sprintf("http://127.0.0.1:%d/", g.port) }
+
+// fromThisUser: the request comes straight from a program of this user. What
+// another program passes on (a proxy) is not from its user.
+func (g *guard) fromThisUser(r *http.Request) bool {
+	for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-Ip", "Via"} {
+		if r.Header.Get(h) != "" {
+			return false
+		}
+	}
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
+	return err == nil && peer.Addr().Unmap().IsLoopback() && sameUser(peer, g.port)
+}
+
+func (g *guard) giveKey(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: g.cookie, Value: g.key, Path: "/", MaxAge: cookieDays * 24 * 3600,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode})
 }
 
 // PageURL is an address that opens the page once, within a minute.
@@ -120,8 +149,7 @@ func (g *guard) wrap(next http.Handler) http.Handler {
 		}
 		if t := r.URL.Query().Get("t"); t != "" && r.Method == http.MethodGet && r.URL.Path == "/" {
 			if g.useTicket(t) {
-				http.SetCookie(w, &http.Cookie{Name: g.cookie, Value: g.key, Path: "/", MaxAge: cookieDays * 24 * 3600,
-					HttpOnly: true, SameSite: http.SameSiteStrictMode})
+				g.giveKey(w)
 			}
 			// Without the ticket in the address. A used one (the page
 			// loaded again) is no harm when the cookie is there.
@@ -133,6 +161,11 @@ func (g *guard) wrap(next http.Handler) http.Handler {
 		if (err != nil || !g.keyOK(c.Value)) && !publicAsset(r) {
 			w.Header().Set("Cache-Control", "no-store")
 			if r.URL.Path == "/" {
+				if r.Method == http.MethodGet && g.mine(r) {
+					g.giveKey(w)
+					next.ServeHTTP(w, r)
+					return
+				}
 				serveClosedDoor(w)
 				return
 			}

@@ -146,13 +146,13 @@ func eventually(t *testing.T, what string, ok func() bool) {
 
 func TestDesktopTrayAndMessages(t *testing.T) {
 	d := startDesktop(t)
-	opened, quit := make(chan bool, 4), make(chan bool, 4)
-	tray, err := newTray(func() { opened <- true }, func() { quit <- true })
+	opened, copied, quit := make(chan bool, 4), make(chan bool, 4), make(chan bool, 4)
+	tray, err := newTray(func() { opened <- true }, func() { copied <- true }, func() { quit <- true })
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tray.Close()
-	tray.SetTexts(TrayTexts{Open: "Seite öffnen", Quit: "Beenden"})
+	tray.SetTexts(TrayTexts{Open: "Seite öffnen", Copy: "Adresse kopieren", Quit: "Beenden"})
 	if err := tray.Show("VideoCatcher-v2", false); err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestDesktopTrayAndMessages(t *testing.T) {
 				ID    int32
 				Props map[string]dbus.Variant
 			}
-			if err := menu.Call("com.canonical.dbusmenu.GetGroupProperties", 0, []int32{1, 2, 3, 4, 5}, []string{}).Store(&all); err != nil {
+			if err := menu.Call("com.canonical.dbusmenu.GetGroupProperties", 0, []int32{1, 2, 3, 4, 5, 6}, []string{}).Store(&all); err != nil {
 				t.Fatal(err)
 			}
 			for _, x := range all {
@@ -195,7 +195,7 @@ func TestDesktopTrayAndMessages(t *testing.T) {
 		})
 		return found
 	}
-	for label, ch := range map[string]chan bool{"Seite öffnen": opened, "Beenden": quit} {
+	for label, ch := range map[string]chan bool{"Seite öffnen": opened, "Adresse kopieren": copied, "Beenden": quit} {
 		if err := menu.Call("com.canonical.dbusmenu.Event", 0, find(label), "clicked", dbus.MakeVariant(""), uint32(0)).Err; err != nil {
 			t.Fatal(err)
 		}

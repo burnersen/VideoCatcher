@@ -37,7 +37,7 @@ function backend(over) {
     calls,
     Initial: async () => ({ version: "1.2.3", settings: { defaults, downloadDir: "", parallel: 2, checkUpdates: true, language: "auto", watchClipboard: false },
       defaultDir: defaults.outputDir, choices, tools: [{ tool: "yt-dlp", state: "ready", version: "2026.10.26", purpose: "downloads" }], jobs: [],
-      speed: { percent: 100, rate: 0, limit: 0, peak: 0, active: true }, afterAll: { action: "none", seconds: 0, waiting: false }, update: "", title: "VideoCatcher-v2", seq: 7, remote: false, canWatch: true, space: { free: 0, total: 0 } }),
+      speed: { percent: 100, rate: 0, limit: 0, peak: 0, active: true }, afterAll: { action: "none", seconds: 0, waiting: false }, update: { version: "", can: true, busy: false, percent: 0 }, address: "http://127.0.0.1:47924/", browsers: [{ id: "firefox", name: "Firefox" }], title: "VideoCatcher-v2", seq: 7, remote: false, canWatch: true, space: { free: 0, total: 0 } }),
     Probe: async (link, pl, ck) => { calls.push(["Probe", link, pl, ck]); return { url: link, title: "Found <b>it</b>", uploader: "Someone", site: "Youtube", duration: 212,
       thumbnail: "https://i.ytimg.com/x.jpg", heights: [1080, 720], formats: [{ id: "137", ext: "mp4", height: 1080, hasVideo: true, hasAudio: false, size: 1000 }],
       subtitles: ["de"], autoSubs: ["en-orig"], probeId: "p1" }; },
@@ -559,14 +559,23 @@ function backend(over) {
     await q.el("add").click();
     check("a new link is added at once", addsOf() === 2);
 
-    // A newer version: the note at the bottom, in the page's language.
-    check("no newer version: no note", q.el("update-note").hidden === true);
-    q.events.update("1.3.0");
-    check("a newer version is named at the bottom", q.el("update-note").hidden === false && q.el("update-note").textContent === "Version 1.3.0 is available");
-    await q.el("update-note").click();
-    check("the note opens the release page", (q.opened[0] || "").endsWith("/releases/tag/v1.3.0"));
+    // A newer version: a note at the top, in the page's language.
+    check("no newer version: no note", q.el("update-banner").hidden === true);
+    b4.InstallUpdate = async () => { b4.calls.push(["InstallUpdate"]); };
+    const newer = (x) => Object.assign({ version: "1.3.0", can: true, busy: false, percent: 0 }, x);
+    q.events.update(newer());
+    check("a newer version is named", q.el("update-banner").hidden === false && q.el("update-text").textContent === "Version 1.3.0 is available");
+    await q.el("update-now").click();
+    check("a click installs it", b4.calls.some((c) => c[0] === "InstallUpdate") && !q.opened.length);
+    q.events.update(newer({ busy: true, percent: 40 }));
+    check("the download is shown, without the button", q.el("update-now").hidden === true && q.el("update-text").textContent.includes("40 %"));
+    q.events.update(newer({ can: false }));
+    await q.el("update-now").click();
+    check("where it cannot be installed the button leads to the release", (q.opened.pop() || "").endsWith("/releases/tag/v1.3.0"));
+    await q.el("update-notes").click();
+    check("what is new: the release page", (q.opened[0] || "").endsWith("/releases/tag/v1.3.0"));
     q.ui.setLanguage("de");
-    check("the note follows the language", q.el("update-note").textContent === "Version 1.3.0 ist da");
+    check("the note follows the language", q.el("update-text").textContent === "Version 1.3.0 ist da");
     const tray = b4.calls.filter((c) => c[0] === "SetTrayTexts").pop()[1];
     check("the tray gets the words for its news", tray.allDoneTitle === "Alle Downloads sind fertig" && tray.allDoneBad.includes("{f}") && tray.failedText === "{t}");
   }
@@ -651,6 +660,7 @@ function backend(over) {
     check("service: a done video opens in the browser", x.ui.jobRow(job({ status: "done", files: ["/v/a.mp4"] })).includes('data-action="play-here"'));
     check("the way to the other program", x.el("link-to").hidden === false && x.el("link-to").href === "https://vault.example.org/" && x.el("link-to").textContent.startsWith("vault.example.org"));
     x.ui.openSettings();
+    check("service: no choice of a browser", x.el("opt-browser").hidden === true);
     check("the link is in the settings", x.el("set-link-to").value === "https://vault.example.org/");
     x.el("set-link-to").value = "";
     await x.ui.saveSettings();

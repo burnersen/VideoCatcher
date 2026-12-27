@@ -520,10 +520,10 @@ func TestSecondStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	opened := ""
-	if _, err := takeOver(a.paths.DataDir, nil, func(u string) error { opened = u; return nil }); err != errAlreadyRuns || opened == "" {
+	if _, err := takeOver(a.paths.DataDir, nil, func(u, _ string) error { opened = u; return nil }); err != errAlreadyRuns || opened == "" {
 		t.Errorf("a plain second start: %v, opened %q", err, opened)
 	}
-	if _, err := takeOver(a.paths.DataDir, []string{"--add", "https://example.org/v"}, func(string) error { t.Error("a page opened"); return nil }); err != errAlreadyRuns {
+	if _, err := takeOver(a.paths.DataDir, []string{"--add", "https://example.org/v"}, func(string, string) error { t.Error("a page opened"); return nil }); err != errAlreadyRuns {
 		t.Errorf("a link: %v", err)
 	}
 	if l := a.queue.List(); len(l) != 1 || l[0].URL != "https://example.org/v" {

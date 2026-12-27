@@ -19,7 +19,9 @@ import (
 )
 
 func defaultTrayTexts() TrayTexts {
-	return TrayTexts{Open: "Open " + displayName, Quit: "Quit", Running: displayName + ": {n} downloads",
+	return TrayTexts{Open: "Open " + displayName, Copy: "Copy the address", Quit: "Quit", BalloonTitle: displayName + " is running",
+		AddressTitle: "Address copied", AddressText: "{a} works in every browser here",
+		CountdownTitle: "All downloads are done", CountdownText: "What you chose for then starts in a moment. Stop it at {a}", Running: displayName + ": {n} downloads",
 		AllDoneTitle: "All downloads are done", AllDoneText: "{d} done", AllDoneBad: "{d} done, {f} failed",
 		FailedTitle: "A download failed", FailedText: "{t}", AddedTitle: "Added to the downloads", CopiedTitle: "Copied link"}
 }

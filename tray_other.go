@@ -34,6 +34,7 @@ type trayIcon struct {
 	conn    *dbus.Conn // for messages; nil: the desktop has no such service
 	shown   map[uint32]bool
 	open    *systray.MenuItem
+	copy    *systray.MenuItem
 	quit    *systray.MenuItem
 	onOpen  func()
 	end     func()
@@ -46,7 +47,7 @@ func hasDesktop() bool { return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND
 // (the user signs out). An icon is no reason to end downloads.
 func noPanic() { recover() }
 
-func newTray(onOpen, onQuit func()) (*trayIcon, error) {
+func newTray(onOpen, onCopy, onQuit func()) (*trayIcon, error) {
 	if !hasDesktop() {
 		return nil, errors.New("no desktop")
 	}
@@ -63,6 +64,7 @@ func newTray(onOpen, onQuit func()) (*trayIcon, error) {
 		systray.SetTooltip(displayName)
 		systray.SetOnTapped(func() { go onOpen() })
 		t.open = systray.AddMenuItem(t.texts.Open, "")
+		t.copy = systray.AddMenuItem(t.texts.Copy, "")
 		systray.AddSeparator()
 		t.quit = systray.AddMenuItem(t.texts.Quit, "")
 		close(ready)
@@ -74,6 +76,11 @@ func newTray(onOpen, onQuit func()) (*trayIcon, error) {
 						return
 					}
 					go onOpen()
+				case _, ok := <-t.copy.ClickedCh:
+					if !ok {
+						return
+					}
+					go onCopy()
 				case _, ok := <-t.quit.ClickedCh:
 					if !ok {
 						return
@@ -128,6 +135,7 @@ func (t *trayIcon) SetTexts(x TrayTexts) {
 	t.texts = x
 	t.mu.Unlock()
 	t.open.SetTitle(x.Open)
+	t.copy.SetTitle(x.Copy)
 	t.quit.SetTitle(x.Quit)
 }
 

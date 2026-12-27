@@ -35,9 +35,9 @@ func xdgOpen(what string) error {
 	return nil
 }
 
-func openBrowser(u string) error  { return xdgOpen(u) }
-func openFile(path string) error  { return xdgOpen(path) }
-func openFolder(dir string) error { return xdgOpen(dir) }
+func openDefaultBrowser(u string) error { return xdgOpen(u) }
+func openFile(path string) error        { return xdgOpen(path) }
+func openFolder(dir string) error       { return xdgOpen(dir) }
 
 // showInFolder asks the file manager to show the file marked in its folder;
 // one that cannot do that opens the folder.

@@ -97,8 +97,12 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: go build -trimpath -ldflags "-X main.version=0.0.1" -o "$RUNNER_TEMP/videocatcher-v2" .
-      - run: bash linux/tests/server.sh "$RUNNER_TEMP/videocatcher-v2"
+      - name: a program and the next version of it
+        run: |
+          for v in 0.0.1 0.0.2; do
+            go build -trimpath -ldflags "-X main.version=$v -X main.appRepo=http://127.0.0.1:8098" -o "$RUNNER_TEMP/videocatcher-v2-$v" .
+          done
+      - run: bash linux/tests/server.sh "$RUNNER_TEMP/videocatcher-v2-0.0.1" "$RUNNER_TEMP/videocatcher-v2-0.0.2"
 
   windows:
     runs-on: windows-latest
