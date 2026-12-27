@@ -24,6 +24,7 @@ readonly PHONES_CONF="$ROOT/etc/wireguard/$PHONES_IF.conf"
 readonly PHONES_REQUEST="$HELPER_REQUESTS/wireguard"
 readonly PHONES_STATE="$HELPER_DIR/wireguard" # only public keys: everyone may read it
 readonly PHONES_UNIT="videocatcher-v2-wireguard"
+readonly PHONES_FORWARD="$ROOT/etc/systemd/system/wg-quick@$PHONES_IF.service.d/videocatcher-v2.conf"
 readonly PHONES_MOST=20
 # What went wrong, for the page (its words are in i18n.js).
 readonly PHONES_NO_PACKAGES=10 PHONES_NO_KERNEL=11 PHONES_NO_PLACE=12 PHONES_TOO_MANY=13
@@ -156,9 +157,20 @@ phones_fail() {
 # phones_running: up, and the server passes things on. Another program that
 # went may have switched that off.
 phones_running() {
+	phones_forward
 	[[ -n "$ROOT" ]] && return 0
 	systemctl is-active --quiet "wg-quick@$PHONES_IF" || systemctl restart "wg-quick@$PHONES_IF"
 	[[ "$(sysctl -n net.ipv4.ip_forward)" == 1 ]] || sysctl -q -w net.ipv4.ip_forward=1
+}
+
+# phones_forward: the server passes things on, also after a start of it.
+# systemd does it: AppArmor on Ubuntu 26.04 keeps wg-quick from it, silently.
+phones_forward() {
+	[[ -f "$PHONES_FORWARD" ]] && return 0
+	mkdir -p "$(dirname "$PHONES_FORWARD")"
+	printf '%s\n[Service]\nExecStartPre=%s -q -w net.ipv4.ip_forward=1\n' "$MARKER" "$(command -v sysctl)" >"$PHONES_FORWARD"
+	chmod 0644 "$PHONES_FORWARD"
+	[[ -n "$ROOT" ]] || systemctl daemon-reload
 }
 
 phones_on() {
@@ -199,7 +211,6 @@ Address = $net.1/24
 ListenPort = $port
 PrivateKey = $key
 MTU = 1280
-PostUp = sysctl -q -w net.ipv4.ip_forward=1
 PostUp = iptables -w -t nat -A POSTROUTING -s $net.0/24 -o $way -j MASQUERADE
 PostUp = iptables -w -I FORWARD -i $PHONES_IF -o $way -j ACCEPT
 PostUp = iptables -w -I FORWARD -i $way -o $PHONES_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
@@ -207,6 +218,7 @@ PostDown = iptables -w -t nat -D POSTROUTING -s $net.0/24 -o $way -j MASQUERADE
 PostDown = iptables -w -D FORWARD -i $PHONES_IF -o $way -j ACCEPT
 PostDown = iptables -w -D FORWARD -i $way -o $PHONES_IF -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 CONF_END
+	phones_forward
 	if [[ -z "$ROOT" ]] && ! systemctl enable --now "wg-quick@$PHONES_IF"; then
 		journalctl -u "wg-quick@$PHONES_IF" --no-pager -n 20 || true
 		phones_off
@@ -289,6 +301,8 @@ phones_off() {
 			sysctl -q -w net.ipv4.ip_forward=0 || true
 		fi
 	fi
-	rm -f "$PHONES_CONF"
+	rm -f "$PHONES_CONF" "$PHONES_FORWARD"
+	rmdir "$(dirname "$PHONES_FORWARD")" 2>/dev/null || true
+	[[ -n "$ROOT" ]] || systemctl daemon-reload
 	ok "WireGuard is off, everything is as before"
 }
