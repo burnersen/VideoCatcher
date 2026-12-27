@@ -781,7 +781,10 @@ function backend(over) {
     x.el("send-quality").value = "720";
     await x.el("send-yes").click();
     const s1 = b9.calls.find((c) => c[0] === "Send");
-    check("sent: the tap downloads it", s1 && s1[1].links.length === 3 && s1[2] === "720" && x.ui.jobs.has("s1") && x.el("send-done").hidden === false);
+    check("sent: the tap downloads it", s1 && s1[1].links.length === 3 && s1[2] === "720" && x.ui.jobs.has("s1") && x.el("send").open === false);
+    check("sent: the page says that it loads", x.el("sent-box").hidden === false && x.el("sent-save").hidden === true);
+    x.events.job({ ...x.ui.jobs.get("s1"), status: "done", files: ["/v/a.mp4"] });
+    check("sent: finished, it is saved from here", x.el("sent-save").hidden === false);
   }
 
   // Outside the program (no Go side): a clear message, not a silent dead window.

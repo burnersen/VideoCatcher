@@ -86,7 +86,10 @@ Object.assign(ui, {
       if (files.length === 1) actions.push(btn("open", "job.play", ' data-index="0"'));
       if (files.length > 0) actions.push(btn("show", "job.show", ' data-index="0"'));
     }
-    if (j.status !== "running") actions.push(btn("remove", "job.remove"));
+    if (j.status !== "running") {
+      const words = esc(t("job.remove"));
+      actions.push(`<button type="button" class="ghost small drop" data-action="remove" data-id="${id}" title="${words}" aria-label="${words}">\u2715</button>`);
+    }
 
     let below = "";
     if (j.status === "confirm") below += `<p class="confirm-text">${esc(t("job.confirm"))} ${esc(clipLong(j.url))}</p>`;
@@ -172,6 +175,12 @@ Object.assign(ui, {
     }
     this.el("jobs-counts").textContent = p > 0 ? t("jobs.countsPaused", { r, w, p }) : r + w > 0 ? t("jobs.counts", { r, w }) : "";
     this.el("retry-failed").hidden = f === 0;
+    // Only the buttons that would do something.
+    this.el("pause-all").hidden = r + w === 0;
+    this.el("resume-all").hidden = p === 0;
+    this.el("clear-done").hidden = ![...this.jobs.values()].some((j) => ["done", "failed", "cancelled"].includes(j.status));
+    this.el("jobs-search").hidden = this.jobs.size < 2 && !this.filter;
+    this.showSent();
   },
 
   // upsertJob changes one row in place; a new job draws the whole list.

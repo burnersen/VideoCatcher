@@ -27,7 +27,7 @@ function fakeElement(id) {
     showModal() { el.open = true; },
     close() { el.open = false; },
     closest() { return null; },
-    focus() {}, pause() {}, load() {}, play() { return Promise.resolve(); },
+    focus() {}, scrollIntoView() {}, pause() {}, load() {}, play() { return Promise.resolve(); },
     removeAttribute(name) { el[name] = ""; },
     classList: { add() {}, remove() {} },
     querySelectorAll() { return el.found || []; },

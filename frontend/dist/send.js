@@ -77,11 +77,13 @@ function readSent(hash) {
 
 Object.assign(ui, {
   sent: null,
+  sentJob: "", // the download that came of it, until the page is left
 
   wireSend(on) {
     on("send-yes", "click", () => this.sendNow());
     on("send-no", "click", () => { this.sent = null; this.el("send").close(); });
-    on("send-back", "click", () => history.back());
+    on("sent-back", "click", () => history.back());
+    on("sent-save", "click", () => this.toDevice(this.sentJob, 0).catch((err) => this.showError(err)));
     on("bookmark-copy", "click", () => this.copyText(bookmarkText(location.origin + "/"), this.el("bookmark-copy")));
     window.addEventListener("hashchange", () => this.takeSent());
   },
@@ -99,8 +101,6 @@ Object.assign(ui, {
     this.el("send-found").textContent = t(s.links.length > 0 ? "send.found" : s.frames.length > 0 ? "send.frame" : "send.page");
     this.fillSelect("send-quality", this.init.choices.quality, (v) => t("q." + v));
     this.el("send-quality").value = this.init.settings.defaults.quality;
-    this.el("send-ask").hidden = false;
-    this.el("send-done").hidden = true;
     if (!this.el("send").open) this.el("send").showModal();
   },
 
@@ -109,15 +109,29 @@ Object.assign(ui, {
     this.clearError("send-error");
     this.el("send-yes").disabled = true;
     try {
-      this.upsertJob(await this.backend().Send(this.sent, this.el("send-quality").value));
+      const job = await this.backend().Send(this.sent, this.el("send-quality").value);
       this.sent = null;
-      this.el("send-ask").hidden = true;
-      this.el("send-done").hidden = false;
+      this.sentJob = job.id;
+      this.el("send").close();
+      if (!this.jobs.has(job.id)) this.upsertJob(job); // else the list knows it better already
+      this.showSent();
+      this.el("sent-box").scrollIntoView({ block: "start" });
     } catch (err) {
       this.showError(err, "send-error");
     } finally {
       this.el("send-yes").disabled = false;
     }
+  },
+
+  // showSent keeps the sent video in view above the list: the user stays
+  // here, and saves it on the phone as soon as it is finished.
+  showSent() {
+    const j = this.jobs.get(this.sentJob);
+    this.el("sent-box").hidden = !j;
+    if (!j) return;
+    const failed = j.status === "failed" || j.status === "cancelled";
+    this.el("sent-text").textContent = t(j.status === "done" ? "sent.done" : failed ? "sent.failed" : "sent.loads");
+    this.el("sent-save").hidden = j.status !== "done" || (j.files || []).length !== 1;
   },
 });
 

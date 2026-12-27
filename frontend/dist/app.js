@@ -323,6 +323,7 @@ const ui = {
       this.el("playlist").value = "all";
     }
     this.fillQuality(m.heights || []);
+    this.el("options-box").open = true; // whoever looks wants to choose
     this.renderFormats(m);
     this.renderSubChips(m);
     this.updateVisibility();
@@ -367,7 +368,23 @@ const ui = {
     if (this.info) this.renderSubChips(this.info);
   },
 
+  // showOptionsLine says the options in a few words, so they can stay folded.
+  showOptionsLine() {
+    const chosen = (id) => { const e = this.el(id); return e.selectedOptions && e.selectedOptions[0] ? e.selectedOptions[0].textContent : ""; };
+    const audio = this.el("quality").value === "audio" && !this.formatId;
+    const folder = this.el("folder").value.split(/[\\/]/).filter(Boolean).pop();
+    this.el("options-line").textContent = [chosen("quality"), chosen(audio ? "audio-format" : "container"), folder].filter(Boolean).join(", ");
+  },
+
+  // toggleMenu: on a phone the buttons at the top are behind one.
+  toggleMenu(open) {
+    this.el("bar").classList[open ? "add" : "remove"]("open");
+    this.menuOpen = open;
+    this.el("menu").ariaExpanded = String(open);
+  },
+
   schedulePreview() {
+    this.showOptionsLine();
     clearTimeout(this.previewTimer);
     this.previewTimer = setTimeout(() => this.preview(), 350);
   },
@@ -442,6 +459,9 @@ const ui = {
 
   renderTools(list) {
     this.tools = list || [];
+    // A phone shows them only when one is not ready, or in its menu.
+    const ready = this.tools.length > 0 && this.tools.every((s) => s.state === "ready");
+    this.el("bar").classList[ready ? "add" : "remove"]("all-ready");
     this.el("tools").innerHTML = this.tools.map((s) => {
       let state = t("tools." + (s.state === "checking" ? "downloading" : s.state));
       if (s.state === "checking") state = t("tools.checking");
@@ -825,11 +845,12 @@ const ui = {
     on("open-log", "click", () => this.backend() && this.backend().OpenFolder("log").catch((err) => this.showError(err)));
     on("check-updates", "click", () => this.checkUpdates());
     on("open-settings", "click", () => this.openSettings());
+    on("menu", "click", () => this.toggleMenu(!this.menuOpen));
+    on("bar-actions", "click", () => this.toggleMenu(false));
     this.wireRepair(on); // repair.js
     this.wirePicker(on); // picker.js
     this.wireDevice(on); // device.js
     this.wireSend(on); // send.js
-    on("send-list", "click", () => this.el("send").close());
     on("set-cancel", "click", () => this.el("settings").close());
     on("set-save", "click", () => this.saveSettings());
     on("clip-use", "click", () => {
@@ -922,6 +943,8 @@ const ui = {
       this.fillSelects();
       this.setOptions(this.init.settings.defaults);
       this.showState();
+      // Where there is room the options are open from the start.
+      this.el("options-box").open = !!globalThis.matchMedia && globalThis.matchMedia("(min-width: 981px) and (min-height: 601px)").matches;
       this.sendTrayTexts();
       this.schedulePreview();
       this.takeSent();

@@ -69,13 +69,14 @@ button {
   font: inherit;
   padding: 7px 14px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--petrol);
   color: var(--petrol-ink);
   cursor: pointer;
   white-space: nowrap;
 }
 button:hover { filter: brightness(1.12); }
+.menu { display: none; }
 button:disabled { opacity: 0.5; cursor: default; filter: none; }
 button.ghost { background: transparent; color: inherit; border-color: var(--line); }
 button.small { padding: 3px 10px; font-size: 13px; }
@@ -90,9 +91,19 @@ input[type="text"], input[type="url"], input[type="number"], select {
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 6px 9px;
+  border-radius: 8px;
+  padding: 7px 10px;
   min-width: 0;
+}
+/* The same arrow in every browser. */
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 30px;
+  text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 15px center, right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
 }
 input[readonly] { color: var(--muted); }
 .check { display: flex; align-items: center; gap: 7px; margin: 5px 0; cursor: pointer; }
@@ -138,6 +149,7 @@ input[readonly] { color: var(--muted); }
   padding: 0 var(--right) 0 var(--left);
 }
 .catch {
+  background: var(--surface);
   padding: 18px 20px 20px;
   border-right: 1px solid var(--line);
   overflow-y: auto;
@@ -172,9 +184,7 @@ input[readonly] { color: var(--muted); }
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px 14px;
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  margin-top: 14px;
 }
 .opt { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .opt > label:first-child { font-size: 12.5px; color: var(--muted); }
@@ -187,22 +197,33 @@ input[readonly] { color: var(--muted); }
 .chip.on { background: var(--signal); color: var(--signal-ink); border-color: transparent; }
 .extras summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
 .extras-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; margin-top: 8px; }
-.add-row { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.go-row { display: flex; gap: 8px; margin-top: 10px; }
+.go-row .primary { flex: 1; }
+#add-status:not(:empty) { margin-top: 8px; font-size: 13px; }
+.options-box { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+.options-box > summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.options-box[open] > summary .muted { display: none; }
 
 /* --- downloads: the loud part --- */
 .jobs { container: jobs / inline-size; display: flex; flex-direction: column; min-height: 0; padding: 18px 22px; }
 .jobs-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
 #jobs-counts { white-space: nowrap; }
 .jobs-head .spacer { flex: 1; }
-.jobs-head .search { flex: 0 1 150px; min-width: 110px; padding: 3px 8px; font-size: 13px; }
-#jobs-empty { margin-top: 8px; max-width: 46ch; }
+.jobs-head .search { flex: 0 1 190px; min-width: 110px; padding: 3px 8px; font-size: 13px; }
+#jobs-empty { max-width: none; margin: 8px 0 0; padding: 34px 20px; border: 1px dashed var(--line); border-radius: 10px; text-align: center; }
+/* the video that was just sent from a phone */
+.sent-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; padding: 12px 14px; border: 1px solid var(--signal); border-radius: 10px; background: var(--surface); scroll-margin-top: 12px; }
+.sent-box p { flex: 1 1 220px; font-weight: 600; }
 .job-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .job {
   display: grid;
   grid-template-columns: 92px minmax(0, 1fr) auto; /* room for "100%" */
   gap: 2px 14px;
-  padding: 12px 0 13px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  padding: 12px 14px 13px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 .job .pct {
   grid-row: 1 / span 3;
@@ -244,7 +265,8 @@ input[readonly] { color: var(--muted); }
 .job .error-text { grid-column: 2 / -1; margin-top: 6px; color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
 .job .error-text b { display: block; }
 .job .confirm-text { grid-column: 2 / -1; margin-top: 6px; font-size: 13px; overflow-wrap: anywhere; }
-.job.confirm { background: linear-gradient(90deg, rgba(242, 183, 5, 0.16), transparent 70%); }
+.job.confirm { border-color: var(--signal); }
+.job .drop { color: var(--muted); padding-left: 9px; padding-right: 9px; }
 .job details { grid-column: 2 / -1; margin-top: 4px; font-size: 12px; color: var(--muted); }
 .job details pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0 0; font: 12px/1.4 Consolas, monospace; }
 .job.paused .pct { color: var(--muted); }
@@ -371,7 +393,8 @@ button.danger, button.ghost.danger { background: var(--bad); color: var(--surfac
   .job .title { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-width: 980px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
+  .layout { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 0; }
+  .catch, .jobs { padding: 18px calc(20px + var(--right)) 18px calc(20px + var(--left)); }
   .catch { border-right: 0; border-bottom: 1px solid var(--line); }
   .bar { flex-wrap: wrap; gap: 8px 12px; }
   .tools { order: 3; flex-basis: 100%; gap: 4px 12px; }
@@ -381,6 +404,10 @@ button.danger, button.ghost.danger { background: var(--bad); color: var(--surfac
 /* A finger, whatever way the phone is held: buttons it can hit, and fields
    large enough that iOS does not zoom in when they are tapped. */
 @media (pointer: coarse), (max-width: 700px) {
+  button, input[type="text"], input[type="url"], input[type="number"], select { min-height: 44px; }
+  button.small { min-height: 38px; }
+  .job .host, .job .file { min-height: 0; }
+  .check input { width: 20px; height: 20px; flex: none; }
   input[type="text"], input[type="url"], input[type="number"], select, #link, .jobs-head .search, .jobs-tools select { font-size: 16px; }
   button.small { padding: 7px 12px; }
 }
@@ -392,21 +419,27 @@ button.danger, button.ghost.danger { background: var(--bad); color: var(--surfac
   .job .pct { font-size: 22px; }
   .job .title { white-space: normal; overflow-wrap: anywhere; }
   .job .actions { grid-column: 1 / -1; grid-row: 4; justify-content: flex-start; max-width: none; margin-top: 8px; }
+  .job { padding-right: 12px; }
+  .job .drop { margin-left: auto; min-width: 40px; }
 }
 
 /* A phone held upright. */
 @media (max-width: 700px) {
   .bar { padding: calc(8px + env(safe-area-inset-top)) calc(14px + var(--right)) 8px calc(14px + var(--left)); }
   .tagline { display: none; }
-  .catch, .jobs { padding: 14px; }
-  .catch > .link-row { flex-wrap: wrap; }
-  .catch > .link-row input { flex-basis: 100%; }
-  .catch > .link-row button { flex: 1; }
+  .wordmark { font-size: 20px; }
+  .menu { display: block; margin-left: auto; }
+  .bar.all-ready:not(.open) .tools, .bar:not(.open) .bar-actions { display: none; }
+  .bar-actions { order: 2; flex-basis: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .bar-actions > * { width: 100%; white-space: normal; text-align: center; }
+  .catch, .jobs { padding: 14px calc(14px + var(--right)) 14px calc(14px + var(--left)); }
   .info { grid-template-columns: 104px 1fr; }
   .thumb { width: 104px; }
-  .jobs-head .search { flex-basis: 100%; }
+  .jobs-head .search { flex-basis: 100%; order: 9; }
   .speed { margin-left: 0; flex-basis: 100%; }
   .speed input[type="range"] { flex: 1; }
   .settings { padding: 16px; }
   .dialog-actions { flex-wrap: wrap; }
+  .log { padding: 8px 14px; }
+  .foot { padding: 3px 14px 6px; }
 }
