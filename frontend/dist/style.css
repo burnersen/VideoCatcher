@@ -23,6 +23,9 @@
   --bad-bg: #fbebe7;
   --focus: #1d7fd6;
   --num: "Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate", "Ubuntu Condensed", "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  /* What the camera of a phone on its side takes away. */
+  --left: env(safe-area-inset-left, 0px);
+  --right: env(safe-area-inset-right, 0px);
   --text: "Segoe UI Variable Text", "Segoe UI", system-ui, "Ubuntu", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -43,6 +46,7 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* the iPhone enlarges some texts on its side */
 body {
   margin: 0;
   display: grid;
@@ -100,7 +104,7 @@ input[readonly] { color: var(--muted); }
   display: flex;
   align-items: center;
   gap: 20px;
-  padding: 10px 20px;
+  padding: calc(10px + env(safe-area-inset-top)) calc(20px + var(--right)) 10px calc(20px + var(--left));
   background: var(--petrol);
   color: var(--petrol-ink);
 }
@@ -119,7 +123,7 @@ input[readonly] { color: var(--muted); }
 
 .banner {
   display: flex; align-items: center; gap: 10px;
-  padding: 7px 20px;
+  padding: 7px calc(20px + var(--right)) 7px calc(20px + var(--left));
   background: var(--signal);
   color: var(--signal-ink);
 }
@@ -131,6 +135,7 @@ input[readonly] { color: var(--muted); }
   display: grid;
   grid-template-columns: minmax(400px, 470px) minmax(0, 1fr);
   min-height: 0;
+  padding: 0 var(--right) 0 var(--left);
 }
 .catch {
   padding: 18px 20px 20px;
@@ -185,7 +190,7 @@ input[readonly] { color: var(--muted); }
 .add-row { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
 
 /* --- downloads: the loud part --- */
-.jobs { display: flex; flex-direction: column; min-height: 0; padding: 18px 22px; }
+.jobs { container: jobs / inline-size; display: flex; flex-direction: column; min-height: 0; padding: 18px 22px; }
 .jobs-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
 #jobs-counts { white-space: nowrap; }
 .jobs-head .spacer { flex: 1; }
@@ -274,7 +279,7 @@ input[readonly] { color: var(--muted); }
 }
 
 /* --- activity log --- */
-.log { border-top: 1px solid var(--line); background: var(--surface); padding: 6px 20px; font-size: 12.5px; }
+.log { border-top: 1px solid var(--line); background: var(--surface); padding: 6px calc(20px + var(--right)) 6px calc(20px + var(--left)); font-size: 12.5px; }
 .log summary { cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-actions { margin: 4px 0; }
 .log-list { list-style: none; margin: 0; padding: 0; max-height: 150px; overflow-y: auto; }
@@ -283,7 +288,7 @@ input[readonly] { color: var(--muted); }
 .log-list .lvl-warn { color: #a76c00; }
 .log-list .lvl-error { color: var(--bad); }
 .log-list .lvl-ok { color: var(--ok); }
-.foot { padding: 3px 20px 6px; font-size: 11.5px; color: var(--muted); }
+.foot { padding: 3px calc(20px + var(--right)) 6px calc(20px + var(--left)); font-size: 11.5px; color: var(--muted); }
 
 /* --- settings --- */
 .settings {
@@ -327,7 +332,7 @@ input[readonly] { color: var(--muted); }
 button.small.main { background: var(--petrol); }
 button.danger, button.ghost.danger { background: var(--bad); color: var(--surface); border-color: transparent; }
 .dialog-actions .spacer { flex: 1; }
-.settings { max-height: 92vh; overflow-y: auto; }
+.settings { max-height: 92vh; max-height: 92dvh; overflow-y: auto; }
 .part { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .part summary { cursor: pointer; font-weight: 600; }
 .part > * + * { margin-top: 8px; }
@@ -356,37 +361,52 @@ button.danger, button.ghost.danger { background: var(--bad); color: var(--surfac
 .ended { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: var(--bg); text-align: center; }
 .ended h2 { font: 600 26px/1.2 var(--num); margin-bottom: 8px; }
 
+/* The page scrolls as a whole when it is one column, and when it is low: a
+   phone on its side is wide, but only some 350 pixels high. Two lists that
+   each scroll in what the bars leave had no height at all there. */
+@media (max-width: 980px), (max-height: 600px) {
+  html, body { height: auto; }
+  body { min-height: 100vh; min-height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
+  .catch, .job-list { overflow: visible; }
+  .job .title { white-space: normal; overflow-wrap: anywhere; }
+}
 @media (max-width: 980px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .catch { border-right: 0; border-bottom: 1px solid var(--line); }
-}
-
-/* A phone: everything below each other, the page scrolls as a whole, and
-   fields are large enough that iOS does not zoom in when they are tapped. */
-@media (max-width: 700px) {
-  html, body { height: auto; }
-  body { min-height: 100dvh; padding-bottom: env(safe-area-inset-bottom); }
-  .bar { flex-wrap: wrap; gap: 8px 12px; padding: calc(8px + env(safe-area-inset-top)) 14px 8px; }
-  .tagline { display: none; }
+  .bar { flex-wrap: wrap; gap: 8px 12px; }
   .tools { order: 3; flex-basis: 100%; gap: 4px 12px; }
   .bar-actions { margin-left: auto; }
-  #check-updates { display: none; }
-  .catch, .jobs { padding: 14px; overflow: visible; }
-  .job-list { overflow: visible; }
-  input[type="text"], input[type="url"], input[type="number"], select, #link { font-size: 16px; }
+}
+
+/* A finger, whatever way the phone is held: buttons it can hit, and fields
+   large enough that iOS does not zoom in when they are tapped. */
+@media (pointer: coarse), (max-width: 700px) {
+  input[type="text"], input[type="url"], input[type="number"], select, #link, .jobs-head .search, .jobs-tools select { font-size: 16px; }
+  button.small { padding: 7px 12px; }
+}
+
+/* Little room for the downloads: the buttons go below the title, or they
+   leave it none. */
+@container jobs (max-width: 760px) {
+  .job { grid-template-columns: 62px minmax(0, 1fr); gap: 2px 10px; }
+  .job .pct { font-size: 22px; }
+  .job .title { white-space: normal; overflow-wrap: anywhere; }
+  .job .actions { grid-column: 1 / -1; grid-row: 4; justify-content: flex-start; max-width: none; margin-top: 8px; }
+}
+
+/* A phone held upright. */
+@media (max-width: 700px) {
+  .bar { padding: calc(8px + env(safe-area-inset-top)) calc(14px + var(--right)) 8px calc(14px + var(--left)); }
+  .tagline { display: none; }
+  .catch, .jobs { padding: 14px; }
   .catch > .link-row { flex-wrap: wrap; }
   .catch > .link-row input { flex-basis: 100%; }
   .catch > .link-row button { flex: 1; }
   .info { grid-template-columns: 104px 1fr; }
   .thumb { width: 104px; }
-  button.small { padding: 7px 12px; }
   .jobs-head .search { flex-basis: 100%; }
   .speed { margin-left: 0; flex-basis: 100%; }
   .speed input[type="range"] { flex: 1; }
-  .job { grid-template-columns: 62px minmax(0, 1fr); gap: 2px 10px; }
-  .job .pct { font-size: 22px; }
-  .job .title { white-space: normal; overflow-wrap: anywhere; }
-  .job .actions { grid-column: 1 / -1; grid-row: 4; justify-content: flex-start; max-width: none; margin-top: 8px; }
   .settings { padding: 16px; }
   .dialog-actions { flex-wrap: wrap; }
 }
