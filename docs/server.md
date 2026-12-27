@@ -84,7 +84,8 @@ site with the address of the server, for example through an SSH tunnel to it.
 
 Besides the tick in the extension there are two ways, both kept on the server only:
 
-- **A `cookies.txt`** of the site, added under **Settings**, **Logins of sites**. It is used for that site only.
+- **The cookies of the site** in the Netscape format, pasted as text (or added as a `cookies.txt`) under
+  **Settings**, **Logins of sites**. On an iPhone an app such as Cookie Editor copies them. It is used for that site only.
 - **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*
   (More options), then tick **Use the current download options as default** in the **Settings**, so it counts for
   videos from the phone too. VideoCatcher-v2 runs as the same user and reads the logins anew for each download;

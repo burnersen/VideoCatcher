@@ -27,6 +27,7 @@ Object.assign(ui, {
     on("sign-out", "click", () => this.signOut());
     on("old-settings", "click", () => this.takeOldSettings());
     on("login-file", "change", () => this.saveLogins());
+    on("login-form", "submit", (e) => this.pasteLogins(e));
     on("login-list", "click", (e) => {
       const b = e.target && e.target.closest ? e.target.closest("[data-site]") : null;
       if (!b) return null;
@@ -180,6 +181,20 @@ Object.assign(ui, {
     const text = await file.text();
     input.value = "";
     return this.showLogins(this.backend().SaveLogins(text));
+  },
+
+  // pasteLogins: the same from the clipboard. What was pasted goes from the
+  // page as soon as it is kept; after an error it stays, to be put right.
+  async pasteLogins(e) {
+    e.preventDefault();
+    const field = this.el("login-text");
+    if (!field.value.trim()) {
+      field.focus();
+      return null;
+    }
+    const answer = this.backend().SaveLogins(field.value);
+    await this.showLogins(answer);
+    return answer.then(() => { field.value = ""; }, () => {}); // showLogins has said what went wrong
   },
 
   // --- the program itself ---

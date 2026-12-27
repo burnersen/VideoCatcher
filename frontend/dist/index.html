@@ -247,6 +247,11 @@
       <p class="hint-small" data-i18n="login.hint"></p>
       <ul id="login-list" class="login-list"></ul>
       <input id="login-file" type="file" accept=".txt,text/plain" class="file-input" aria-labelledby="login-pick">
+      <form id="login-form" class="login-paste">
+        <label for="login-text" data-i18n="login.paste"></label>
+        <textarea id="login-text" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="# Netscape HTTP Cookie File"></textarea>
+        <button type="submit" id="login-take" data-i18n="login.take"></button>
+      </form>
       <label id="login-pick" for="login-file" class="as-button" data-i18n="login.add"></label>
       <section id="login-error" class="notice error" role="alert" hidden>
         <p id="login-error-msg" class="msg"></p>

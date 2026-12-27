@@ -158,7 +158,7 @@ An invalid value is reported in the activity log, and its default is used instea
 
 **Logins from the browser:** for videos you only see when logged in, log in to the site in your browser and choose that browser under **More options**. This is off until you choose it. VideoCatcher-v2 then reads the cookies of that browser anew for each download, also from an open Firefox and also logins without "stay signed in"; yt-dlp gets them in a copy that is deleted afterwards, and each site is sent only its own. To use it for everything, also for videos sent from a phone, tick **Use the current download options as default** in the **Settings**. Firefox works best; Chrome and Edge often lock their cookies on Windows, then close the browser completely and try again.
 
-**Logins from a file:** under **Settings**, **Logins of sites**, add a `cookies.txt` of a site you are signed in to. It is used for that site only, never shown again, and deleted with one click. It is as good as a password: do not leave the file lying around. Some sites tie a login to an internet address; then sign in from the computer VideoCatcher-v2 runs on.
+**Logins as text or from a file:** under **Settings**, **Logins of sites**, paste the cookies of a site you are signed in to (Netscape format, as an app such as Cookie Editor copies them on an iPhone), or add them as a `cookies.txt`. It is used for that site only, never shown again, and deleted with one click. It is as good as a password: do not leave the file or the text lying around. Some sites tie a login to an internet address; then sign in from the computer VideoCatcher-v2 runs on.
 
 ## 📁 Where its files live
 
