@@ -140,6 +140,7 @@
   }
 
   let box = null;
+  let go = null; // the link of the button
   let closed = false; // by the user, until the page is loaded again
   function show() {
     const yes = !closed && !locked && (video || players.size > 0 || usable().length > 0);
@@ -148,6 +149,16 @@
       box = null;
     }
     if (yes && !box && document.documentElement) build();
+    aim();
+  }
+
+  // aim: the link says all it has to at any time, not only once it is tapped.
+  // Many sites catch every tap for their adverts, and the button never hears
+  // of its own; the browser still opens the link as it stands there.
+  function aim() {
+    if (!box) return;
+    const to = target();
+    if (go.href !== to) go.href = to;
   }
 
   // The button lives in a tree of its own, so no rule of the page reaches it.
@@ -166,11 +177,10 @@
     for (const [k, v] of Object.entries({ all: "initial", position: "fixed", "z-index": "2147483647", right: "calc(12px + env(safe-area-inset-right, 0px))",
       bottom: "calc(16px + env(safe-area-inset-bottom, 0px))", display: "flex", "align-items": "center", background: "#0f4c5c",
       "border-radius": "22px", "box-shadow": "0 2px 12px rgba(0,0,0,.35)" })) s.setProperty(k, v, "important");
-    const go = make("a", de ? "An meinen Server" : "To my server", { padding: "0 4px 0 18px", display: "flex", alignItems: "center" });
+    go = make("a", de ? "An meinen Server" : "To my server", { padding: "0 4px 0 18px", display: "flex", alignItems: "center" });
     go.target = "_blank";
     go.rel = "noopener noreferrer"; // the site gets no hold of the new tab
-    go.href = vcHome;
-    go.addEventListener("click", (e) => { e.stopPropagation(); go.href = target(); });
+    go.addEventListener("click", (e) => { e.stopPropagation(); aim(); });
     const no = make("button", "\u00d7", { width: "44px", fontSize: "22px", opacity: ".8" });
     no.setAttribute("aria-label", de ? "Ausblenden" : "Hide");
     no.addEventListener("click", (e) => { e.stopPropagation(); closed = true; show(); });
