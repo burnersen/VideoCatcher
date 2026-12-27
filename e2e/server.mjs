@@ -135,6 +135,9 @@ export async function throughButton({ chromium, program, site, look }) {
       await sleep(2500); // the user looks at the video first
       const before = new Set(program.jobs().map((j) => j.id));
       const opened = phone.waitForEvent("page", { timeout: 10000 });
+      // Many sites catch every tap for themselves (to open adverts): the
+      // button must work without hearing of its own.
+      await tab.evaluate(() => { for (const n of ["touchstart", "pointerdown", "click"]) window.addEventListener(n, (e) => e.stopImmediatePropagation(), true); });
       await tab.touchscreen.tap(at[0] + 60, at[1] + 22);
       const there = await opened;
       await there.waitForSelector("#send[open]", { timeout: 15000 });
