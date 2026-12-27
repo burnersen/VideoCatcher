@@ -256,33 +256,55 @@
     <details id="remote-settings" class="part" hidden>
       <summary data-i18n="bm.title"></summary>
       <p class="hint-small" data-i18n="bm.hint"></p>
-      <h3 data-i18n="sc.title"></h3>
-      <button id="shortcut-copy" type="button" class="small" data-i18n="sc.copy"></button>
-      <ol class="steps">
-        <li data-i18n="sc.step1"></li>
-        <li data-i18n="sc.step2"></li>
-        <li data-i18n="sc.step3"></li>
-        <li data-i18n="sc.step4"></li>
-        <li data-i18n="sc.step5"></li>
-        <li data-i18n="sc.step6"></li>
-      </ol>
-      <h3 data-i18n="sa.title"></h3>
-      <p class="hint-small" data-i18n="sa.hint"></p>
-      <button id="shared-copy" type="button" class="small" data-i18n="sa.copy"></button>
-      <ol class="steps">
-        <li data-i18n="sa.step1"></li>
-        <li data-i18n="sa.step2"></li>
-        <li data-i18n="sa.step3"></li>
-        <li data-i18n="sa.step4"></li>
-      </ol>
-      <h3 data-i18n="bm.other"></h3>
-      <button id="bookmark-copy" type="button" class="small" data-i18n="bm.copy"></button>
-      <ol class="steps">
-        <li data-i18n="bm.step1"></li>
-        <li data-i18n="bm.step2"></li>
-        <li data-i18n="bm.step3"></li>
-        <li data-i18n="bm.step4"></li>
-      </ol>
+      <details class="way" name="way">
+        <summary data-i18n="sc.title"></summary>
+        <ol class="steps">
+          <li><span data-i18n="sc.step1"></span></li>
+          <li><span data-i18n="sc.step2"></span>
+            <button id="shortcut-copy" type="button" class="small" data-i18n="sc.copy"></button></li>
+          <li><span data-i18n="sc.step3"></span></li>
+          <li><span data-i18n="sc.step4"></span></li>
+          <li><span data-i18n="sc.step5"></span></li>
+          <li><span data-i18n="sc.step6"></span></li>
+          <li><span data-i18n="sc.step7"></span></li>
+        </ol>
+        <p class="hint-small" data-i18n="sc.looks"></p>
+        <ol class="flow">
+          <li data-i18n="sc.flow1"></li>
+          <li data-i18n="sc.flow2"></li>
+          <li data-i18n="sc.flow3"></li>
+        </ol>
+      </details>
+      <details class="way" name="way">
+        <summary data-i18n="sa.title"></summary>
+        <p class="hint-small" data-i18n="sa.hint"></p>
+        <ol class="steps">
+          <li><span data-i18n="sa.step1"></span>
+            <button id="shared-copy" type="button" class="small" data-i18n="sa.copy"></button></li>
+          <li><span data-i18n="sa.step2"></span></li>
+          <li><span data-i18n="sa.step3"></span></li>
+          <li><span data-i18n="sa.step4"></span></li>
+          <li><span data-i18n="sa.step5"></span></li>
+          <li><span data-i18n="sa.step6"></span></li>
+          <li><span data-i18n="sa.step7"></span></li>
+        </ol>
+        <p class="hint-small" data-i18n="sc.looks"></p>
+        <ol class="flow">
+          <li data-i18n="sa.flow1"></li>
+          <li data-i18n="sa.flow2"></li>
+          <li data-i18n="sa.flow3"></li>
+        </ol>
+      </details>
+      <details class="way" name="way">
+        <summary data-i18n="bm.other"></summary>
+        <ol class="steps">
+          <li><span data-i18n="bm.step1"></span>
+            <button id="bookmark-copy" type="button" class="small" data-i18n="bm.copy"></button></li>
+          <li><span data-i18n="bm.step2"></span></li>
+          <li><span data-i18n="bm.step3"></span></li>
+          <li><span data-i18n="bm.step4"></span></li>
+        </ol>
+      </details>
       <p class="hint-small" data-i18n="bm.limits"></p>
     </details>
     <details class="part">
@@ -349,10 +371,12 @@
   </dialog>
 
   <dialog id="play" class="settings play">
-    <h2 id="play-title"></h2>
+    <div class="play-head">
+      <h2 id="play-title"></h2>
+      <button id="play-close" type="button" class="ghost" data-i18n="rp.close"></button>
+    </div>
     <video id="play-video" controls playsinline></video>
     <p id="play-hint" class="notice error" data-i18n="play.cannot" hidden></p>
-    <div class="dialog-actions"><button id="play-close" type="button" class="ghost" data-i18n="rp.close"></button></div>
   </dialog>
 
   <dialog id="send" class="settings send">

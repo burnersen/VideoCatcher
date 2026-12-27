@@ -784,6 +784,7 @@ function backend(over) {
     let given = "";
     vm.runInNewContext(p0.shortcutText("https://videos.example.org/"), { window: win, document: win.document, location: there, navigator: { language: "de-DE", userAgent: "Mozilla/5.0 (iPhone)" }, URL, completion: (x) => { given = x; } });
     check("the shortcut hands over the same address and stays on the page", given === loc.href && there.href.startsWith("https://site.example/"), given);
+    check("nothing in the address ends it early for the Shortcuts app", /^https:\/\/videos\.example\.org\/#send=[\w.%-]+$/.test(given), given);
     const sent = p0.readSent(loc.href.slice(loc.href.indexOf("#")));
     check("the bookmark goes to the page", loc.href.startsWith("https://videos.example.org/#send="), loc.href);
     check("streams come first, then files, then inner frames", JSON.stringify(sent.links) === JSON.stringify(["https://cdn.example/master.m3u8", "https://cdn.example/a.mp4", "https://cdn.example/in.m3u8?a=1&b=2"]), sent.links);
