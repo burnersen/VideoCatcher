@@ -79,7 +79,7 @@ Object.assign(ui, {
     if (j.status === "paused") actions.push(btn("resume", "job.resume"), btn("cancel", "job.stop"));
     if (j.status === "confirm") actions.push(btn("confirm", "job.yes"), btn("cancel", "job.stop"));
     if (j.status === "failed" || j.status === "cancelled") actions.push(btn("retry", "job.retry"));
-    if (this.remote && j.status === "done") {
+    if (this.away && j.status === "done") {
       if (files.length === 1) actions.push(btn("to-device", "job.toDevice", ' data-index="0"').replace("ghost small", "small main"), btn("play-here", "job.play", ' data-index="0"'));
       if (files.length > 0) actions.push(btn("delete-files", "job.delete"));
     } else if (j.status === "done") {
@@ -99,7 +99,7 @@ Object.assign(ui, {
       // folder, when it is no video or audio file); on another device it
       // is saved there.
       const rows = files.slice(0, maxFilesShown).map((f, i) =>
-        `<li><button type="button" class="file" data-action="${this.remote ? "to-device" : "open"}" data-id="${id}" data-index="${i}" title="${esc(f)}">${esc(fileName(f))}</button></li>`);
+        `<li><button type="button" class="file" data-action="${this.away ? "to-device" : "open"}" data-id="${id}" data-index="${i}" title="${esc(f)}">${esc(fileName(f))}</button></li>`);
       below += `<details class="files"><summary>${esc(t("job.files", { n: files.length }))}</summary><ul>${rows.join("")}</ul></details>`;
     }
     const hasDetails = (j.details || []).length > 0 && (j.status === "failed" || j.status === "done");

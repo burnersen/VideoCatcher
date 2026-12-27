@@ -635,6 +635,30 @@ function backend(over) {
     check("picker: the new folder is taken", x.el("folder").value === defaults.outputDir + "/Films", x.el("folder").value);
   }
 
+  // The page on a server's own desktop: the program runs as a service and
+  // cannot open anything there, the browser can.
+  {
+    const b = backend();
+    const first = b.Initial;
+    b.Initial = async () => { const i = await first(); return Object.assign(i, { service: true, settings: Object.assign({}, i.settings, { linkTo: "https://vault.example.org/" }) }); };
+    b.OldSettings = b.Autostart = async () => false;
+    b.Logins = async () => [];
+    b.SaveSettings = async (v) => { b.calls.push(["SaveSettings", v]); };
+    const x = loadPage(b);
+    await x.docListeners.DOMContentLoaded();
+    check("service: no folder, no end of the program", ["open-folder", "open-log", "opt-autostart", "quit"].every((id) => x.el(id).hidden === true));
+    check("service: the settings of the computer stay", x.el("local-settings").hidden === false && x.el("sign-out").hidden === true);
+    check("service: a done video opens in the browser", x.ui.jobRow(job({ status: "done", files: ["/v/a.mp4"] })).includes('data-action="play-here"'));
+    check("the way to the other program", x.el("link-to").hidden === false && x.el("link-to").href === "https://vault.example.org/" && x.el("link-to").textContent.startsWith("vault.example.org"));
+    x.ui.openSettings();
+    check("the link is in the settings", x.el("set-link-to").value === "https://vault.example.org/");
+    x.el("set-link-to").value = "";
+    await x.ui.saveSettings();
+    check("an empty link takes it away", x.el("link-to").hidden === true && b.calls.some((c) => c[0] === "SaveSettings" && c[1].linkTo === ""));
+    x.ui.renderLinkTo("javascript:alert(1)");
+    check("only a web address becomes a link", x.el("link-to").hidden === true);
+  }
+
   // The page on another device: save there, play there, delete after asking.
   {
     const b7 = backend();

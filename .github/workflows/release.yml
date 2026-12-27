@@ -113,7 +113,11 @@ jobs:
           AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
         run: |
           set -euo pipefail
-          node extension/build.js "$NUMERIC"
+          # Mozilla signs a version only once, and a version has no "-beta":
+          # 1.0.0-beta.2 becomes 0.100.2, which 1.0.0 then replaces.
+          ext="$NUMERIC"
+          case "$VERSION" in *-*) ext="0.100.${VERSION##*.}"; [[ "$ext" =~ ^[0-9.]+$ ]] || ext=0.100.0 ;; esac
+          node extension/build.js "$ext"
           npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
           (cd extension/dist/chromium && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-v2-extension-chromium.zip" .)
           (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-v2-extension-firefox.zip" .)

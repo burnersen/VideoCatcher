@@ -25,6 +25,7 @@ type config struct {
 	CheckUpdates   bool
 	Language       string // auto, en, de
 	WatchClipboard bool
+	LinkTo         string // a page of the user's the top bar leads to, e.g. CryptBridge-v2
 	SpeedPercent   int    // the speed slider, 1 to 100
 	MeasuredSpeed  int64  // bytes per second: 100 % of the slider (speed.go); 0 = not measured yet
 	Port           int    // of the page on this computer
@@ -143,6 +144,14 @@ var settings = []setting{
 		apply: choice([]string{"auto", "en", "de"}, func(c *config, v string) { c.Language = v }), get: func(c config) string { return c.Language }},
 	{key: "watchClipboard", def: "false", comment: "Offer a link as soon as one is copied (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.WatchClipboard = v }), get: func(c config) string { return onOff(c.WatchClipboard) }},
+	{key: "linkTo", def: "", comment: "A page of yours the top bar leads to, e.g. another program on the same server. Empty: none.",
+		apply: func(c *config, v string) (err error) {
+			if v != "" {
+				v, err = checkURL(v)
+			}
+			c.LinkTo = v
+			return err
+		}, get: func(c config) string { return c.LinkTo }},
 	{key: "tidyFileNames", def: "true", comment: "Rename downloaded files: letters and digits stay, everything else becomes one dot (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.Defaults.CleanNames = v }), get: func(c config) string { return onOff(c.Defaults.CleanNames) }},
 	{key: "speedPercent", def: "100", comment: "The speed slider: share of the fastest speed measured, 1 to 100. 100: no limit.",

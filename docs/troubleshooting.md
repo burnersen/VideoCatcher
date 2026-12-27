@@ -62,9 +62,18 @@ message, the link and the version, for a bug report.
 | This needs a newer VideoCatcher-v2 | The extension is newer than the program. Update VideoCatcher-v2. |
 | Nothing was recorded | No player fed a video to the browser after the page loaded anew. Start the video, and try the normal list first: a plain video file does not need a recording. |
 | 43 of 90 min are recorded ... The rest is missing | The recording ended before the film did (stopped, or the player kept hanging). **Record the rest** goes on at that place. |
-| VideoCatcher-v2 has not made the file of the first part yet | It is still putting the first part together, or that failed (FFmpeg missing, disk full): its window says which. Then try again. |
+| VideoCatcher-v2 has not made the file of the first part yet | It is still putting the first part together, or that failed (FFmpeg missing, disk full): its page says which. Then try again. |
 | The first part is not there any more | It is kept for one day, and only while its download stays in the list. Record the video from the start. |
 | The recording could not be written | The disk of VideoCatcher-v2's data folder is full, or it may not write there. What came before is saved. |
+
+## The page of VideoCatcher-v2
+
+| Message | What to do |
+|---|---|
+| No connection to the program. Trying again ... | The page lost its program. It comes back by itself; if not, start VideoCatcher-v2 once more. Downloads do not need the page. |
+| This browser does not know the program yet | The page was opened by its address in a browser that has no key yet. Start VideoCatcher-v2 or click its icon: it opens the page itself. |
+| This can only be changed on the computer itself | A page from another device may not change this. Do it on the server, see [server.md](server.md). |
+| This device cannot play the file | Save it with **To this device**, or load it again with the file format **MP4 that every phone plays**. |
 
 ## Programs
 

@@ -49,6 +49,7 @@ type Settings struct {
 	CheckUpdates   bool            `json:"checkUpdates"`
 	Language       string          `json:"language"`
 	WatchClipboard bool            `json:"watchClipboard"`
+	LinkTo         string          `json:"linkTo"` // a page of the user's the top bar leads to
 }
 
 // Initial is everything the page needs to draw itself.
@@ -67,6 +68,7 @@ type Initial struct {
 	Title      string        `json:"title"`
 	Seq        uint64        `json:"seq"`      // events up to this number are part of this answer (events.go)
 	Remote     bool          `json:"remote"`   // the page of another device: no Explorer, but downloads to the device
+	Service    bool          `json:"service"`  // runs without a desktop: it cannot open a file for the page
 	CanWatch   bool          `json:"canWatch"` // copied links can be noticed here
 	Space      SpaceState    `json:"space"`
 	Update     string        `json:"update"` // a newer VideoCatcher-v2 ("1.2.3"), or ""
@@ -78,13 +80,13 @@ func (a *App) Initial() Initial {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	s := Settings{Defaults: a.cfg.Defaults, DownloadDir: a.cfg.DownloadDir, Parallel: a.cfg.Parallel,
-		CheckUpdates: a.cfg.CheckUpdates, Language: a.cfg.Language, WatchClipboard: a.cfg.WatchClipboard}
+		CheckUpdates: a.cfg.CheckUpdates, Language: a.cfg.Language, WatchClipboard: a.cfg.WatchClipboard, LinkTo: a.cfg.LinkTo}
 	s.Defaults.OutputDir = a.downloadDirLocked()
 	return Initial{Version: version, Settings: s, DefaultDir: defaultDownloadDir(), Tools: a.tools.Statuses(),
 		Jobs: a.queue.List(), Log: append([]logLine{}, a.logBuf...), LogFile: a.paths.LogFile, ConfigFile: a.paths.ConfigFile,
 		Choices: Choices{qualityChoices, containerChoices, audioFormatChoices, audioQualityChoices,
 			subModeChoices, playlistChoices, sponsorChoices, cookieChoices, a.afterAllHere()},
-		Speed: a.speed.State(), AfterAll: a.after.State(), Update: a.update, Title: a.title, Seq: seq, CanWatch: canWatchClipboard()}
+		Speed: a.speed.State(), AfterAll: a.after.State(), Update: a.update, Title: a.title, Seq: seq, Service: a.service, CanWatch: canWatchClipboard()}
 }
 
 // downloadDirLocked is the folder downloads go to; a.mu is held.
@@ -425,6 +427,13 @@ func (a *App) RepairShow(id string) error {
 func (a *App) SaveSettings(s Settings) error {
 	c := config{Defaults: s.Defaults, DownloadDir: s.DownloadDir, Parallel: s.Parallel,
 		CheckUpdates: s.CheckUpdates, Language: s.Language, WatchClipboard: s.WatchClipboard}
+	if link := strings.TrimSpace(s.LinkTo); link != "" {
+		u, err := checkURL(link)
+		if err != nil {
+			return a.uiError(userError(err, "The link for the top bar is not a web address", "For example https://server.example.org, or leave it empty."))
+		}
+		c.LinkTo = u
+	}
 	c.Defaults.OutputDir = ""
 	a.mu.Lock()
 	// The slider and the measured speed are not in the dialog; they stay.

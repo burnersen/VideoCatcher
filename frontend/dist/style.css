@@ -114,7 +114,8 @@ input[readonly] { color: var(--muted); }
 .tool.downloading .dot, .tool.checking .dot { background: var(--signal); opacity: 1; }
 .tool .ver { font-family: var(--num); opacity: 0.8; }
 .bar .ghost { border-color: rgba(255, 255, 255, 0.28); }
-.bar-actions { display: flex; gap: 8px; }
+.bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.bar-actions a { color: inherit; text-decoration: none; }
 
 .banner {
   display: flex; align-items: center; gap: 10px;

@@ -15,6 +15,7 @@ const isApple = (nav) => /iPhone|iPad|iPod/.test(nav.userAgent || "") || ((nav.p
 
 Object.assign(ui, {
   remote: false, // the page of another device (signin.go)
+  away: false, // the program cannot open files for this page: remote, or it runs as a service
   sure: "", // the button that asks "really?" now
   oldSettings: false,
 
@@ -37,11 +38,23 @@ Object.assign(ui, {
   // or on another device.
   showSide() {
     this.remote = !!this.init.remote;
-    for (const id of ["open-folder", "open-log", "local-settings", "quit"]) this.el(id).hidden = this.remote;
+    this.away = this.remote || !!this.init.service;
+    for (const id of ["open-folder", "open-log", "opt-autostart", "quit"]) this.el(id).hidden = this.away;
+    this.el("local-settings").hidden = this.remote;
     for (const id of ["remote-settings", "sign-out"]) this.el(id).hidden = !this.remote;
     this.el("opt-watch-clipboard").hidden = !this.init.canWatch;
     this.el("after-box").hidden = (this.init.choices.afterAll || []).length < 2;
     this.renderSpace(this.init.space);
+    this.renderLinkTo(this.init.settings.linkTo);
+  },
+
+  // renderLinkTo: the way to another page of the user's in the top bar.
+  renderLinkTo(link) {
+    const a = this.el("link-to");
+    a.hidden = !/^https?:\/\//.test(link || "");
+    if (a.hidden) return;
+    a.href = link;
+    a.textContent = new URL(link).host + " ↗";
   },
 
   renderSpace(s) {

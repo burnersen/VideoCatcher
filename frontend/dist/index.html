@@ -22,6 +22,7 @@
     </div>
     <div id="tools" class="tools" aria-live="polite"></div>
     <div class="bar-actions">
+      <a id="link-to" class="as-button ghost" target="_blank" rel="noopener noreferrer" hidden></a>
       <button id="check-updates" type="button" class="ghost" data-i18n="tools.check"></button>
       <button id="open-repair" type="button" class="ghost" data-i18n="rp.open"></button>
       <button id="open-settings" type="button" class="ghost" data-i18n="settings.open"></button>
@@ -210,10 +211,15 @@
         <button id="set-choose-folder" type="button" class="ghost" data-i18n="opt.choose"></button>
       </div>
     </div>
+    <div class="opt">
+      <label for="set-link-to" data-i18n="set.linkTo"></label>
+      <input id="set-link-to" type="url" autocomplete="off" spellcheck="false" placeholder="https://">
+      <p class="hint-small" data-i18n="set.linkToHint"></p>
+    </div>
     <label class="check"><input id="set-check-updates" type="checkbox"> <span data-i18n="set.checkUpdates"></span></label>
     <div id="local-settings">
     <label id="opt-watch-clipboard" class="check"><input id="set-watch-clipboard" type="checkbox"> <span data-i18n="set.watchClipboard"></span></label>
-    <label class="check"><input id="set-autostart" type="checkbox"> <span data-i18n="set.autostart"></span></label>
+    <label id="opt-autostart" class="check"><input id="set-autostart" type="checkbox"> <span data-i18n="set.autostart"></span></label>
     <label class="check"><input id="set-browser-links" type="checkbox"> <span data-i18n="set.browserLinks"></span></label>
     <p class="hint-small" data-i18n="set.browserLinksHint"></p>
     <label class="check"><input id="set-browser-ext" type="checkbox"> <span data-i18n="set.browserExt"></span></label>

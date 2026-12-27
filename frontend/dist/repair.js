@@ -117,7 +117,7 @@ Object.assign(ui, {
     const box = this.repairable(f) ? `<input type="checkbox" data-id="${esc(f.id)}" aria-label="${esc(f.name)}"${this.ticked(f) ? " checked" : ""}>` : "<span></span>";
     return `<li id="rp-${esc(f.id)}" data-id="${esc(f.id)}" title="${esc(f.path)}">${box}` +
       `<span class="name">${esc(f.name)}<span class="muted">${esc(formatSize(f.size))}</span></span>` +
-      (this.remote ? "<span></span>" : `<button type="button" class="ghost small" data-show="${esc(f.id)}">${esc(t("rp.show"))}</button>`) +
+      (this.away ? "<span></span>" : `<button type="button" class="ghost small" data-show="${esc(f.id)}">${esc(t("rp.show"))}</button>`) +
       `<span class="what">${faults.map((x) => `<span class="fault${canRepair(x) && !x.slight ? " bad" : ""}">${esc(this.faultText(x))}</span>`).join("")}` +
       `${state ? `<span class="${cls}">${esc(state)}</span>` : ""}${f.error ? ` <span>${esc(f.error.slice(0, 300))}</span>` : ""}</span></li>`;
   },

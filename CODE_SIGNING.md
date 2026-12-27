@@ -1,6 +1,6 @@
 # Code signing policy
 
-> **Status:** `videocatcher-v2.exe` is not code signed yet. Free code signing
+> **Status:** the programs for Windows are not code signed yet. Free code signing
 > through the [SignPath Foundation](https://signpath.org) is planned as soon as
 > VideoCatcher-v2 is known well enough to qualify. Everything for it is prepared, and
 > this policy already describes how it will work. Every release says in its
@@ -12,7 +12,7 @@
 
 ## What is signed
 
-Only `videocatcher-v2.exe`, built from the source code in this repository by the
+Only the programs for Windows (`videocatcher-v2.exe`, `videocatcher-v2-arm64.exe`), built from the source code in this repository by the
 [release workflow](.github/workflows/release.yml) on GitHub-hosted runners.
 Nothing that was built elsewhere is signed with this certificate. Every
 signing request is approved by hand, release by release.
@@ -63,7 +63,11 @@ keeps the list of videos a page loaded in the browser's memory and sends a link 
 you tick it, the site's cookies) to VideoCatcher-v2 on the same PC when you
 click, through the browser's native messaging, never over the network.
 
-There is no telemetry, no account and no advertising. VideoCatcher-v2 never
+On a server you set up yourself ([docs/server.md](docs/server.md)), its page
+and the videos you ask for go to the devices that signed in with your
+password, over HTTPS.
+
+There is no telemetry, no account with us and no advertising. VideoCatcher-v2 never
 sends your links, your history or your cookies anywhere except to the site
 the link points to.
 
@@ -71,7 +75,8 @@ the link points to.
 
 Downloads are written as new files into the folder you choose. VideoCatcher-v2
 never overwrites an existing file there and never deletes or changes any of
-your other files.
+your other files. A finished video is deleted only when you click **Delete**
+(twice) on the page of a server.
 
 ## Verifying a download
 

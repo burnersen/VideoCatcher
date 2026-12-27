@@ -181,3 +181,17 @@ func TestServerSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkTo(t *testing.T) {
+	for _, c := range []struct{ value, want string }{
+		{"https://vault.example.org", "https://vault.example.org"}, {"", ""}, {"javascript:alert(1)", ""},
+	} {
+		res, err := loadConfig(writeConfig(t, "linkTo = "+c.value+"\n"))
+		if err != nil || res.Config.LinkTo != c.want {
+			t.Errorf("%q: %q, %v", c.value, res.Config.LinkTo, err)
+		}
+		if bad := c.want == "" && c.value != ""; bad != (len(res.Warnings) > 0) {
+			t.Errorf("%q: warnings %v", c.value, res.Warnings)
+		}
+	}
+}

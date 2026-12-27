@@ -664,6 +664,7 @@ const ui = {
   // --- settings ---
 
   openSettings() {
+    if (!this.init) return; // the program has not answered yet
     const s = this.init.settings;
     this.clearError("set-error");
     this.el("set-parallel").value = s.parallel;
@@ -671,6 +672,7 @@ const ui = {
     this.el("set-folder").value = s.downloadDir || this.init.defaultDir;
     this.el("set-check-updates").checked = s.checkUpdates;
     this.el("set-watch-clipboard").checked = s.watchClipboard;
+    this.el("set-link-to").value = s.linkTo || "";
     this.el("set-use-current").checked = false;
     this.el("set-browser-links").checked = false;
     this.el("set-browser-ext").checked = false;
@@ -702,6 +704,7 @@ const ui = {
       checkUpdates: this.el("set-check-updates").checked,
       language: this.el("set-language").value,
       watchClipboard: this.remote ? s.watchClipboard : this.el("set-watch-clipboard").checked,
+      linkTo: this.el("set-link-to").value.trim(),
     };
     next.defaults = Object.assign({}, next.defaults, { formatId: "", playlistItems: "", fileName: "" });
     try {
@@ -710,6 +713,7 @@ const ui = {
       const langChanged = next.language !== s.language;
       this.init.settings = Object.assign({}, next, { defaults: Object.assign({}, next.defaults, { outputDir: folder }) });
       this.el("settings").close();
+      this.renderLinkTo(next.linkTo);
       if (folder !== s.downloadDir) this.el("folder").value = folder;
       if (langChanged) this.setLanguage(next.language);
       this.log({ level: "ok", key: "set.saved", text: "Settings saved.", time: clock() });
