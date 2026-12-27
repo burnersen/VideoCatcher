@@ -386,7 +386,16 @@ button.danger, button.ghost.danger { background: var(--bad); color: var(--surfac
 .part > * + * { margin-top: 8px; }
 h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .steps { margin: 8px 0; padding-left: 20px; font-size: 13px; }
-.steps li { margin: 4px 0; }
+.steps li { margin: 8px 0; }
+.steps button { display: block; margin: 6px 0; }
+.way { border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; }
+.way > summary { padding: 12px 0; font-weight: 600; }
+.way[open] { padding-bottom: 12px; }
+/* the finished shortcut, box under box as the iPhone shows it */
+.flow { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; }
+.flow li { padding: 9px 12px; border-radius: 10px; background: var(--soft); overflow-wrap: anywhere; }
+.flow li + li { margin-top: 12px; position: relative; }
+.flow li + li::before { content: ""; position: absolute; left: 50%; top: -12px; height: 12px; border-left: 2px solid var(--line); }
 .login-list, .pk-list { list-style: none; margin: 8px 0; padding: 0; }
 .login-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 /* The file field itself is not shown, its label is the button; it can
@@ -403,7 +412,12 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .pk-list .folder { width: 100%; padding: 7px 0; border: 0; background: none; color: inherit; text-align: left; white-space: normal; }
 .pk-list .folder::after { content: "\203A"; float: right; color: var(--muted); }
 .settings.play { width: min(960px, 96vw); }
-.play video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: 6px; }
+/* The way out is at the top and in view, whatever the shape of the film: an
+   upright one on a phone pushed the button below the edge (beta 6). */
+.play-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.play-head h2 { margin: 0; font-size: 16px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.play-head button { flex: none; }
+.play video { display: block; width: 100%; max-height: calc(92vh - 110px); max-height: calc(92dvh - 110px); background: #000; border-radius: 6px; }
 .play h2, .send-name { overflow-wrap: anywhere; }
 .send-name { font-weight: 600; }
 .send .opt { margin-top: 12px; }
