@@ -16,7 +16,7 @@ const autostartFlag = "-autostart"
 // by the helper of the browser's extension.
 func quietStart(args []string) bool {
 	for _, a := range args {
-		if a == autostartFlag || a == "--request" || a == "-request" {
+		if a == autostartFlag || a == afterUpdateFlag || a == "--request" || a == "-request" {
 			return true
 		}
 	}

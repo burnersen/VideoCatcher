@@ -24,6 +24,8 @@
 //	folders.go   choosing folders on the page
 //	filelinks.go finished videos on their way to the device with the page
 //	logins.go    cookies of sites, given by the user (cookies.txt)
+//	browsers*.go the browsers of this computer, and which one gets the page
+//	peer_*.go    whose program asks for the page (guard.go)
 //	oldsettings.go  the settings of the first VideoCatcher
 //	appinfo.go   name and version
 //	intake.go    links from outside: --add, videocatcher-v2://, request files
@@ -52,7 +54,8 @@
 //	notify.go    what that icon tells while no page is in front
 //	clipboard_*.go  noticing copied links
 //	autostart*.go  start with the computer
-//	appupdate.go is a newer VideoCatcher-v2 out? (a note, nothing is installed)
+//	appupdate.go is a newer VideoCatcher-v2 out?
+//	selfupdate.go  installing it, on a click or by itself
 //	toolbox.go   yt-dlp, FFmpeg, Deno: status and preparation
 //	tools.go     pinned FFmpeg and Deno (runtime.json), tools.json
 //	ytdlp.go     newest yt-dlp, checked with its signed checksum list
@@ -162,7 +165,7 @@ func serve(paths appPaths, logger *slog.Logger, args []string, service bool) err
 	if err != nil {
 		return err
 	}
-	app.openURL = g.PageURL
+	app.openURL, app.address = g.PageURL, g.Address()
 	key, err := randomKey()
 	if err != nil {
 		return err
@@ -202,8 +205,9 @@ func serve(paths appPaths, logger *slog.Logger, args []string, service bool) err
 	} else {
 		app.showTray(!quietStart(args))
 	}
+	go app.keepCurrent(ctx)
 	if app.secondStart(args) {
-		app.showPage()
+		app.showPage(false)
 	}
 	select {
 	case <-ctx.Done():
@@ -211,7 +215,9 @@ func serve(paths appPaths, logger *slog.Logger, args []string, service bool) err
 	case err := <-failed:
 		return err
 	}
-	app.emit("quit", nil)
+	if !app.restarting() {
+		app.emit("quit", nil) // else the page waits for the new version
+	}
 	time.Sleep(300 * time.Millisecond) // the pages hear it before the line is cut
 	return nil
 }

@@ -38,7 +38,7 @@ func (p remotePage) Initial() Initial {
 	st := p.App.Initial()
 	st.Remote, st.CanWatch, st.Space = true, false, p.Space()
 	st.Choices.AfterAll = []string{"none"}
-	st.LogFile, st.ConfigFile = "", ""
+	st.LogFile, st.ConfigFile, st.Address, st.Browsers = "", "", "", nil
 	return st
 }
 
@@ -74,7 +74,7 @@ func (p remotePage) SaveSettings(s Settings) error {
 		p.mu.Unlock()
 		return p.uiError(errOnlyHere)
 	}
-	s.WatchClipboard = p.cfg.WatchClipboard
+	s.WatchClipboard, s.Browser = p.cfg.WatchClipboard, p.cfg.Browser
 	p.mu.Unlock()
 	return p.App.SaveSettings(s)
 }

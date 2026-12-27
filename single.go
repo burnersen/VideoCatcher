@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -46,20 +47,25 @@ func saveInstance(dataDir string, in instance) error {
 func keyFile(dataDir string) string { return filepath.Join(dataDir, "page.key") }
 
 type startReply struct {
-	Open string `json:"open"` // the page to open, or ""
+	Open    string `json:"open"`    // the page to open, or ""
+	Browser string `json:"browser"` // in which browser (browsers.go)
 }
 
 var errAlreadyRuns = errors.New("the program runs already")
 
 // takeOver gets the lock, or hands args to the program that has it
 // (errAlreadyRuns). The lock is held until release.
-func takeOver(dataDir string, args []string, open func(url string) error) (release func(), err error) {
+func takeOver(dataDir string, args []string, open func(url, browser string) error) (release func(), err error) {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fileError(err, "create the folder", dataDir)
 	}
 	path := filepath.Join(dataDir, "run.lock")
 	last := errors.New("no answer")
-	for until := time.Now().Add(startWait); ; time.Sleep(200 * time.Millisecond) {
+	wait, updated := startWait, slices.Contains(args, afterUpdateFlag)
+	if updated {
+		wait = 2 * time.Minute // the version before ends first (selfupdate.go)
+	}
+	for until := time.Now().Add(wait); ; time.Sleep(200 * time.Millisecond) {
 		release, err := lockFile(path)
 		if err == nil {
 			return release, nil
@@ -68,9 +74,11 @@ func takeOver(dataDir string, args []string, open func(url string) error) (relea
 			return nil, fmt.Errorf("lock %s: %w", path, err)
 		}
 		var reply startReply
-		if reply, last = handOver(dataDir, args); last == nil {
+		if updated {
+			last = errors.New("the version before still runs")
+		} else if reply, last = handOver(dataDir, args); last == nil {
 			if reply.Open != "" {
-				if err := open(reply.Open); err != nil {
+				if err := open(reply.Open, reply.Browser); err != nil {
 					return nil, fmt.Errorf("open the browser: %w", err)
 				}
 			}
@@ -136,13 +144,16 @@ func (a *App) serveStart(key string, next http.Handler) http.Handler {
 			return
 		}
 		var reply startReply
-		if a.secondStart(args) && a.openURL != nil {
+		page := a.secondStart(args) && a.openURL != nil
+		if page && a.browser() == browserNone && !a.service {
+			a.showPage(false)
+		} else if page {
 			u, err := a.openURL()
 			if err != nil {
 				http.Error(w, "No address.", http.StatusInternalServerError)
 				return
 			}
-			reply.Open = u
+			reply.Open, reply.Browser = u, a.browser()
 		}
 		writeJSON(w, http.StatusOK, reply)
 	})

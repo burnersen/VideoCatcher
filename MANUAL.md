@@ -31,14 +31,15 @@
 - **Stays awake:** while downloads run or wait, the computer does not go to sleep by itself. You can still send the PC to sleep.
 - **Pause and continue:** pause a download (or all of them) and continue it later where it stopped, also after a restart. Quitting VideoCatcher-v2 during a download pauses it; it goes on at the next start. Whether a half download can be continued depends on the site; if a link has expired, the download starts again from the beginning.
 - **Speed slider:** 1 to 100 % of your line, for all downloads together, and it works at once, also on downloads that are running. 100 % is the fastest speed VideoCatcher-v2 measured while there was no limit ([how it works](#-what-it-does-on-the-network)).
-- **Keeps running without its page:** VideoCatcher-v2 is a program in the background, the page in your browser only shows it. Close the page, or let the browser crash: the downloads go on. The icon in the notification area (or starting VideoCatcher-v2 again) brings the page back, its menu has **Quit**. While no page is in front, the icon tells you when a download failed and when all are done.
+- **Keeps running without its page:** VideoCatcher-v2 is a program in the background, the page in your browser only shows it. Close the page, or let the browser crash: the downloads go on. The icon in the notification area (or starting VideoCatcher-v2 again) brings the page back. The page also opens in every browser of yours on this computer at `http://127.0.0.1:47924/`, as a bookmark too. In the settings you choose which browser a click on the icon opens, or none (then it copies the address). While no page is in front, the icon tells you when a download failed and when all are done.
 - **On a server, for every device:** a Linux server can run VideoCatcher-v2 day and night, reached from PC and phone at a name of your own, over HTTPS and with a password. A finished video goes to the device you are holding with **To this device**, or plays right there ([how it works](docs/server.md)).
 - **From the iPhone:** a bookmark for Safari sends the page you are on, with the videos it can see there, to your server. It holds no password.
 - **Logins of sites:** give VideoCatcher-v2 the cookies of a site once (a `cookies.txt`), and it uses them for downloads from that site only.
 - **When all are done:** quit VideoCatcher-v2, put the computer to sleep, hibernate or shut it down, after a 60 second countdown you can cancel. It holds for this run only.
 - **Tidy file names:** letters and digits stay, everything else becomes a dot, never two in a row: `Holiday 2026 (Part #2) - Sea.mp4` becomes `Holiday.2026.Part.Nr2.Sea.mp4`. Letters of every script stay. Subtitles and cover pictures next to the video are renamed with it. On by default, one tick to turn it off.
 - **Drag and drop, or Ctrl+V:** drag a link onto the page, or press Ctrl+V anywhere in it. One link is looked up, several are added straight away; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
-- **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into VideoCatcher-v2. When a newer VideoCatcher-v2 is out, the page says so at the bottom, with a link to the release; it installs nothing by itself.
+- **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into VideoCatcher-v2. 
+- **VideoCatcher-v2 itself too, with one click:** when a newer version is out, the page says so at the top, with **Update now**. The file is checked against the checksums of the release and started once before it takes the place of the old one, which stays beside it as `.bak`. On a server it is the same button. With the tick **Install new versions of VideoCatcher-v2 by itself** it needs no click: it then updates when nothing is loading and no page is in front. The browser extension is not part of this; the release says when it needs a new one.
 - **Errors in plain words:** "The site only shows this video to logged-in users" instead of a Python traceback, with what to do about it. What yt-dlp said is one click away, and **Copy details** puts everything a bug report needs into the clipboard.
 - **Straight from the browser:** the VideoCatcher-v2 extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, says in which quality they are and whether they can be downloaded, and sends the best with one click. When a player gives nothing away, it records the video, in full quality and as fast as it loads ([below](#-browser-extension)).
 - **Links from outside:** `videocatcher-v2.exe --add <link>`, `videocatcher-v2://` links and a bookmarklet ([how it works](docs/browser-bridge.md)).
@@ -140,7 +141,9 @@ Everything can be set on the page (**Settings**, and "Use the current download o
 | `speedLimit`, `fragments` | empty, `4` | e.g. `5M`; parts of a stream loaded at once (1 to 16) |
 | `cookiesFromBrowser` | `none` | `firefox`, `chrome`, `edge`, `brave`, `opera`, `vivaldi`, `chromium` |
 | `parallelDownloads` | `2` | 1 to 5 |
-| `checkUpdatesAtStart` | `true` | Look for a new yt-dlp and a newer VideoCatcher-v2 at every start |
+| `checkUpdatesAtStart` | `true` | Look for a new yt-dlp and a newer VideoCatcher-v2 at every start (for VideoCatcher-v2 also every six hours) |
+| `autoUpdate` | `false` | Install a newer VideoCatcher-v2 by itself, when nothing is loading and no page is in front |
+| `browser` | | The browser the program opens its page in; empty: the default browser, `none`: no browser |
 | `language` | `auto` | `auto`, `en`, `de` |
 | `watchClipboard` | `false` | Offer links as soon as they are copied |
 | `linkTo` | empty | A page of yours the top bar leads to, e.g. another program on the same server |
@@ -177,7 +180,7 @@ On **Linux**: settings in `~/.config/videocatcher-v2/videocatcher-v2.ini`, every
 
 `./videocatcher-v2 install` puts the program into `~/.local/bin`, with an entry in the start menu; nothing needs root. `videocatcher-v2 uninstall` takes both away again, your videos and settings stay.
 
-- **To update,** run the command of the installation again.
+- **To update,** click **Update now** on the page when it names a newer version, or run the command of the installation again. The version of before stays beside the program as `.bak`: to go back, quit VideoCatcher-v2, delete the new file and take `.bak` off the name of the old one (on a server: `videocatcher-v2 setup back`).
 - **The icon in the notification area** needs a desktop that shows such icons (KDE, XFCE, Cinnamon and Ubuntu's GNOME do; plain GNOME needs the extension "AppIndicator"). Without it everything works the same: start VideoCatcher-v2 again to get its page back, end it with **Settings**, **Quit the program**.
 - **Browser extension:** Ubuntu's own Firefox and Chromium are Snaps. A Snap may talk to other programs only after you allowed it: the browser asks the first time.
 - **In a terminal:** `videocatcher-v2 status` says whether it runs, `videocatcher-v2 set key=value` changes a setting, `videocatcher-v2 --add LINK` adds a link.
@@ -186,7 +189,7 @@ On **Linux**: settings in `~/.config/videocatcher-v2/videocatcher-v2.ini`, every
 
 - The pages and media you ask it to download, through yt-dlp.
 - GitHub, to find the newest yt-dlp and download it with its signed checksum list: at start (can be switched off) and when you click **Check for updates**.
-- GitHub, at the same two moments, to see whether a newer VideoCatcher-v2 was released. It asks for the address of the newest release and sends nothing about you or your version. Nothing is downloaded; the link on the page opens the release page in your browser.
+- GitHub, at the same two moments and every six hours while the program runs, to see whether a newer VideoCatcher-v2 was released. It asks for the newest release and sends nothing about you or your version. The new version is downloaded only when you click **Update now**, or by itself when you ticked that.
 - GitHub, to download FFmpeg and Deno once, when they are missing. Both are pinned to one version by size and SHA-256 ([runtime.json](runtime.json)).
 - The preview pictures of the videos you look up, from the site itself.
 
@@ -194,7 +197,7 @@ For the speed slider, yt-dlp sends its downloads through a small relay inside Vi
 
 The browser extension only talks to VideoCatcher-v2 on this computer, or, when you typed the address of your own server and chose **My server**, to that server over HTTPS. It makes no other requests.
 
-The page of VideoCatcher-v2 comes from the program itself, at `http://127.0.0.1:47924`, which only this computer can reach. It opens with a key that is new for every browser; another user or a web page without it gets nothing. Nothing else. Details in [CODE_SIGNING.md](CODE_SIGNING.md#privacy-policy).
+The page of VideoCatcher-v2 comes from the program itself, at `http://127.0.0.1:47924`, which only this computer can reach. It opens in every browser of yours: the program asks the system whose browser is calling. Another user of the computer or another web page gets nothing. Nothing else. Details in [CODE_SIGNING.md](CODE_SIGNING.md#privacy-policy).
 
 ## 💻 Requirements
 

@@ -24,6 +24,12 @@ func TestNewerVersion(t *testing.T) {
 		{"0.5.0", "v0.4.9", false},
 		{"dev", "v0.5.0", false},
 		{"0.4.0", "v0.5.0-beta", false},
+		{"1.0.0-beta.2", "v1.0.0-beta.3", true},
+		{"1.0.0-beta.9", "v1.0.0-beta.10", true},
+		{"1.0.0-beta.3", "v1.0.0-beta.3", false},
+		{"1.0.0-beta.3", "v1.0.0", true},
+		{"1.0.0", "v1.0.0-beta.4", false},
+		{"1.0.0-beta.3", "v0.9.0", false},
 		{"0.4.0", "nightly", false},
 		{"0.4.0", "", false},
 		{"0.4.0", "v0.5", false},
@@ -31,6 +37,34 @@ func TestNewerVersion(t *testing.T) {
 		if got := newerVersion(c.current, c.latest); got != c.want {
 			t.Errorf("newerVersion(%q, %q) = %v", c.current, c.latest, got)
 		}
+	}
+}
+
+// A pre-release looks among all releases; a finished one wins.
+func TestNewerPreRelease(t *testing.T) {
+	list := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(list)) // ignore: a test server
+	}))
+	defer srv.Close()
+	old := appReleases
+	defer func() { appReleases = old }()
+	appReleases = srv.URL
+	for _, c := range []struct{ list, want string }{
+		{`[]`, ""},
+		{`[{"tag_name":"v1.0.0-beta.2"},{"tag_name":"v1.0.0-beta.1"}]`, ""},
+		{`[{"tag_name":"v1.0.0-beta.9"},{"tag_name":"v1.0.0-beta.10"},{"tag_name":"v1.0.0-beta.3"}]`, "1.0.0-beta.10"},
+		{`[{"tag_name":"v1.1.0-beta.1"},{"tag_name":"v1.0.0"},{"tag_name":"v1.0.0-beta.10"}]`, "1.0.0"},
+		{`[{"tag_name":"v9.0.0","draft":true},{"tag_name":"v9.0.0/../x"}]`, ""},
+	} {
+		list = c.list
+		if v, err := newerApp(context.Background(), newHTTPClient(), "1.0.0-beta.2"); err != nil || v != c.want {
+			t.Errorf("%s: %q %v", c.list, v, err)
+		}
+	}
+	list = "nonsense"
+	if v, err := newerApp(context.Background(), newHTTPClient(), "1.0.0-beta.2"); err == nil || v != "" {
+		t.Errorf("no list: %q %v", v, err)
 	}
 }
 

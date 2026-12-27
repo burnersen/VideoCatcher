@@ -46,7 +46,7 @@ html, body { height: 100%; }
 body {
   margin: 0;
   display: grid;
-  grid-template-rows: auto auto auto 1fr auto auto;
+  grid-template-rows: auto auto auto auto 1fr auto auto;
   /* minmax(0, ...) everywhere: a plain 1fr column is never narrower than its
      longest word, and a long link is one word. It made the window as wide as
      the link, with the buttons far off to the right (0.2.0). */
@@ -219,11 +219,11 @@ input[readonly] { color: var(--muted); }
 .job .meta { display: contents; }
 .job .meta .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 .job .meta .warn { color: var(--bad); }
-.job .host, .job .file, .update-note {
+.job .host, .job .file {
   padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
   text-decoration: underline dotted; text-underline-offset: 2px; white-space: normal; text-align: left; overflow-wrap: anywhere;
 }
-.job .host:hover, .job .file:hover, .update-note:hover { filter: none; color: var(--ink); text-decoration-style: solid; }
+.job .host:hover, .job .file:hover { filter: none; color: var(--ink); text-decoration-style: solid; }
 .job .files ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 180px; overflow-y: auto; }
 .job .files li { padding: 1px 0; }
 .job .job-extra { grid-column: 2 / -1; margin-top: 6px; }
@@ -284,7 +284,6 @@ input[readonly] { color: var(--muted); }
 .log-list .lvl-error { color: var(--bad); }
 .log-list .lvl-ok { color: var(--ok); }
 .foot { padding: 3px 20px 6px; font-size: 11.5px; color: var(--muted); }
-.update-note { margin-left: 10px; color: var(--ink); font-weight: 600; }
 
 /* --- settings --- */
 .settings {
@@ -320,10 +319,11 @@ input[readonly] { color: var(--muted); }
 /* Rows of the page have fixed places: hidden banners would shift them. */
 .bar { grid-row: 1; }
 #offline { grid-row: 2; }
-#clip-banner { grid-row: 3; }
-.layout { grid-row: 4; }
-.log { grid-row: 5; }
-.foot { grid-row: 6; }
+#update-banner { grid-row: 3; }
+#clip-banner { grid-row: 4; }
+.layout { grid-row: 5; }
+.log { grid-row: 6; }
+.foot { grid-row: 7; }
 button.small.main { background: var(--petrol); }
 button.danger, button.ghost.danger { background: var(--bad); color: var(--surface); border-color: transparent; }
 .dialog-actions .spacer { flex: 1; }

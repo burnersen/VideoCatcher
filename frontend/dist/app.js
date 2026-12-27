@@ -121,7 +121,7 @@ const ui = {
   afterLeft: 0, // seconds of the countdown shown
   afterRun: 0, // number of the running countdown; a new state stops the old one
   askedTwice: "", // the link the user was told is in the list already
-  update: "", // a newer VideoCatcher-v2 ("1.2.3"), or ""
+  update: { version: "" }, // a newer VideoCatcher-v2 (device.js)
 
   backend() {
     return (window.go && window.go.main && window.go.main.App) || null;
@@ -437,18 +437,6 @@ const ui = {
 
   // --- downloads: the list itself is in jobs.js ---
 
-  // showUpdate: a newer VideoCatcher-v2 is out; the note at the bottom opens
-  // its release page in the browser.
-  showUpdate(v) {
-    this.update = v || "";
-    this.el("update-note").hidden = !this.update;
-    this.el("update-note").textContent = this.update ? t("update.available", { v: this.update }) : "";
-  },
-
-  openRelease() {
-    window.open("https://github.com/burnersen/videocatcher-v2/releases/tag/v" + encodeURIComponent(this.update), "_blank", "noopener");
-  },
-
   // copyText puts text into the clipboard. text can be a promise: Safari
   // allows it only when the copying itself starts right at the click.
   async copyText(text, button) {
@@ -634,7 +622,8 @@ const ui = {
   sendTrayTexts() {
     const app = this.backend();
     if (!app || this.remote) return;
-    app.SetTrayTexts({ open: t("tray.open"), quit: t("tray.quit"), running: t("tray.running"),
+    app.SetTrayTexts({ open: t("tray.open"), copy: t("tray.copy"), addressTitle: t("tray.addressTitle"), addressText: t("tray.addressText"),
+      countdownTitle: t("tray.allDoneTitle"), countdownText: t("tray.countdownText"), quit: t("tray.quit"), running: t("tray.running"),
       balloonTitle: t("tray.balloonTitle"), balloonText: t("tray.balloonText"),
       allDoneTitle: t("tray.allDoneTitle"), allDoneText: t("tray.allDoneText"), allDoneBad: t("tray.allDoneBad"),
       failedTitle: t("tray.failedTitle"), failedText: "{t}",
@@ -671,8 +660,10 @@ const ui = {
     this.el("set-language").value = s.language;
     this.el("set-folder").value = s.downloadDir || this.init.defaultDir;
     this.el("set-check-updates").checked = s.checkUpdates;
+    this.el("set-auto-update").checked = !!s.autoUpdate;
     this.el("set-watch-clipboard").checked = s.watchClipboard;
     this.el("set-link-to").value = s.linkTo || "";
+    this.fillBrowsers(s.browser || "");
     this.el("set-use-current").checked = false;
     this.el("set-browser-links").checked = false;
     this.el("set-browser-ext").checked = false;
@@ -702,8 +693,10 @@ const ui = {
       downloadDir: folder === this.init.defaultDir ? "" : folder,
       parallel: Number(this.el("set-parallel").value) || 1,
       checkUpdates: this.el("set-check-updates").checked,
+      autoUpdate: this.el("set-auto-update").checked,
       language: this.el("set-language").value,
       watchClipboard: this.remote ? s.watchClipboard : this.el("set-watch-clipboard").checked,
+      browser: this.away ? s.browser || "" : this.el("set-browser").value,
       linkTo: this.el("set-link-to").value.trim(),
     };
     next.defaults = Object.assign({}, next.defaults, { formatId: "", playlistItems: "", fileName: "" });
@@ -806,7 +799,8 @@ const ui = {
       this.filter = this.el("jobs-search").value.trim().toLowerCase();
       this.renderJobs();
     });
-    on("update-note", "click", () => this.openRelease());
+    on("update-now", "click", () => this.installUpdate());
+    on("update-notes", "click", () => this.openRelease());
     document.addEventListener("paste", (e) => this.onPaste(e));
     on("open-folder", "click", () => this.backend() && this.backend().OpenFolder("downloads").catch((err) => this.showError(err)));
     on("open-log", "click", () => this.backend() && this.backend().OpenFolder("log").catch((err) => this.showError(err)));
@@ -836,7 +830,8 @@ const ui = {
     rt.EventsOn("speed", (st) => this.renderSpeed(st));
     rt.EventsOn("afterall", (st) => this.renderAfterAll(st));
     rt.EventsOn("repair", (f) => this.repairChanged(f));
-    rt.EventsOn("update", (v) => this.showUpdate(v));
+    rt.EventsOn("update", (u) => this.showUpdate(u));
+    rt.EventsOn("updatefailed", (text) => this.showError(text));
     rt.EventsOn("title", (title) => { document.title = title; });
     rt.EventsOn("space", (s) => this.renderSpace(s));
     rt.EventsOn("quit", () => this.showEnded());

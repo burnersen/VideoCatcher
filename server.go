@@ -48,7 +48,7 @@ var pageMethods = map[string]bool{
 	"SaveSettings": true, "SetSpeed": true, "CheckUpdates": true, "SetAfterAll": true, "AbortAfterAll": true,
 	"RepairList": true, "RepairAdd": true, "RepairStart": true, "RepairStop": true, "RepairClear": true,
 	"Browse": true, "MakeFolder": true, "FileLink": true, "DeleteFiles": true, "Space": true,
-	"Send": true, "Logins": true, "SaveLogins": true, "DeleteLogin": true,
+	"InstallUpdate": true, "Send": true, "Logins": true, "SaveLogins": true, "DeleteLogin": true,
 
 	"ShowFile": false, "OpenFile": false, "OpenFolder": false, "RepairShow": false,
 	"BrowserLinks": false, "SetBrowserLinks": false, "BrowserExtension": false, "SetBrowserExtension": false,
@@ -202,8 +202,8 @@ func serveClosedDoor(w http.ResponseWriter) {
 	w.WriteHeader(http.StatusForbidden)
 	fmt.Fprintf(w, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`+ // ignore: the browser may be gone
 		`<title>%[1]s</title><link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/signin.css"></head><body><main><h1>%[1]s</h1>`+
-		`<p>This browser does not know the program yet. Start %[1]s again or click its icon: it opens the page itself.</p>`+
-		`<p lang="de">Dieser Browser kennt das Programm noch nicht. Starte %[1]s noch einmal oder klick auf das Symbol: Dann öffnet es die Seite selbst.</p>`+
+		`<p>%[1]s could not see that this browser is yours. Choose this browser in the settings and click the icon of %[1]s, or start %[1]s again: it opens the page itself.</p>`+
+		`<p lang="de">%[1]s konnte nicht erkennen, dass dieser Browser dir gehört. Wähl diesen Browser in den Einstellungen und klick auf das Symbol von %[1]s, oder starte %[1]s noch einmal: Dann öffnet es die Seite selbst.</p>`+
 		`</main></body></html>`, displayName)
 }
 

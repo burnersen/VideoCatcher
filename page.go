@@ -47,9 +47,11 @@ type Settings struct {
 	DownloadDir    string          `json:"downloadDir"` // "" = default
 	Parallel       int             `json:"parallel"`
 	CheckUpdates   bool            `json:"checkUpdates"`
+	AutoUpdate     bool            `json:"autoUpdate"`
 	Language       string          `json:"language"`
 	WatchClipboard bool            `json:"watchClipboard"`
-	LinkTo         string          `json:"linkTo"` // a page of the user's the top bar leads to
+	Browser        string          `json:"browser"` // which one the program opens: "", "none" or an ID of Browsers
+	LinkTo         string          `json:"linkTo"`  // a page of the user's the top bar leads to
 }
 
 // Initial is everything the page needs to draw itself.
@@ -71,22 +73,30 @@ type Initial struct {
 	Service    bool          `json:"service"`  // runs without a desktop: it cannot open a file for the page
 	CanWatch   bool          `json:"canWatch"` // copied links can be noticed here
 	Space      SpaceState    `json:"space"`
-	Update     string        `json:"update"` // a newer VideoCatcher-v2 ("1.2.3"), or ""
+	Address    string        `json:"address"`  // the page at this computer, for every browser
+	Browsers   []Browser     `json:"browsers"` // of this computer
+	Update     UpdateState   `json:"update"`
 }
 
 func (a *App) Initial() Initial {
 	<-a.ready
 	seq := a.pages.Seq() // first: what changes from here on comes as an event
+	browsers := []Browser{}
+	if !a.service {
+		browsers = listBrowsers()
+	}
+	can := a.canUpdate()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.update.Can = can
 	s := Settings{Defaults: a.cfg.Defaults, DownloadDir: a.cfg.DownloadDir, Parallel: a.cfg.Parallel,
-		CheckUpdates: a.cfg.CheckUpdates, Language: a.cfg.Language, WatchClipboard: a.cfg.WatchClipboard, LinkTo: a.cfg.LinkTo}
+		CheckUpdates: a.cfg.CheckUpdates, AutoUpdate: a.cfg.AutoUpdate, Language: a.cfg.Language, WatchClipboard: a.cfg.WatchClipboard, Browser: a.cfg.Browser, LinkTo: a.cfg.LinkTo}
 	s.Defaults.OutputDir = a.downloadDirLocked()
 	return Initial{Version: version, Settings: s, DefaultDir: defaultDownloadDir(), Tools: a.tools.Statuses(),
 		Jobs: a.queue.List(), Log: append([]logLine{}, a.logBuf...), LogFile: a.paths.LogFile, ConfigFile: a.paths.ConfigFile,
 		Choices: Choices{qualityChoices, containerChoices, audioFormatChoices, audioQualityChoices,
 			subModeChoices, playlistChoices, sponsorChoices, cookieChoices, a.afterAllHere()},
-		Speed: a.speed.State(), AfterAll: a.after.State(), Update: a.update, Title: a.title, Seq: seq, Service: a.service, CanWatch: canWatchClipboard()}
+		Speed: a.speed.State(), AfterAll: a.after.State(), Update: a.update, Title: a.title, Seq: seq, Service: a.service, Address: a.address, Browsers: browsers, CanWatch: canWatchClipboard()}
 }
 
 // downloadDirLocked is the folder downloads go to; a.mu is held.
@@ -426,7 +436,10 @@ func (a *App) RepairShow(id string) error {
 // SaveSettings stores the settings and uses them from now on.
 func (a *App) SaveSettings(s Settings) error {
 	c := config{Defaults: s.Defaults, DownloadDir: s.DownloadDir, Parallel: s.Parallel,
-		CheckUpdates: s.CheckUpdates, Language: s.Language, WatchClipboard: s.WatchClipboard}
+		CheckUpdates: s.CheckUpdates, AutoUpdate: s.AutoUpdate, Language: s.Language, WatchClipboard: s.WatchClipboard, Browser: strings.TrimSpace(s.Browser)}
+	if strings.ContainsAny(c.Browser, "\r\n") {
+		c.Browser = browserDefault // one line in the settings file
+	}
 	if link := strings.TrimSpace(s.LinkTo); link != "" {
 		u, err := checkURL(link)
 		if err != nil {
@@ -535,7 +548,7 @@ func (a *App) watchClipboard(ctx context.Context) {
 		if !on {
 			return
 		}
-		if u := copiedLink(); u != "" && u != last {
+		if u := copiedLink(); u != "" && u != last && (a.address == "" || !strings.HasPrefix(u, a.address)) {
 			last = u
 			a.emit("clipboard", u)
 			a.tell(a.texts().CopiedTitle, u)

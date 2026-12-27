@@ -50,6 +50,8 @@ type App struct {
 	pages     *hub                   // the open pages (events.go)
 	links     *fileLinks             // finished files on the way to a device
 	logins    *loginStore            // cookies of sites, given by the user
+	exe       string                 // the file of this program
+	address   string                 // of the page at this computer, for a bookmark
 	openURL   func() (string, error) // an address that opens the page here; nil: there is none (tests)
 	service   bool                   // runs as a service of a server: no icon, no browser
 	ended     chan struct{}          // closed when the program shall end
@@ -57,15 +59,16 @@ type App struct {
 	toldOpen  atomic.Bool // the balloon "runs here" was shown in this run
 	saveTimer *time.Timer // settings the program changes itself, saved a moment later
 
-	mu     sync.Mutex
-	cfg    config
-	probes map[string]MediaInfo // the last links looked up, for the preview
-	order  []string             // probe IDs, oldest first
-	logBuf []logLine            // the last lines of the activity log, for a page that loads later
-	update string               // a newer VideoCatcher-v2 ("1.2.3"), or ""
-	title  string               // the window title as it was last set
-	ready  chan struct{}        // closed when startup is done
-	second sync.Mutex           // held while a second start is handled
+	mu      sync.Mutex
+	cfg     config
+	probes  map[string]MediaInfo // the last links looked up, for the preview
+	order   []string             // probe IDs, oldest first
+	logBuf  []logLine            // the last lines of the activity log, for a page that loads later
+	update  UpdateState          // a newer VideoCatcher-v2 (selfupdate.go)
+	restart bool                 // the new version takes over: the pages wait for it
+	title   string               // the window title as it was last set
+	ready   chan struct{}        // closed when startup is done
+	second  sync.Mutex           // held while a second start is handled
 }
 
 // maxProbes: looked-up links kept for the file name preview.
@@ -98,7 +101,7 @@ func NewApp(paths appPaths, logger *slog.Logger) *App {
 	if err != nil {
 		logger.Error("runtime.json", "err", err) // a build mistake; TestRuntimeJSONIsValid catches it
 	}
-	a := &App{paths: paths, logger: logger, run: execRunner{}, probes: map[string]MediaInfo{}, ready: make(chan struct{}),
+	a := &App{exe: ownFile(logger), paths: paths, logger: logger, run: execRunner{}, probes: map[string]MediaInfo{}, ready: make(chan struct{}),
 		news: newTrayNews(), awake: newAwake(), client: newHTTPClient(), title: displayName,
 		pages: newHub(), links: newFileLinks(), logins: newLoginStore(paths.DataDir), ended: make(chan struct{})}
 	a.tools = newToolbox(ts, a.client, logger, rt)
@@ -152,7 +155,7 @@ func (a *App) startup(ctx context.Context) {
 // showTray puts the icon into the notification area; it stays there while
 // the program runs. tell: say once that it is there.
 func (a *App) showTray(tell bool) {
-	t, err := newTray(a.showPage, a.quit)
+	t, err := newTray(func() { a.showPage(true) }, a.copyAddress, a.quit)
 	if err != nil {
 		a.logger.Warn("no tray icon", "err", err)
 		return
@@ -212,14 +215,47 @@ func (a *App) shutdown() {
 	a.logger.Info("done")
 }
 
-// showPage opens the page in the browser of this computer.
-func (a *App) showPage() {
+// browser is the one the program opens its page in.
+func (a *App) browser() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cfg.Browser
+}
+
+// copyAddress gives the address of the page to the clipboard, for the browser
+// the user likes.
+func (a *App) copyAddress() {
+	t := a.trayIcon()
+	if t == nil {
+		return
+	}
+	x := a.texts()
+	title := x.AddressTitle
+	if !t.Copy(a.address) {
+		title = x.BalloonTitle // no clipboard here: the message says the address all the same
+	}
+	t.Notify(title, strings.ReplaceAll(x.AddressText, "{a}", a.address))
+}
+
+// showPage opens the page in the browser the user chose. Without one it says
+// where the page is; asked: by a click, then the address is copied too.
+func (a *App) showPage(asked bool) {
+	browser := a.browser()
+	if browser == browserNone && !a.service {
+		if asked {
+			a.copyAddress()
+		} else if t := a.trayIcon(); t != nil {
+			x := a.texts()
+			t.Notify(x.BalloonTitle, strings.ReplaceAll(x.AddressText, "{a}", a.address))
+		}
+		return
+	}
 	if a.openURL == nil || a.service {
 		return
 	}
 	u, err := a.openURL()
 	if err == nil {
-		err = openBrowser(u)
+		err = openBrowser(u, browser)
 	}
 	if err != nil {
 		a.logger.Warn("page not opened", "err", err)
@@ -355,7 +391,12 @@ func (a *App) saveNow() {
 func (a *App) afterAllChanged(st AfterAllState) {
 	a.emit("afterall", st)
 	if st.Seconds > 0 && !a.pages.Seen() {
-		a.showPage() // whoever is at the PC sees the countdown and can stop it
+		if a.browser() == browserNone {
+			x := a.texts()
+			a.tell(x.CountdownTitle, strings.ReplaceAll(x.CountdownText, "{a}", a.address))
+			return
+		}
+		a.showPage(false) // whoever is at the PC sees the countdown and can stop it
 	}
 }
 
@@ -445,15 +486,15 @@ func (a *App) lookForNewVersion() {
 		return
 	}
 	a.mu.Lock()
-	known := a.update == v
-	a.update = v
+	known := a.update.Version == v
+	a.update.Version = v
 	a.mu.Unlock()
 	if v == "" || known {
 		return
 	}
 	a.logger.Info("a newer version is out", "version", v)
-	a.emit("update", v)
-	a.uiLogKey("info", "log.newVersion", displayName+" "+v+" is available. The link is at the bottom of the page.", map[string]string{"v": v})
+	a.tellUpdate()
+	a.uiLogKey("info", "log.newVersion", displayName+" "+v+" is available. Update now is at the top of the page.", map[string]string{"v": v})
 }
 
 // accept is where links from outside the page arrive (intake.go). true: the

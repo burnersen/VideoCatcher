@@ -39,13 +39,50 @@ Object.assign(ui, {
   showSide() {
     this.remote = !!this.init.remote;
     this.away = this.remote || !!this.init.service;
-    for (const id of ["open-folder", "open-log", "opt-autostart", "quit"]) this.el(id).hidden = this.away;
+    for (const id of ["open-folder", "open-log", "opt-autostart", "opt-browser", "quit"]) this.el(id).hidden = this.away;
     this.el("local-settings").hidden = this.remote;
     for (const id of ["remote-settings", "sign-out"]) this.el(id).hidden = !this.remote;
     this.el("opt-watch-clipboard").hidden = !this.init.canWatch;
     this.el("after-box").hidden = (this.init.choices.afterAll || []).length < 2;
     this.renderSpace(this.init.space);
     this.renderLinkTo(this.init.settings.linkTo);
+  },
+
+  // showUpdate: a newer VideoCatcher-v2 is out. The program installs it
+  // itself, or on a server the setup does; where neither can, the button
+  // leads to the release. After it the page loads itself anew (bridge.js).
+  showUpdate(u) {
+    this.update = u || { version: "" };
+    const v = this.update.version;
+    this.el("update-banner").hidden = !v;
+    this.el("opt-auto-update").hidden = !this.update.can;
+    this.el("update-now").hidden = !!this.update.busy;
+    let text = t("update.available", { v });
+    if (this.update.busy) text = this.update.percent > 0 && this.update.percent < 100 ? t("update.loading", { v, p: this.update.percent }) : t("update.busy", { v });
+    this.el("update-text").textContent = text;
+  },
+
+  openRelease() {
+    window.open("https://github.com/burnersen/videocatcher-v2/releases/tag/v" + encodeURIComponent(this.update.version), "_blank", "noopener");
+  },
+
+  async installUpdate() {
+    if (!this.update.can) return this.openRelease();
+    try {
+      await this.backend().InstallUpdate();
+    } catch (err) {
+      this.showError(err);
+    }
+  },
+
+  // fillBrowsers: which browser the program opens its page in.
+  fillBrowsers(chosen) {
+    const list = [["", t("set.browserDefault")], ...(this.init.browsers || []).map((b) => [b.id, b.name]), ["none", t("set.browserNone")]];
+    if (!list.some(([id]) => id === chosen)) list.push([chosen, chosen]); // not installed any more, but still the choice
+    const box = this.el("set-browser");
+    box.innerHTML = list.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join("");
+    box.value = chosen;
+    this.el("set-browser-hint").textContent = t("set.browserHint", { a: this.init.address || "" });
   },
 
   // renderLinkTo: the way to another page of the user's in the top bar.

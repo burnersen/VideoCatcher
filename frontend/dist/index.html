@@ -30,6 +30,11 @@
   </header>
 
   <p id="offline" class="banner" role="status" data-i18n="offline" hidden></p>
+  <section id="update-banner" class="banner" role="status" hidden>
+    <span id="update-text"></span>
+    <button id="update-now" type="button" class="small" data-i18n="update.now"></button>
+    <button id="update-notes" type="button" class="small ghost" data-i18n="update.notes"></button>
+  </section>
   <section id="clip-banner" class="banner" hidden>
     <span data-i18n="clip.found"></span> <span id="clip-url" class="clip-url"></span>
     <button id="clip-use" type="button" class="small" data-i18n="clip.use"></button>
@@ -217,7 +222,13 @@
       <p class="hint-small" data-i18n="set.linkToHint"></p>
     </div>
     <label class="check"><input id="set-check-updates" type="checkbox"> <span data-i18n="set.checkUpdates"></span></label>
+    <label id="opt-auto-update" class="check"><input id="set-auto-update" type="checkbox"> <span data-i18n="set.autoUpdate"></span></label>
     <div id="local-settings">
+    <div id="opt-browser" class="opt">
+      <label for="set-browser" data-i18n="set.browser"></label>
+      <select id="set-browser"></select>
+      <p id="set-browser-hint" class="hint-small"></p>
+    </div>
     <label id="opt-watch-clipboard" class="check"><input id="set-watch-clipboard" type="checkbox"> <span data-i18n="set.watchClipboard"></span></label>
     <label id="opt-autostart" class="check"><input id="set-autostart" type="checkbox"> <span data-i18n="set.autostart"></span></label>
     <label class="check"><input id="set-browser-links" type="checkbox"> <span data-i18n="set.browserLinks"></span></label>
@@ -343,8 +354,7 @@
   <section id="ended" class="ended" role="alert" hidden><div><h2 data-i18n="ended.title"></h2><p data-i18n="ended.text"></p></div></section>
   <div id="drop-zone" class="drop-zone" hidden><span data-i18n="drop.here"></span></div>
 
-  <footer class="foot">VideoCatcher-v2 <span id="version"></span>
-    <button id="update-note" type="button" class="update-note" hidden></button></footer>
+  <footer class="foot">VideoCatcher-v2 <span id="version"></span></footer>
   <script src="i18n.js"></script>
   <script src="bridge.js"></script>
   <script src="app.js"></script>

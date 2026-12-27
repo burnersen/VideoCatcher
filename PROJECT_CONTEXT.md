@@ -9,7 +9,7 @@ until this one has proved itself.
 
 | | |
 |---|---|
-| Version | 1.0.0-beta.2 (for testing) |
+| Version | 1.0.0-beta.3 (for testing) |
 | Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
 | Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
 
@@ -21,6 +21,8 @@ until this one has proved itself.
 - The iPhone sends videos with a bookmark that holds no key. Logins of sites are kept on the server.
 - The extension sends videos to the program on the same computer or to the user's server (`extension.go`), which loads
   them itself: signed in browser, no key in the extension, the login of a site only with the tick.
+- The page at this computer opens in every browser of the user at its plain address, without a token (`peer_*.go`).
+- Updates of the program: a click on the page, or by itself with a tick (off at first); on a server through the setup.
 - Own names, folders and extension IDs beside the first VideoCatcher.
 - A pre-release first, tested by the user on their machines, then 1.0.0.
 
@@ -33,5 +35,6 @@ until this one has proved itself.
 ## Open
 
 - To be tried by the user: Windows, Ubuntu desktop, the server, a real iPhone (bookmark, saving to Files).
-- The extension for Firefox needs Mozilla's signature: secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET` in this repository.
+- Seen once on GitHub: the case `record-asks` hung in Firefox (no job after 143 s); the test now writes down the state.
+- The extension does not update itself; Firefox could, with an `update_url` in its manifest.
 - Recording straight to a server is not possible (the pieces go to the helper on the same computer).

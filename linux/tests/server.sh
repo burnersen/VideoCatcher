@@ -8,12 +8,15 @@
 # update, uninstall. ONLY on a computer to throw away (GitHub's runner): it
 # changes the system.
 #
-#   bash linux/tests/server.sh PROGRAM
+#   bash linux/tests/server.sh PROGRAM NEXT_VERSION
+#
+# Both are built to look for releases at http://127.0.0.1:8098 (e2e.yml).
 
 set -Eeuo pipefail
-trap 'echo "FAILED in line $LINENO: $BASH_COMMAND"; sudo journalctl -u videocatcher-v2 -u caddy --no-pager -n 60; sudo tail -n 40 /var/log/videocatcher-v2-setup.log ~/.local/state/videocatcher-v2/videocatcher-v2.log' ERR
+trap 'echo "FAILED in line $LINENO: $BASH_COMMAND"; sudo journalctl -u videocatcher-v2 -u caddy --no-pager -n 60; sudo ss -Htlnp; sudo tail -n 40 /var/log/videocatcher-v2-setup.log ~/.local/state/videocatcher-v2/videocatcher-v2.log' ERR
 [[ "${CI:-}" == true ]] || { echo "Only on a computer to throw away (CI=true)."; exit 1; }
 program="$(readlink -f "$1")"
+next="$(readlink -f "$2")"
 work="$(mktemp -d)"
 host=videos.test other=vault.test
 url="https://$host"
@@ -124,6 +127,50 @@ printf '\n\n\n' >&9 # user, folder, host as they are
 sudo VC2_TTY="$answers" "$program" setup
 own_certificate
 check "setup once more: nothing doubled" 4 "$(wc -l </etc/caddy/Caddyfile)"
+
+echo "--- a new version, installed from the page of another device"
+name="videocatcher-v2-linux-$(uname -m)"
+release="$work/web/releases/download/v0.0.2"
+mkdir -p "$release"
+cp "$next" "$release/$name"
+printf '%064d  %s\n' 0 "$name" >"$release/SHA256SUMS.txt" # first a wrong checksum
+cat >"$work/releases.py" <<'PY'
+import functools, http.server, sys
+class Releases(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/releases/latest":
+            self.send_response(302)
+            self.send_header("Location", "/releases/tag/v0.0.2")
+            self.end_headers()
+            return
+        super().do_GET()
+http.server.ThreadingHTTPServer(("127.0.0.1", 8098), functools.partial(Releases, directory=sys.argv[1])).serve_forever()
+PY
+python3 -I "$work/releases.py" "$work/web" 2>/dev/null &
+releases=$!
+sleep 1
+state() { post call/Initial '[]' | jq -r "$1"; }
+post call/CheckUpdates '[]' >/dev/null
+for _ in $(seq 1 60); do [[ "$(state .value.update.version)" == 0.0.2 ]] && break; sleep 1; done
+check "the page names the new version, and can install it" "0.0.2 true" "$(state '.value.update | "\(.version) \(.can)"')"
+post call/InstallUpdate '[]' >/dev/null
+for _ in $(seq 1 60); do [[ "$(state .value.update.busy)" == false ]] && break; sleep 1; done
+check "a wrong checksum: refused, the old one goes on" 0.0.1 "$(state .value.version)"
+grep -q "does not match the checksum" /var/lib/videocatcher-v2/result
+(cd "$release" && sha256sum "$name" >SHA256SUMS.txt)
+post call/InstallUpdate '[]' >/dev/null
+for _ in $(seq 1 90); do [[ "$(state .value.version 2>/dev/null || true)" == 0.0.2 ]] && break; sleep 1; done
+check "the new version runs, still signed in" 0.0.2 "$(state .value.version)"
+check "the list is still there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
+for _ in $(seq 1 30); do [[ "$(cut -d' ' -f2 /var/lib/videocatcher-v2/result)" == ok ]] && break; sleep 1; done
+check "the setup says it worked" ok "$(cut -d' ' -f2 /var/lib/videocatcher-v2/result)"
+sudo videocatcher-v2 setup back
+check "back" "VideoCatcher-v2 0.0.1" "$(videocatcher-v2 -version)"
+sudo videocatcher-v2 setup update
+check "the update in the terminal" "VideoCatcher-v2 0.0.2" "$(videocatcher-v2 -version)"
+sudo videocatcher-v2 setup update | grep -q "is the newest"
+kill "$releases"
+
 printf 'ein neues Passwort\nein neues Passwort\n' >&9
 sudo VC2_TTY="$answers" videocatcher-v2 setup password
 check "after a new password" 401 "$(curl -s -b "$work/jar" -o /dev/null -w '%{http_code}' "$url/")"
@@ -133,6 +180,7 @@ sudo fail2ban-client status videocatcher-v2
 echo "--- uninstall"
 printf 'y\n' >&9
 sudo VC2_TTY="$answers" videocatcher-v2 uninstall
+check "the helper is gone" no "$(test -e /var/lib/videocatcher-v2 -o -e /etc/systemd/system/videocatcher-v2-update.path && echo yes || echo no)"
 check "the program is gone" no "$(test -e /usr/local/bin/videocatcher-v2 && echo yes || echo no)"
 check "the other site still goes on" "the other program" "$(curl -sS "https://$other/")"
 check "the Caddyfile is as before" "# Managed by CryptBridge-v2 import /etc/caddy/cryptbridge-v2.caddy" "$(paste -sd' ' /etc/caddy/Caddyfile)"
