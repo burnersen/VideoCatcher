@@ -108,10 +108,12 @@ async function throughPopup(tab, c) {
 // part and records the rest.
 async function inTwoParts(tab, c, newJob) {
   const until = async (what, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) { const got = await what(); if (got) return got; } return null; };
-  if (!await until(async () => ((await tab.recording()) || {}).at >= c.stopAt, 40000)) return "the first part does not come: " + JSON.stringify(await tab.recording());
+  const began = Date.now(), seen = []; // how it went, for a failure: seconds, and how far the film was
+  const at = async () => { const r = (await tab.recording()) || {}; seen.push(`${((Date.now() - began) / 1000).toFixed(1)}: ${Math.round(r.at || 0)}`); return r.at; };
+  if (!await until(async () => await at() >= c.stopAt, 40000)) return "the first part does not come: " + JSON.stringify(await tab.recording());
   await tab.endRecord();
   const rec = await tab.recording();
-  if (!rec || rec.state !== "done" || !rec.recording || !(rec.at < rec.of - 6)) return "nothing to go on with: " + JSON.stringify(rec);
+  if (!rec || rec.state !== "done" || !rec.recording || !(rec.at < rec.of - 6)) return "nothing to go on with: " + JSON.stringify(rec) + " | " + seen.slice(-12).join(", ") + `, stopped after ${((Date.now() - began) / 1000).toFixed(1)}`;
   const first = await until(() => { const j = newJob(); return j && j.status === "done" ? j : null; }, 30000);
   if (!first) return "no film of the first part: " + JSON.stringify(newJob());
   const seconds = look(first.files[0]).seconds;
