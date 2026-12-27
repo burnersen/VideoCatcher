@@ -20,11 +20,12 @@ import (
 	"strings"
 )
 
-// SentPage is what the bookmark saw.
+// SentPage is what the bookmark, or the button in Safari, saw.
 type SentPage struct {
 	Page     string   `json:"page"`
 	Title    string   `json:"title"`
 	Links    []string `json:"links"`  // of videos, the likeliest first
+	Refs     []string `json:"refs"`   // for each link the frame it was found in, "" for the page
 	Frames   []string `json:"frames"` // pages of players inside the page
 	Agent    string   `json:"agent"`  // of the browser: some links work only for it
 	Language string   `json:"language"`
@@ -42,10 +43,16 @@ func (s SentPage) request() (intakeRequest, error) {
 	if err != nil {
 		return intakeRequest{}, err
 	}
-	good := func(list []string) (out []otherLink) {
-		for _, l := range list[:min(len(list), maxSentLinks)] {
+	good := func(list, refs []string) (out []otherLink) {
+		for i, l := range list[:min(len(list), maxSentLinks)] {
 			if u, err := checkURL(l); err == nil && u != page {
-				out = append(out, otherLink{URL: u, Referer: page})
+				from := page
+				if i < len(refs) {
+					if f, err := checkURL(refs[i]); err == nil {
+						from = f
+					}
+				}
+				out = append(out, otherLink{URL: u, Referer: from})
 			}
 		}
 		return out
@@ -57,11 +64,11 @@ func (s SentPage) request() (intakeRequest, error) {
 	if languageText.MatchString(s.Language) {
 		req.Language = s.Language
 	}
-	links, frames := good(s.Links), good(s.Frames)
+	links, frames := good(s.Links, s.Refs), good(s.Frames, nil)
 	if len(links) == 0 {
 		req.URL, req.OtherLinks = page, frames
 	} else {
-		req.URL, req.Referer, req.PageURL = links[0].URL, page, page
+		req.URL, req.Referer, req.PageURL = links[0].URL, links[0].Referer, page
 		req.FileName = req.Title // a list or a file has no title of its own
 		req.OtherLinks = append(links[1:], frames...)
 	}

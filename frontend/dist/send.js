@@ -5,7 +5,8 @@
 // Videos sent from an iPhone (send.go). Its browsers have no extension for
 // this, but a bookmark can be a small script: it looks at the page with the
 // video and opens this page with what it found behind the "#". The Shortcuts
-// app runs the same script from the share menu, with a symbol of its own.
+// app runs the same script from the share menu, with a symbol of its own. The
+// button in Safari (extension/safari/button.js) comes here the same way.
 "use strict";
 
 /* global t, ui, hostOf */
@@ -84,7 +85,7 @@ function readSent(hash) {
     const s = m[1] === "link" ? { page: (/https?:\/\/\S+/.exec(text) || [""])[0] } : JSON.parse(text);
     const list = (x) => (Array.isArray(x) ? x.filter((l) => typeof l === "string").slice(0, 8) : []);
     const word = (x) => (typeof x === "string" ? x : "");
-    const out = { page: word(s.page), title: word(s.title), links: list(s.links), frames: list(s.frames), agent: word(s.agent), language: word(s.language) };
+    const out = { page: word(s.page), title: word(s.title), links: list(s.links), refs: list(s.refs), frames: list(s.frames), agent: word(s.agent), language: word(s.language) };
     return /^https?:\/\//i.test(out.page) ? out : null;
   } catch (_) {
     return null;
@@ -98,11 +99,13 @@ Object.assign(ui, {
   wireSend(on) {
     on("send-yes", "click", () => this.sendNow());
     on("send-no", "click", () => { this.sent = null; this.el("send").close(); });
-    on("sent-back", "click", () => history.back());
+    on("sent-back", "click", () => this.backToVideo());
     on("sent-save", "click", () => this.toDevice(this.sentJob, 0).catch((err) => this.showError(err)));
     on("bookmark-copy", "click", () => this.copyText(bookmarkText(location.origin + "/"), this.el("bookmark-copy")));
     on("shortcut-copy", "click", () => this.copyText(shortcutText(location.origin + "/"), this.el("shortcut-copy")));
     on("shared-copy", "click", () => this.copyText(location.origin + "/#link=", this.el("shared-copy")));
+    // The page on the home screen has no extensions, only Safari itself has.
+    if (navigator.standalone === true) this.el("script-open").href = "x-safari-" + location.origin + "/videocatcher-v2.user.js";
     window.addEventListener("hashchange", () => this.takeSent());
   },
 
@@ -141,13 +144,20 @@ Object.assign(ui, {
     }
   },
 
+  // backToVideo: the bookmark came here in the tab of the video, the button
+  // and a Shortcut opened a tab of their own.
+  backToVideo() {
+    if (history.length > 1) return void history.back();
+    window.close();
+    setTimeout(() => { this.el("sent-back").hidden = true; }, 500); // the browser keeps the tab
+  },
+
   // showSent keeps the sent video in view above the list: the user stays
   // here, and saves it on the phone as soon as it is finished.
   showSent() {
     const j = this.jobs.get(this.sentJob);
     this.el("sent-box").hidden = !j;
     if (!j) return;
-    this.el("sent-back").hidden = history.length < 2; // a Shortcut opens a tab of its own
     const failed = j.status === "failed" || j.status === "cancelled";
     this.el("sent-text").textContent = t(j.status === "done" ? "sent.done" : failed ? "sent.failed" : "sent.loads");
     this.el("sent-save").hidden = j.status !== "done" || (j.files || []).length !== 1;

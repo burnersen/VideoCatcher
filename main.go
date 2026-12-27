@@ -16,6 +16,7 @@
 //	guard.go     who may use the page at this computer
 //	signin.go    the page for other devices: password, sessions
 //	totp.go      its second step, a code from an app (only when switched on)
+//	userscript.go  the button for Safari on an iPhone, made for this server
 //	extension.go  videos the extension of another device sends to this server
 //	watchdog.go  a service that does not answer any more starts again
 //	events.go    what the program tells the open pages

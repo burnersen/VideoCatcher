@@ -814,6 +814,7 @@ function backend(over) {
     check("a player of another site is named", JSON.stringify(sent.frames) === JSON.stringify(["https://player.example/e/1"]));
     check("page, title and browser arrive whole", sent.page === "https://site.example/w?v=\u00e4#x" && sent.title === 'Film "1" & <2>' && sent.language === "de-DE,de;q=0.9" && sent.agent.includes("iPhone"), sent);
     check("only web pages count", p0.readSent("#send=" + encodeURIComponent('{"page":"javascript:alert(1)"}')) === null && p0.readSent("#send=%") === null && p0.readSent("#x") === null);
+    check("the frame of a link comes along", p0.readSent("#send=" + encodeURIComponent('{"page":"https://a.example/","links":["https://c.example/x"],"refs":["https://b.example/e"]}')).refs[0] === "https://b.example/e");
     check("a shared link stays as it is", p0.readSent("#link=https://x.example/w?u=a%26b&t=5%#z").page === "https://x.example/w?u=a%26b&t=5%#z");
     check("a shared text gives its link", p0.readSent("#link=" + encodeURIComponent("Look: https://youtu.be/abc")).page === "https://youtu.be/abc");
     const b9 = backend();

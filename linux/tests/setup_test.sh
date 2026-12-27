@@ -121,6 +121,19 @@ printf 'printf "  \\033[31m✗ No way.\\033[0m\\n" >&2; exit 1\n' >"$fake"
 (HELPER_SELF="$fake" helper >/dev/null 2>&1) || true
 check "helper: a failure with its reason, without colours" "failed No way." "$(cut -d' ' -f2- "$HELPER_RESULT")"
 
+# --- who has the ports ------------------------------------------------------
+ss() { printf '%s\n' "$listens"; }
+ps() { case "$2 $4" in "comm= 1") echo caddy ;; "comm= 2") echo outbound-proxy ;; "comm= 3") echo nginx ;; *) echo x.service ;; esac; }
+listens='LISTEN 0 4096 127.0.0.2:443 0.0.0.0:* users:(("outbound-proxy",pid=2,fd=4))'
+check "another program has 443" "outbound-proxy x.service 443" "$(web_port_users)"
+listens+=$'\nLISTEN 0 4096 127.0.0.1:443 0.0.0.0:* users:(("caddy",pid=1,fd=4))'
+check "Caddy answers there beside it" "" "$(web_port_users)"
+listens=$'LISTEN 0 4096 *:80 *:* users:(("nginx",pid=3,fd=4))\nLISTEN 0 4096 *:443 *:* users:(("nginx",pid=3,fd=5))'
+check "nginx has both" "nginx x.service 80 and 443" "$(web_port_users)"
+listens=$'LISTEN 0 4096 *:80 *:* users:(("caddy",pid=1,fd=4))\nLISTEN 0 4096 *:443 *:* users:(("nginx",pid=3,fd=5))'
+check "Caddy on 80 only is not enough" "nginx x.service 443" "$(web_port_users)"
+unset -f ss ps
+
 # --- fail2ban --------------------------------------------------------------
 setup_fail2ban >/dev/null
 check "fail2ban reads the log of the program" "logpath  = /home/me/.local/state/videocatcher-v2/videocatcher-v2.log" "$(grep ^logpath "$F2B_JAIL")"

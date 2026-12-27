@@ -404,6 +404,7 @@ func (d *farDoor) handler() http.Handler {
 	mux.HandleFunc("GET /api/events", d.signedIn(func(w http.ResponseWriter, r *http.Request) {
 		d.a.pages.serve(w, r, true, func() bool { return d.in.valid(r) })
 	}))
+	mux.HandleFunc("GET "+userScriptPath, serveUserScript) // without the sign-in
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if !publicAsset(r) && !d.in.valid(r) {
 			w.Header().Set("Cache-Control", "no-store")
