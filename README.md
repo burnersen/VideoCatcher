@@ -1,0 +1,105 @@
+<div align="center">
+
+# Video-Catcher
+
+### Catch videos from almost any site
+
+**A modern window and download manager for [yt-dlp](https://github.com/yt-dlp/yt-dlp).** Paste a link, pick quality and subtitles, and watch the queue. One EXE for Windows, nothing to install: Video-Catcher fetches yt-dlp itself and keeps it up to date.
+
+[![CI](https://github.com/burnersen/VideoCatcher/actions/workflows/ci.yml/badge.svg)](https://github.com/burnersen/VideoCatcher/actions/workflows/ci.yml)
+[![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#-requirements)
+[![Built with Wails](https://img.shields.io/badge/Built%20with-Wails%20v2-DF0000)](MANUAL.md#-building-it-yourself)
+[![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](MANUAL.md#-building-it-yourself)
+[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#-license)
+**[⬇️ Download the latest release](https://github.com/burnersen/VideoCatcher/releases/latest)** · **[🌐 Website](https://tech.burnersen.de/en/tools/videocatcher-en/)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
+
+<sub>🇩🇪 Auf Deutsch: [tech.burnersen.de/tools/videocatcher](https://tech.burnersen.de/tools/videocatcher/)</sub>
+
+*Free for everyone, at home or at work. Open source under the [GPLv3](#-license).*
+
+<img src="docs/screenshot.png" alt="The Video-Catcher window: a looked-up video with thumbnail, title and quality, subtitle and file name options on the left, and the download list on the right with two running downloads, one waiting and two finished" width="860">
+
+<sub>The window itself (its real page) with made-up example downloads.</sub>
+
+</div>
+
+> 💜 **Using VideoCatcher and happy with it?** A ⭐ on GitHub is the easiest way to let me know,
+> and it does more than you'd think: stars are how small projects like this one qualify for
+> free code signing, which makes the Windows warning go away for everyone. Or
+> [tell me what you use it for](https://github.com/burnersen/VideoCatcher/issues/new), I read every message.
+> Thanks for being here!
+
+---
+
+> **Status:** early versions (0.x), in use and growing. The window is built and tested by CI on
+> every push.
+
+## ⚡ 30 seconds, no manual
+
+1. Download `VideoCatcher.exe` from the [latest release](https://github.com/burnersen/VideoCatcher/releases/latest), a single file with nothing to install.
+2. Start it. On the first start it fetches yt-dlp, FFmpeg and Deno (about 330 MB, once).
+3. Paste a link, click **Look up**, then **Add to downloads**. The video lands in `Downloads\VideoCatcher`.
+
+## ✨ What it does
+
+- **Almost any site:** everything [yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), from YouTube to small video portals, including videos you only see when logged in (with the logins of your browser).
+- **See before you download:** title, length, every format with its size, subtitles in all languages, the entries of a playlist, and the exact file name it will get.
+- **The settings that matter, in plain words:** quality (best, 4K to 360p, audio only), file format, audio format and quality, subtitles (in the video, as a file, or both), playlists (all or only some entries), file name patterns or a name of your own for one video, cover picture, chapters, YouTube sponsor segments, speed limit.
+- **A real download manager:** a list with progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, search the list, and the list survives a restart. The window title, and with it the taskbar, shows how far the downloads are.
+- **What you downloaded, one click away:** a finished download shows its size, how long it took and when it ended. **Play** opens it, **Show in folder** finds it, a playlist lists all its files, and a click on the site's name copies the link.
+- **Reads pages yt-dlp does not know:** for a site yt-dlp has no reader of its own for, Video-Catcher looks closer at the page: links in its scripts and settings (also packed ones), its embedded players, and what those load.
+- **More than one way to a video:** a link that is refused is not the end. Video-Catcher answers like a browser, uses the player's own copy of the stream list, takes the next link of the same video when the browser knew more than one, looks for another quality, or goes to the page the video was found on, one after the other, and says what it is trying.
+- **Streams with a hole:** when a few parts of a stream are gone on the server, the video is saved without them and the window says so.
+- **Live streams:** **Stop and save** keeps what was recorded so far as a finished file, also when the stream breaks off.
+- **Repairs videos, without converting them:** a download that comes with a fault, for example pictures in the wrong order (it stutters on every device), a wrong speed (picture and sound drift apart) or marks an iPhone shows no picture for, is repaired by itself. **Repair videos** at the top does the same for videos you already have, single ones or whole folders: it says what is wrong with each, and writes the repaired one as a new file beside it. Nothing of the quality is lost, and yours stays as it is.
+- **Tries again by itself:** when the connection drops, a download waits half a minute, then two minutes, and goes on with what it has, instead of failing at once. Trouble with the video itself (login, DRM, deleted) is not tried again.
+- **Playlists that are not perfect:** when single videos of a playlist cannot be loaded (private, deleted, blocked), the playlist is still done, says how many are missing and why.
+- **Stays awake:** while downloads run or wait, Windows does not go to sleep by itself. You can still send the PC to sleep.
+- **Pause and continue:** pause a download (or all of them) and continue it later where it stopped, also after a restart. Closing Video-Catcher during a download pauses it; it goes on at the next start. Whether a half download can be continued depends on the site; if a link has expired, the download starts again from the beginning.
+- **Speed slider:** 1 to 100 % of your line, for all downloads together, and it works at once, also on downloads that are running. 100 % is the fastest speed Video-Catcher measured while there was no limit ([how it works](MANUAL.md#-what-it-does-on-the-network)).
+- **Keeps running in the notification area:** with downloads running, the close button puts the window into the notification area and the downloads go on (setting **Close button of the window**). A click on the icon brings it back, its menu has **Quit**. While the window is away, the icon tells you when a download failed and when all are done.
+- **When all are done:** quit Video-Catcher, put the PC to sleep, hibernate or shut it down, after a 60 second countdown you can cancel. It holds for this run only.
+- **Tidy file names:** letters and digits stay, everything else becomes a dot, never two in a row: `Holiday 2026 (Part #2) - Sea.mp4` becomes `Holiday.2026.Part.Nr2.Sea.mp4`. Letters of every script stay. Subtitles and cover pictures next to the video are renamed with it. On by default, one tick to turn it off.
+- **Drag and drop, or Ctrl+V:** drag a link from the browser onto the window, or press Ctrl+V anywhere in it. One link is looked up, several are added straight away; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
+- **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into Video-Catcher. When a newer Video-Catcher is out, the window says so at the bottom, with a link to the release; it installs nothing by itself.
+- **Errors in plain words:** "The site only shows this video to logged-in users" instead of a Python traceback, with what to do about it. What yt-dlp said is one click away, and **Copy details** puts everything a bug report needs into the clipboard.
+- **Straight from the browser:** the Video-Catcher extension for Firefox, Chrome and Edge sees which videos a page loads, also inside embedded players, says in which quality they are and whether they can be downloaded, and sends the best with one click. When a player gives nothing away, it records the video, in full quality and as fast as it loads, goes on by itself when a player hangs, and records the rest later when something is missing ([below](MANUAL.md#-browser-extension)).
+- **Links from outside:** `VideoCatcher.exe --add <link>`, `videocatcher://` links and a bookmarklet ([how it works](docs/browser-bridge.md)).
+- **English and German,** light or dark like Windows.
+
+### What it is built not to do
+
+- It never overwrites a file that is already in your download folder, and never writes outside the folder you chose.
+- It never leaves half downloads in your folder: unfinished parts live in Video-Catcher's own folder. They are kept while a download is paused and removed when it ends, however it ends.
+- A link from a web page never starts a download by itself. It waits in the list until you click **Download**.
+- Your browser's logins (cookies, and logins a site keeps in request headers) are never saved in the list, the log or a command line. The files made with them for one download are deleted when that download ends.
+- No telemetry, no account, no advertising.
+
+## 💻 Requirements
+
+Windows 10 or 11 (x64 or ARM64). The window uses the Microsoft Edge WebView2 runtime, which is part of current Windows.
+
+<a id="smartscreen"></a>
+**Windows SmartScreen** may warn because the files are not digitally signed yet. Choose "More info", then "Run anyway". Every release is built by GitHub Actions from this repository, never on a private PC, and `SHA256SUMS.txt` in the release lists the checksum of every file.
+
+Only download what you are allowed to: videos you made, that are free, or that the site and the law let you keep. Video-Catcher cannot download videos protected by DRM.
+
+## 📖 More
+
+**[Full guide](MANUAL.md):** the browser extension for Firefox, Chrome and Edge, all settings, where its files live, what it does on the network, and building it yourself.
+
+## ☕ Support
+
+Video-Catcher is free and made in my spare time. If it helped you, a ⭐ or a [coffee on Ko-fi](https://ko-fi.com/burnersen) is very welcome, but completely optional.
+
+## ⚠️ Disclaimer
+
+Video-Catcher is free hobby software, provided "as is", without any warranty, at your own risk. You are responsible for what you download: respect the rights of others and the terms of the sites you use. As far as the law allows, the author is not liable for any damages or data loss. See sections 15 and 16 of the [license](LICENSE).
+
+## 📜 License
+
+GPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work. yt-dlp (Unlicense), FFmpeg (GPL) and Deno (MIT) are separate programs from their own projects; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## 💬 Feedback
+
+Found a bug or have an idea? [Open an issue](https://github.com/burnersen/VideoCatcher/issues). Please attach the log file ([where it is](MANUAL.md#-where-its-files-live)) and say what you did and what happened. [docs/troubleshooting.md](docs/troubleshooting.md) explains the messages of the window.

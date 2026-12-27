@@ -1,0 +1,31 @@
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+// Video-Catcher's own part of yt-dlp (package plugin, which CryptBridge-v2
+// uses as well), in the data folder, and the link only that part knows.
+
+import (
+	"net/url"
+	"path/filepath"
+
+	"github.com/burnersen/VideoCatcher/plugin"
+)
+
+// installPlugin writes the plugin below dataDir and returns the folder for
+// --plugin-dirs.
+func installPlugin(dataDir string) (string, error) {
+	dir := pluginDir(dataDir)
+	return dir, plugin.Install(dir)
+}
+
+func pluginDir(dataDir string) string { return filepath.Join(dataDir, "plugin") }
+
+// pairLink is the link the plugin understands as "this picture and this
+// sound belong together". It is made here only: checkURL lets no such link
+// in from outside.
+func pairLink(picture, sound string) string {
+	return "videocatcher://pair?" + url.Values{"v": {picture}, "a": {sound}}.Encode()
+}
