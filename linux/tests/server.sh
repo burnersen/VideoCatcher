@@ -158,9 +158,9 @@ sudo mkdir -p /etc/netns/phone
 echo 'nameserver 9.9.9.9' | sudo tee /etc/netns/phone/resolv.conf >/dev/null
 on_phone() { sudo ip netns exec phone "$@"; }
 # Only what a test in one computer needs differs: where the server is.
-sed -e "s/^Endpoint = .*/Endpoint = 192.0.2.1:$port/" -e '/^DNS = /d' "$work/read.conf" >"$work/videocatcher.conf"
+sed -e "s/^Endpoint = .*/Endpoint = 192.0.2.1:$port/" -e '/^DNS = /d' "$work/read.conf" | sudo tee /etc/wireguard/videocatcher.conf >/dev/null
 check "phones: no internet before" no "$(on_phone curl -4 -s -m 5 -o /dev/null https://github.com && echo yes || echo no)"
-on_phone wg-quick up "$work/videocatcher.conf"
+on_phone wg-quick up videocatcher
 surf() { on_phone curl -4 -sS -m 20 --retry 4 --retry-all-errors -o /dev/null -w '%{http_code}' https://github.com; }
 check "phones: into the internet through the server" 200 "$(surf)"
 mine="$(curl -4 -sS --retry 4 https://checkip.amazonaws.com)"
@@ -176,6 +176,12 @@ for _ in $(seq 1 30); do
 done
 phones "$(jq -c '{what: "remove", key: .key}' "$work/second.json")" >/dev/null
 check "phones: the second one is gone, the first goes on" "iPhone 200" "$(phones '{"what":"state"}' | jq -r '.phones[].name') $(surf)"
+
+# As after a start of the server: everything comes back by itself.
+sudo systemctl stop wg-quick@wg-catcher
+sudo sysctl -q -w net.ipv4.ip_forward=0
+sudo systemctl start wg-quick@wg-catcher
+check "phones: after a new start of the server" "1 200" "$(sysctl -n net.ipv4.ip_forward) $(surf)"
 
 echo "--- crash, restart, update, back"
 sudo kill -9 "$(systemctl show -p MainPID --value videocatcher-v2)"
