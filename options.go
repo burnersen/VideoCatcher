@@ -302,6 +302,7 @@ func checkURL(raw string) (string, error) {
 type jobPaths struct {
 	Temp    string // unfinished parts; removed when the job ends, kept while it is paused
 	Cookies string // a cookie file for this job, or empty
+	Browser string // the logins of a browser, made ready (browserlogin.go); empty: as the options say
 	Headers string // a file with request headers from the browser (headers.go), or empty
 	Proxy   string // VideoCatcher-v2's own relay for the speed limit (speed.go), or empty
 	// Impersonate is the browser yt-dlp answers like ("chrome", "firefox"),
@@ -315,6 +316,17 @@ type jobPaths struct {
 	SkipGaps     bool
 	CheckFormats bool
 	Language     string // Accept-Language of the browser the link comes from
+}
+
+// cookieArgs hands over a cookie file, the logins of a browser, or both.
+func cookieArgs(file, browser string) (a []string) {
+	if file != "" {
+		a = append(a, "--cookies", file)
+	}
+	if browser != "" && browser != "none" {
+		a = append(a, "--cookies-from-browser", browser)
+	}
+	return a
 }
 
 // buildArgs turns the options into yt-dlp's argument list. The link comes
@@ -443,12 +455,11 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 	} else {
 		a = append(a, "--no-playlist")
 	}
-	switch {
-	case jp.Cookies != "":
-		a = append(a, "--cookies", jp.Cookies)
-	case o.Cookies != "none":
-		a = append(a, "--cookies-from-browser", o.Cookies)
+	browser := jp.Browser
+	if browser == "" && jp.Cookies == "" && o.Cookies != "none" {
+		browser = o.Cookies
 	}
+	a = append(a, cookieArgs(jp.Cookies, browser)...)
 	if referer != "" {
 		a = append(a, "--add-headers", "Referer:"+referer)
 	}

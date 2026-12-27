@@ -32,7 +32,11 @@ const loginHint = "Log in to the site in your browser, then choose it at \"Login
 // The first matching rule wins, so the specific ones come first. The texts
 // are taken from yt-dlp's source and from real error reports.
 var errorRules = []errorRule{
-	{why: "cookies", any: []string{"cookie database", "failed to decrypt", "dpapi", "app-bound", "could not find chrome cookies", "could not find firefox cookies", "could not copy"},
+	{why: "cookies", any: []string{"could not find firefox cookies"},
+		msg: noFirefoxMsg,
+		hint: "Open Firefox there (on a server: on its desktop, as the user the program runs as), sign in to the site and try again. " +
+			"Or choose \"None\" at \"Logins from browser\" (More options)."},
+	{why: "cookies", any: []string{"cookie database", "failed to decrypt", "dpapi", "app-bound", "could not find chrome cookies", "could not copy"},
 		msg:  "The cookies of the chosen browser could not be read",
 		hint: "Close that browser completely and try again. Chrome and Edge often block this on Windows; Firefox works best."},
 	{why: "login", any: []string{"sign in to confirm", "not a bot", "login required", "http error 401", "unauthorized", "requires authentication", "only available for registered users", "you need to log in", "this video is private", "private video", "members-only", "join this channel", "premium", "subscriber", "purchase", "paid"},
@@ -115,6 +119,23 @@ func explainYtDlp(errorLines []string, exitErr error) error {
 		hint = "yt-dlp says: " + short
 	}
 	return userError(errors.New(cause), "yt-dlp could not download this", hint)
+}
+
+const (
+	noFirefoxMsg = "There is no Firefox with logins on the computer VideoCatcher-v2 runs on"
+
+	signInAgainMsg  = "The site asks for a login, although it got the one of your browser"
+	signInAgainHint = "Open that browser on the computer VideoCatcher-v2 runs on (a server: its desktop), sign in to the site again and look whether the video plays there. Then try again."
+)
+
+// withBrowserLogin says it differently when the logins of a browser went
+// along already: to choose a browser would be no advice then.
+func withBrowserLogin(err error, browser string) error {
+	var ue *UserError
+	if browser != "none" && browser != "" && errors.As(err, &ue) && ue.Hint == loginHint {
+		return userError(ue.Err, signInAgainMsg, signInAgainHint)
+	}
+	return err
 }
 
 // worthAnotherTry says whether a failed run ended for a reason that may be

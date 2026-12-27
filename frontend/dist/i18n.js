@@ -85,7 +85,7 @@ const texts = {
     "opt.embedChapters": "Chapter marks in the file",
     "opt.sponsorBlock": "YouTube sponsor segments",
     "opt.cookies": "Logins from browser",
-    "opt.cookiesHint": "For videos you only see when logged in. It is the browser on the computer VideoCatcher-v2 runs on. Firefox works best.",
+    "opt.cookiesHint": "For videos you only see when logged in. It is the browser on the computer VideoCatcher-v2 runs on; Firefox works best and may be open or closed. Off until you choose one. Its cookies are then read for each download, a site gets only its own.",
     "opt.rateLimit": "Speed limit",
     "opt.rateHint": "e.g. 5M, empty for none",
     "opt.fragments": "Parallel parts",
@@ -439,7 +439,7 @@ const texts = {
     "opt.embedChapters": "Kapitelmarken in die Datei",
     "opt.sponsorBlock": "YouTube-Werbeblöcke",
     "opt.cookies": "Anmeldung aus dem Browser",
-    "opt.cookiesHint": "Für Videos, die man nur angemeldet sieht. Gemeint ist der Browser auf dem Rechner, auf dem VideoCatcher-v2 läuft. Firefox klappt am besten.",
+    "opt.cookiesHint": "Für Videos, die man nur angemeldet sieht. Gemeint ist der Browser auf dem Rechner, auf dem VideoCatcher-v2 läuft. Firefox klappt am besten und darf offen oder zu sein. Aus, bis du einen wählst. Dann liest VideoCatcher-v2 bei jedem Download seine Cookies, jedes Portal bekommt nur die eigenen.",
     "opt.rateLimit": "Tempolimit",
     "opt.rateHint": "z. B. 5M, leer für keins",
     "opt.fragments": "Teile gleichzeitig",
@@ -741,6 +741,19 @@ function t(key, vars) {
   return s;
 }
 
+// Error messages from Go are English. The ones here ask for something the
+// user has to do elsewhere, so they are said in German as well, by their
+// first line (TestGermanErrors).
+const saidInGerman = {
+  "There is no Firefox with logins on the computer VideoCatcher-v2 runs on":
+    "Auf dem Rechner, auf dem VideoCatcher-v2 läuft, gibt es keinen Firefox mit Anmeldungen\nÖffne dort Firefox (bei einem Server auf seinem Desktop, mit dem Benutzer, unter dem das Programm läuft), melde dich beim Portal an und versuch es noch mal. Oder stell „Anmeldung aus dem Browser“ auf „Keine“.",
+  "The site only shows this video to logged-in users":
+    "Das Portal zeigt dieses Video nur, wenn man angemeldet ist\nMelde dich in deinem Browser beim Portal an und wähle ihn hier unter „Weitere Optionen“ bei „Anmeldung aus dem Browser“. Oder schick das Video mit der Browser-Erweiterung und setz dort den Haken für die Anmeldung der Seite (Cookies).",
+  "The site asks for a login, although it got the one of your browser":
+    "Das Portal verlangt eine Anmeldung, obwohl es die aus deinem Browser bekommen hat\nMelde dich in diesem Browser neu beim Portal an, auf dem Rechner, auf dem VideoCatcher-v2 läuft (bei einem Server auf seinem Desktop). Wenn das Video dort läuft, versuch es hier noch mal.",
+};
+
+globalThis.vcError = (text) => (lang === "de" && saidInGerman[String(text).split("\n")[0]]) || String(text);
 globalThis.vcTexts = texts;
 globalThis.vcT = t;
 globalThis.vcLang = () => lang;

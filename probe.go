@@ -128,12 +128,7 @@ func probeArgs(link string, ps probeSettings, ts toolSet, have func(string) bool
 	if have("deno") {
 		a = append(a, "--js-runtimes", "deno:"+ts.Deno)
 	}
-	switch {
-	case cookieFile != "":
-		a = append(a, "--cookies", cookieFile)
-	case ps.Cookies != "" && ps.Cookies != "none":
-		a = append(a, "--cookies-from-browser", ps.Cookies)
-	}
+	a = append(a, cookieArgs(cookieFile, ps.Cookies)...)
 	return append(a, "--", link)
 }
 

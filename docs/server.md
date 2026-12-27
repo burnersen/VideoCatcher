@@ -81,7 +81,10 @@ Besides the tick in the extension there are two ways, both kept on the server on
 
 - **A `cookies.txt`** of the site, added under **Settings**, **Logins of sites**. It is used for that site only.
 - **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*
-  (More options). VideoCatcher-v2 runs as the same user and reads them for each download. This also helps
+  (More options), then tick **Use the current download options as default** in the **Settings**, so it counts for
+  videos from the phone too. VideoCatcher-v2 runs as the same user and reads the logins anew for each download;
+  Firefox may be open or closed. When a site asks for a login again, the download says so. It is off until you
+  choose it. Whoever has the password of the page can then load what these logins can see. This also helps
   with sites that tie a login to an internet address, because the server's is the right one.
 
 Some sites, YouTube above all, let servers in less gladly than a line at home. Then a login helps, or a
