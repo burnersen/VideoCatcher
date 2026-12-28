@@ -73,6 +73,7 @@ type checker struct {
 	root   string // folder for what the checks write, each in one of its own
 	logger *slog.Logger
 	limit  time.Duration
+	logins keptLogin // the kept logins (logins.go); may be nil
 }
 
 func newChecker(r runner, ts toolSet, have func(string) bool, dataDir string, logger *slog.Logger) *checker {
@@ -176,11 +177,8 @@ func (c *checker) once(ctx context.Context, j *Job, dir string, res *checkResult
 		list = j.listFiles[0]
 	}
 	link, referer, userAgent, jp := j.plan(jobPaths{Temp: temp, Cookies: j.cookieFile, Headers: j.headerFile}, list)
-	if jp.Cookies == "" && j.Options.Cookies != "none" {
-		login := openBrowserLogin(j.Options.Cookies, filepath.Join(dir, "login"), c.logger)
-		defer login.close()
-		jp.Cookies, jp.Browser = login.File, login.Spec
-	}
+	login, userAgent := j.openLogin(&jp, userAgent, c.logins, filepath.Join(dir, "login"), c.logger)
+	defer login.close()
 	args := buildArgs(j.Options, link, c.ts, c.have, jp, referer, userAgent)
 	// The picture alone: joining it with its sound would need both whole.
 	args = append(args[:len(args)-2], "-f", "bv*/b/ba", "--fixup", "never", "--print", "before_dl:"+infoTemplate, "--", link)
@@ -261,7 +259,7 @@ func (c *checker) once(ctx context.Context, j *Job, dir string, res *checkResult
 			return runResult{}
 		}
 	}
-	r := runResult{err: err, errLines: errLines}
+	r := runResult{err: err, errLines: errLines, logins: login.ways}
 	said := strings.Join(errLines, "\n")
 	switch {
 	case parts.tooMany:

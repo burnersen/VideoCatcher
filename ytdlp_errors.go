@@ -27,7 +27,7 @@ type errorRule struct {
 }
 
 const loginHint = "Log in to the site in your browser, then choose it at \"Logins from browser\" (More options) and try again. " +
-	"Or send the video with the browser extension and tick \"Send the site's login (cookies) along\"."
+	"Or send the video with the browser extension and tick \"Send the site's login (cookies) along\"; with \"Remember the login\" it counts for later videos too."
 
 // The first matching rule wins, so the specific ones come first. The texts
 // are taken from yt-dlp's source and from real error reports.
@@ -296,4 +296,9 @@ func explainEnd(before, errorLines []string, exitErr error, viaPage, noBrowser b
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(line)
+}
+
+// forLog is the first error line of yt-dlp for the log, without tokens.
+func forLog(errLines []string) string {
+	return linkQuery.ReplaceAllString(firstLine(strings.Join(errLines, "\n")), "$1?...")
 }

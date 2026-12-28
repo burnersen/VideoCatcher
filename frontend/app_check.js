@@ -188,6 +188,8 @@ function backend(over) {
   check("running: big percent and speed", row({}).includes(">42%<") && row({}).includes("512 KB/s"));
   check("confirm: download button and the link", row({ status: "confirm" }).includes('data-action="confirm"') && row({ status: "confirm" }).includes("web page"));
   const failed = row({ status: "failed", error: "The video is not available\nIt may have been deleted.", details: ["Error: <script>"] });
+  const noLogin = row({ status: "failed", error: "The site only shows this video to logged-in users\nLog in.", loginSite: "example.org" });
+  check("no login: names the site and leads to the logins", noLogin.includes("example.org: The site only shows") && noLogin.includes('data-action="login"') && !failed.includes('data-action="login"'));
   check("failed: message, hint, retry, escaped details", failed.includes("The video is not available") && failed.includes('data-action="retry"') && failed.includes("&lt;script&gt;"));
   check("done: show in folder", row({ status: "done", percent: 100, files: ["C:\\a.mp4"] }).includes('data-action="show"'));
 

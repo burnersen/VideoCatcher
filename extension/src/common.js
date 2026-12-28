@@ -614,6 +614,8 @@
   async function withLogin(message, tab, item, others) {
     const urls = [message.url, tab && tab.url, item && item.frameUrl, item && item.referer, ...linksOf(others)];
     message.cookies = await cookiesFor(urls, tab);
+    // Kept for later videos of these sites, only when the user wants it.
+    if (message.cookies && api.storage && (await api.storage.local.get("keepLogin")).keepLogin === true) message.keepLogin = true;
     const ua = globalThis.navigator && globalThis.navigator.userAgent;
     const has = Object.keys(message.headers || {}).some((k) => k.toLowerCase() === "user-agent");
     if (ua && !has) message.headers = { ...message.headers, "User-Agent": ua };

@@ -9,9 +9,9 @@ message, the link and the version, for a bug report.
 |---|---|
 | There is no Firefox with logins on the computer VideoCatcher-v2 runs on | Open Firefox there (on a server: on its desktop, as the user the program runs as), sign in to the site and try again. Or choose "None" at "Logins from browser" (More options). |
 | The cookies of the chosen browser could not be read | Close that browser completely and try again. Chrome and Edge often block this on Windows; Firefox works best. |
-| The site only shows this video to logged-in users | Log in to the site in your browser, then choose it at "Logins from browser" (More options) and try again. Or send the video with the browser extension and tick "Send the site's login (cookies) along". |
+| The site only shows this video to logged-in users | Log in to the site in your browser, then choose it at "Logins from browser" (More options) and try again. Or send the video with the browser extension and tick "Send the site's login (cookies) along"; with "Remember the login" it counts for later videos too. |
 | The site asks for a login, although it got the one of your browser | The login in that browser has ended, or it is another account. Open that browser on the computer VideoCatcher-v2 runs on (a server: its desktop), sign in to the site again and look whether the video plays there. Then try again. |
-| The video has an age check | Log in to the site in your browser, then choose it at "Logins from browser" (More options) and try again. Or send the video with the browser extension and tick "Send the site's login (cookies) along". |
+| The video has an age check | Log in to the site in your browser, then choose it at "Logins from browser" (More options) and try again. Or send the video with the browser extension and tick "Send the site's login (cookies) along"; with "Remember the login" it counts for later videos too. |
 | The video is protected against copying (DRM) | yt-dlp cannot download protected videos. |
 | The video is not available in your country | The site decides this by the location of your internet connection. |
 | The video has not started yet | Try again when it is live or has been published. |

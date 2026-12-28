@@ -28,7 +28,7 @@ import (
 
 // farCan is what "ping" answers in Can (hostCan is that of the helper).
 // A recording needs the helper: its pieces are written while it runs.
-var farCan = []string{"check", "height", "others"}
+var farCan = []string{"check", "height", "others", "keep"}
 
 const maxFarFolders = 200
 

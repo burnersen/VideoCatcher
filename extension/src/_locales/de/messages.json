@@ -14,6 +14,8 @@
   "sending": { "message": "Wird geschickt ..." },
   "withCookies": { "message": "Anmeldung der Seite (Cookies) mitschicken" },
   "withCookiesHint": { "message": "Nur für Videos, die du nur angemeldet sehen kannst. Die Cookies gehen an VideoCatcher-v2 auf diesem PC und sonst nirgendwohin. Ohne Haken geht nur der Nachweis mit, dass die Bot-Prüfung einer Seite (Cloudflare) deinen Browser durchgelassen hat, und das Ticket ihres Videoservers." },
+  "keepLogin": { "message": "Anmeldung merken" },
+  "keepLoginHint": { "message": "VideoCatcher-v2 behält die Cookies dieser Seite und nimmt sie auch für spätere Videos von ihr, auch bei Links vom Handy. Jedes Senden mit diesen Haken frischt sie auf. Löschen kannst du sie dort unter Einstellungen, Anmeldungen bei Seiten." },
   "connected": { "message": "Verbunden mit VideoCatcher-v2 $1" },
   "notConnected": { "message": "VideoCatcher-v2 ist nicht verbunden. Öffne in VideoCatcher-v2 die Einstellungen und schalte \"Browser-Erweiterung erlauben\" ein. VideoCatcher-v2 muss Version 0.2.0 oder neuer sein." },
   "allowSites": { "message": "Zugriff auf alle Seiten erlauben" },

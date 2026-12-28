@@ -80,6 +80,8 @@ type nativeMessage struct {
 	Referer  string `json:"referer"`
 	FileName string `json:"fileName"` // a name for the file, from the page title; may be empty
 	Cookies  string `json:"cookies"`  // Netscape format, only when the user asked for it
+	// KeepLogin: the cookies are to be kept for later videos of their sites.
+	KeepLogin bool `json:"keepLogin"`
 	// Headers the browser sent for the video (headers.go); checked by the
 	// window when it reads the request.
 	Headers map[string]string `json:"headers"`
@@ -134,7 +136,7 @@ type nativeReply struct {
 // hostCan is what "ping" answers in Can: check a video before it is sent,
 // take a height for one video, take more links of the same video, go on with
 // a recording.
-var hostCan = []string{"check", "height", "others", "continue"}
+var hostCan = []string{"check", "height", "others", "continue", "keep"}
 
 type nativeHost struct {
 	inbox  string
@@ -376,7 +378,7 @@ func (m nativeMessage) asRequest(link string) intakeRequest {
 	return intakeRequest{
 		V: requestVersion, URL: link, Source: "extension",
 		PageURL: optionalURL(m.PageURL), Referer: optionalURL(m.Referer),
-		Title: clip(m.Title, maxTitleLen), FileName: clip(m.FileName, maxFileNameLen), Cookies: m.Cookies,
+		Title: clip(m.Title, maxTitleLen), FileName: clip(m.FileName, maxFileNameLen), Cookies: m.Cookies, KeepLogin: m.KeepLogin,
 		Headers: m.Headers, List: m.List, Lists: m.Lists, SoundURL: optionalURL(m.SoundURL),
 		Height: max(m.Height, 0), Others: m.Others,
 	}
@@ -517,8 +519,10 @@ func runNativeHost(paths appPaths, stdin io.Reader, stdout io.Writer) int {
 	} else {
 		logger.Warn("checks run without the plugin", "err", err)
 	}
+	checks := newChecker(execRunner{}, ts, func(tool string) bool { return fileExists(filepath.Join(ts.Dir, exeName(tool))) }, paths.DataDir, logger)
+	checks.logins = newLoginStore(paths.DataDir).fileFor
 	h := &nativeHost{
-		checks: newChecker(execRunner{}, ts, func(tool string) bool { return fileExists(filepath.Join(ts.Dir, exeName(tool))) }, paths.DataDir, logger),
+		checks: checks,
 		config: func() DownloadOptions { return peekConfig(paths.ConfigFile).Defaults },
 		inbox:  newIntake(paths.DataDir, logger).inbox,
 		data:   paths.DataDir,

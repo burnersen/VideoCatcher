@@ -52,10 +52,11 @@ type intakeRequest struct {
 	PageURL    string `json:"pageUrl,omitempty"`
 	Title      string `json:"title,omitempty"`
 	Referer    string `json:"referer,omitempty"`
-	FileName   string `json:"fileName,omitempty"` // a name for the file (from the page title); cleaned in safeFileName
-	Source     string `json:"source"`             // extension, cli, protocol
-	Cookies    string `json:"cookies,omitempty"`  // Netscape cookie file text, only from the extension
-	CookieFile string `json:"-"`                  // where the cookies were written for yt-dlp
+	FileName   string `json:"fileName,omitempty"`  // a name for the file (from the page title); cleaned in safeFileName
+	Source     string `json:"source"`              // extension, cli, protocol
+	Cookies    string `json:"cookies,omitempty"`   // Netscape cookie file text, only from the extension
+	KeepLogin  bool   `json:"keepLogin,omitempty"` // keep them for later videos too (logins.go)
+	CookieFile string `json:"-"`                   // where the cookies were written for yt-dlp
 	// Headers are request headers the browser sent for the video (headers.go),
 	// only from the extension. They are split on reading: the User-Agent
 	// stays with the request, the others go into a file for yt-dlp.
@@ -122,8 +123,9 @@ const (
 var requestName = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}\.json$`)
 
 type intake struct {
-	inbox   string // request files of the browser helper
-	cookies string // cookie and header files for yt-dlp, one of each per job
+	inbox   string                                      // request files of the browser helper
+	cookies string                                      // cookie and header files for yt-dlp, one of each per job
+	keep    func(cookies string) (sites int, err error) // keeps a login (loginStore.save); nil for a check
 	logger  *slog.Logger
 	// peek reads the start of a part of a list (peekPart); nil: no look.
 	peek func(link, referer, userAgent string) []byte
@@ -258,6 +260,17 @@ func (in *intake) readRequest(name string) (intakeRequest, error) {
 // into files. A request that cannot become a download gets its Problem.
 func (in *intake) unpack(req *intakeRequest) {
 	var err error
+	if req.KeepLogin && req.Cookies != "" && req.Source == "extension" && in.keep != nil {
+		text := req.Cookies
+		if ua, _, _ := splitHeaders(req.Headers); ua != "" {
+			text = agentLine + ua + "\n" + text
+		}
+		if n, err := in.keep(text); err != nil {
+			in.logger.Warn("login not kept", "err", err) // this download still has it
+		} else {
+			in.logger.Info("login kept for later downloads", "sites", n)
+		}
+	}
 	if req.Cookies != "" {
 		if req.CookieFile, err = in.writeCookies(req.Cookies); err != nil {
 			in.logger.Warn("cookies not used", "err", err) // the link still goes, only without login

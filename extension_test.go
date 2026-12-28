@@ -68,7 +68,7 @@ func TestExtensionToServer(t *testing.T) {
 		}
 		return r
 	}
-	if r := ask(`{"type":"ping"}`); !r.OK || r.Version != version || r.Quality != "best" || strings.Join(r.Can, " ") != "check height others" {
+	if r := ask(`{"type":"ping"}`); !r.OK || r.Version != version || r.Quality != "best" || strings.Join(r.Can, " ") != "check height others keep" {
 		t.Errorf("ping: %+v", r)
 	}
 	if r := ask(goodMessage); !r.OK {

@@ -140,6 +140,7 @@ const texts = {
     "job.cancelled": "Stopped",
     "job.stop": "Stop",
     "job.stopLive": "Stop and save",
+    "job.login": "Add the login",
     "job.retry": "Try again",
     "job.remove": "Remove from list",
     "job.show": "Show in folder",
@@ -259,6 +260,7 @@ const texts = {
     "st.link refused, trying the page instead": "link refused, trying the page instead",
     "st.site wants a browser, trying as one": "site wants a browser, trying as one",
     "st.still refused, trying as another browser": "still refused, trying as another browser",
+    "st.the site wants another login, trying the next one": "the site wants another login, trying the next one",
     "st.another download has this name, taking one with a number": "another download has this name, taking one with a number",
     "st.parts are missing on the server, going on without them": "parts are missing on the server, going on without them",
     "st.link refused, trying the player's list": "link refused, trying the player's list",
@@ -571,6 +573,7 @@ const texts = {
     "job.cancelled": "Gestoppt",
     "job.stop": "Stoppen",
     "job.stopLive": "Beenden und speichern",
+    "job.login": "Anmeldung einfügen",
     "job.retry": "Nochmal",
     "job.remove": "Aus der Liste",
     "job.show": "Im Ordner zeigen",
@@ -690,6 +693,7 @@ const texts = {
     "st.link refused, trying the page instead": "Link abgelehnt, jetzt über die Seite",
     "st.site wants a browser, trying as one": "Seite will einen Browser, neuer Versuch als Browser",
     "st.still refused, trying as another browser": "immer noch abgelehnt, neuer Versuch als anderer Browser",
+    "st.the site wants another login, trying the next one": "die Seite will eine andere Anmeldung, neuer Versuch mit der nächsten",
     "st.another download has this name, taking one with a number": "ein anderer Download heißt gerade so, nehme einen Namen mit Nummer",
     "st.parts are missing on the server, going on without them": "Teile fehlen auf dem Server, weiter ohne sie",
     "st.link refused, trying the player's list": "Link abgelehnt, jetzt mit der Liste des Players",
@@ -904,7 +908,7 @@ const saidInGerman = {
   "There is no Firefox with logins on the computer VideoCatcher-v2 runs on":
     "Auf dem Rechner, auf dem VideoCatcher-v2 läuft, gibt es keinen Firefox mit Anmeldungen\nÖffne dort Firefox (bei einem Server auf seinem Desktop, mit dem Benutzer, unter dem das Programm läuft), melde dich beim Portal an und versuch es noch mal. Oder stell „Anmeldung aus dem Browser“ auf „Keine“.",
   "The site only shows this video to logged-in users":
-    "Das Portal zeigt dieses Video nur, wenn man angemeldet ist\nMelde dich in deinem Browser beim Portal an und wähle ihn hier unter „Weitere Optionen“ bei „Anmeldung aus dem Browser“. Oder schick das Video mit der Browser-Erweiterung und setz dort den Haken für die Anmeldung der Seite (Cookies).",
+    "Das Portal zeigt dieses Video nur, wenn man angemeldet ist\nMelde dich in deinem Browser beim Portal an und wähle ihn hier unter „Weitere Optionen“ bei „Anmeldung aus dem Browser“. Oder schick das Video mit der Browser-Erweiterung und setz dort den Haken für die Anmeldung der Seite (Cookies); mit „Anmeldung merken“ gilt sie auch für spätere Videos.",
   "The site asks for a login, although it got the one of your browser":
     "Das Portal verlangt eine Anmeldung, obwohl es die aus deinem Browser bekommen hat\nMelde dich in diesem Browser neu beim Portal an, auf dem Rechner, auf dem VideoCatcher-v2 läuft (bei einem Server auf seinem Desktop). Wenn das Video dort läuft, versuch es hier noch mal.",
 };

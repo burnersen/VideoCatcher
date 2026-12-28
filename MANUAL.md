@@ -160,6 +160,10 @@ An invalid value is reported in the activity log, and its default is used instea
 
 **Logins as text or from a file:** under **Settings**, **Logins of sites**, paste the cookies of a site you are signed in to (Netscape format, as an app such as Cookie Editor copies them on an iPhone), or add them as a `cookies.txt`. It is used for that site only, never shown again, and deleted with one click. It is as good as a password: do not leave the file or the text lying around. Some sites tie a login to an internet address; then sign in from the computer VideoCatcher-v2 runs on.
 
+**Remember the login:** in the browser extension, below *Send the site's login (cookies) along*, a second tick keeps the login of the site: later videos from it use it too, also links from your phone. Every video sent with both ticks renews it. Both ticks are off until you set them. When a site wants a login although it got one, VideoCatcher-v2 tries the next one there is by itself: the one sent with the video, then the browser you chose, then the one kept for the site.
+
+**YouTube** can ask for a login even for free videos, above all when VideoCatcher-v2 runs on a server. First try it without one. If you need one, better take a second account: YouTube can lock an account that downloads a lot. It also ends logins sooner than other sites when you go on surfing with them; Firefox on the computer VideoCatcher-v2 runs on holds best.
+
 ## 📁 Where its files live
 
 | What | Where |

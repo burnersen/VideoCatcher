@@ -82,8 +82,10 @@ site with the address of the server, for example through an SSH tunnel to it.
 
 ### Videos behind a login
 
-Besides the tick in the extension there are two ways, both kept on the server only:
+Besides the tick in the extension there are three ways, all kept on the server only:
 
+- **Remember the login:** the second tick in the extension on your PC. Send one video of the site with both ticks,
+  and the server uses this login for later videos of the site too, also from the phone. Sending again renews it.
 - **The cookies of the site** in the Netscape format, pasted as text (or added as a `cookies.txt`) under
   **Settings**, **Logins of sites**. On an iPhone an app such as Cookie Editor copies them. It is used for that site only.
 - **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*
