@@ -87,7 +87,7 @@ Each message is 4 bytes of length (little endian) and then JSON, both ways.
 
 | From the extension | Reply |
 |---|---|
-| `{"type":"ping"}` | `{"ok":true,"version":"0.11.0","can":["check","height","others"],"quality":"best"}`; without `can` it is a version before 0.11.0, and the extension asks for none of these |
+| `{"type":"ping"}` | `{"ok":true,"version":"0.11.0","can":["check","height","others","keep"],"quality":"best"}`; without `can` it is a version before 0.11.0, and the extension asks for none of these |
 | `{"type":"add","url":...,"pageUrl":...,"title":...,"referer":...,"fileName":...,"cookies":...,"headers":{...},"list":...,"lists":[...],"soundUrl":...,"height":...,"others":[...]}` | `{"ok":true}` or `{"ok":false,"code":"bad-link"\|"start"\|"bad-message"\|"inbox","error":"..."}` |
 
 | `{"type":"check", ...}`, the same fields as `add` | `{"ok":true,"check":{"state":"yes"\|"no"\|"maybe","by":...,"why":...,"error":...,"qualities":[{"width":...,"height":...,"rate":...,"size":...}],"duration":...,"live":...}}`; see "Checking a video" below |
@@ -149,6 +149,7 @@ The file holds, in version 1:
 | `fileName` | Optional. A name for the file without ending; characters Windows does not allow become spaces. The extension sends the page title for streams, whose links have no name of their own. Not used for a whole playlist. |
 | `source` | `extension` starts the download like a link from the page. Anything else waits for the user's OK. |
 | `cookies` | Optional. The cookies of the site in the Netscape cookie file format, for videos you only see when logged in. Without that option, only the proof of a bot check (see "Sites behind a bot check" below). |
+| `keepLogin` | Optional. `true`: the cookies are also kept for later videos of their sites, until the user deletes them (`logins.json` in the data folder). Only from the extension, only with the tick "Remember the login". Added in 1.0.0; older versions ignore the field. |
 | `headers` | Optional. Request headers the browser sent for the video, name to value (see below). Added in 0.6.0; older versions ignore the field. |
 | `list` | Optional. An HLS list the player built in the page's memory, as text; `url` is then the page of the player (see "A list built in memory" below). Added in 0.8.0; older versions ignore the field and try the page. |
 | `lists` | Optional. The player's own copies of the HLS lists behind `url`, first the one `url` leads to (at most 12). Used only when the link itself is refused (see "A list that opens only once" below). Added in 0.10.0. |

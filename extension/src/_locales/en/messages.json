@@ -14,6 +14,8 @@
   "sending": { "message": "Sending ..." },
   "withCookies": { "message": "Send the site's login (cookies) along" },
   "withCookiesHint": { "message": "Only for videos you can only watch when logged in. The cookies go to VideoCatcher-v2 on this PC and nowhere else. Without the tick, only the proof that a site's bot check (Cloudflare) let your browser in goes along, and the ticket of its video server." },
+  "keepLogin": { "message": "Remember the login" },
+  "keepLoginHint": { "message": "VideoCatcher-v2 keeps the cookies of this site and uses them for its later videos too, also for links from your phone. Each time you send one with these ticks, they are renewed. You can delete them there under Settings, Logins of sites." },
   "connected": { "message": "Connected to VideoCatcher-v2 $1" },
   "notConnected": { "message": "VideoCatcher-v2 is not connected. In VideoCatcher-v2, open Settings and turn on \"Allow the browser extension\". VideoCatcher-v2 must be version 0.2.0 or newer." },
   "allowSites": { "message": "Allow access to all sites" },

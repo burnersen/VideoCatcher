@@ -644,6 +644,12 @@ function load(api, fetch) {
     check("cookies: the tab's store, partitioned ones too", asked.every((q) => q.storeId === "firefox-container-2" && q.partitionKey && q.firstPartyDomain === null), asked);
     check("cookies of all three in the file", ["cdn.example", "site.example", "player.example"].every((d) => m1.cookies.includes(d + "\t")), m1.cookies);
 
+    for (const keepLogin of [undefined, false, true]) {
+      const kept = load({ storage: { local: { get: async () => ({ keepLogin }) } }, cookies: { getAll: async () => [cookie("site.example", "sid")] } });
+      check(`a login is kept only when the user wants it (${keepLogin})`, (await kept.withLogin(kept.buildMessage(tab, null), tab, null)).keepLogin === (keepLogin || undefined));
+      check(`never without the tick for the login (${keepLogin})`, !("keepLogin" in await kept.withPass(kept.buildMessage(tab, null), tab, null)));
+    }
+
     // Chrome refuses what it does not know (firstPartyDomain) and names the
     // store of a private window in a list.
     const chromeAsked = [];

@@ -16,6 +16,7 @@ package main
 // stopped or removed.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -142,6 +143,10 @@ type Job struct {
 	// link (ways.go).
 	Others  []otherLink `json:"others,omitempty"`
 	OtherAt int         `json:"otherAt,omitempty"`
+	// LoginAt counts the logins that were tried (joblogin.go). LoginSite is
+	// set when the job failed for want of one: the page then leads there.
+	LoginAt   int    `json:"loginAt,omitempty"`
+	LoginSite string `json:"loginSite,omitempty"`
 
 	writes string // the file yt-dlp loads right now, as it names it (nameTaken)
 
@@ -210,9 +215,7 @@ type queue struct {
 	logger    *slog.Logger
 	onChange  func(Job)     // the window; may be nil
 	proxy     func() string // the relay for the speed limit (speed.go); may be nil
-	// logins gives a file with the kept cookies for a link and their
-	// User-Agent, or "" (logins.go); may be nil.
-	logins func(link string) (file, agent string, err error)
+	logins    keptLogin     // the kept logins (logins.go); may be nil
 
 	mu       sync.Mutex
 	jobs     []*Job
@@ -611,6 +614,7 @@ func (q *queue) startLocked(j *Job) {
 		j.follow = ""
 	} else {
 		j.Details, j.before = []string{}, nil
+		j.LoginSite = ""
 	}
 	j.Speed, j.ETA, j.Files, j.Next, j.RetryAt = 0, -1, []string{}, false, time.Time{}
 	j.Size, j.Skipped, j.Missing = 0, 0, 0
@@ -645,23 +649,8 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		jp.Proxy = q.proxy()
 	}
 	link, referer, userAgent, jp := j.plan(jp, list)
-	if jp.Cookies == "" && j.Options.Cookies == "none" && q.logins != nil {
-		file, agent, err := q.logins(j.URL)
-		if err != nil {
-			q.logger.Warn("kept logins not used", "id", id, "err", err) // the video may load without
-		}
-		if file != "" {
-			defer os.Remove(file) // ignore: a leftover is removed after a day (removeOldCookies)
-			if jp.Cookies = file; userAgent == "" && jp.Impersonate == "" {
-				userAgent = agent
-			}
-		}
-	}
-	if jp.Cookies == "" && j.Options.Cookies != "none" {
-		login := openBrowserLogin(j.Options.Cookies, q.cookieDir, q.logger)
-		defer login.close()
-		jp.Cookies, jp.Browser = login.File, login.Spec
-	}
+	login, userAgent := j.openLogin(&jp, userAgent, q.logins, q.cookieDir, q.logger)
+	defer login.close()
 	if j.RunName != "" {
 		j.Options.FileName = j.RunName
 	}
@@ -744,7 +733,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 			}
 		}
 	}
-	res.err, res.errLines = err, errLines
+	res.err, res.errLines, res.logins = err, errLines, login.ways
 	if err != nil && !res.clash && q.wantsKept(id) {
 		res.kept = append(res.kept, q.keep(id, temp, j.Options)...)
 	}
@@ -1274,7 +1263,7 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 		j.Tries++
 		j.Status, j.Stage, j.Resumable, j.RetryAt = jobWaiting, "site not reached, trying again soon", true, time.Now().Add(wait)
 		j.follow, j.before = "the same again", append(j.before, errLines...)
-		q.logger.Warn("download tries again", "id", id, "host", hostOf(j.URL), "try", j.Tries, "in", wait.String(), "ytdlp", firstLine(strings.Join(errLines, "\n")))
+		q.logger.Warn("download tries again", "id", id, "host", hostOf(j.URL), "try", j.Tries, "in", wait.String(), "ytdlp", forLog(errLines))
 		q.saveLocked()
 		c := copyJob(j)
 		q.mu.Unlock()
@@ -1290,7 +1279,7 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 			// starts anew.
 			j.Tries, j.Resumable = 0, r.gap
 			j.Status, j.Stage, j.follow, j.before = jobWaiting, w.stage, w.follow, append(j.before, errLines...)
-			q.logger.Warn("download tries another way", "id", id, "host", hostOf(j.URL), "way", w.follow, "ytdlp", firstLine(strings.Join(errLines, "\n")))
+			q.logger.Warn("download tries another way", "id", id, "host", hostOf(j.URL), "way", w.follow, "ytdlp", forLog(errLines))
 			q.saveLocked()
 			c := copyJob(j)
 			q.mu.Unlock()
@@ -1333,15 +1322,18 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 		} else {
 			uerr = explainEnd(j.before, errLines, err, j.ViaPage, j.NoBrowser)
 		}
-		if j.CookieName == "" { // else it had a login of its own, not the browser's
+		if j.CookieName == "" || j.LoginAt > 0 { // else it had only a login of its own, not the browser's
 			uerr = withBrowserLogin(uerr, j.Options.Cookies)
+		}
+		if loginMissing(uerr) {
+			j.LoginSite = loginSite(cmp.Or(j.PageURL, j.URL))
 		}
 		if said := strings.Join(errLines, "\n"); len(j.ListNames) > 0 && strings.Contains(strings.ToLower(said), "invalid data found") {
 			// All parts came, but they are not video: locked by the player.
 			uerr = userError(errors.New(said), lockedMsg, lockedHint)
 		}
 		j.Status, j.Stage, j.Error = jobFailed, "failed", errorText(uerr)
-		q.logger.Error("download failed", "id", id, "host", hostOf(j.URL), "err", err, "ytdlp", firstLine(strings.Join(errLines, "\n")))
+		q.logger.Error("download failed", "id", id, "host", hostOf(j.URL), "err", err, "ytdlp", forLog(errLines))
 	default:
 		j.Status, j.Stage, j.Percent, j.Tries = jobDone, "done", 100, 0
 		if len(j.Files) == 0 {
@@ -1527,7 +1519,7 @@ func (q *queue) againLocked(j *Job) {
 	j.Status, j.Stage, j.Error, j.Percent, j.Done, j.Total = jobWaiting, "waiting", "", 0, 0, 0
 	j.Tries, j.RetryAt, j.Elapsed, j.Size, j.Skipped = 0, time.Time{}, 0, 0, 0
 	j.follow, j.before, j.RunName, j.Live, j.Missing = "", nil, "", false, 0
-	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser, j.OtherAt = false, false, false, false, 0
+	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser, j.OtherAt, j.LoginAt = false, false, false, false, 0, 0
 	q.dropPartsLocked(j) // a new try starts clean
 }
 

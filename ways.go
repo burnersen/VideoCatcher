@@ -19,6 +19,7 @@ package main
 //	                                       the page it was found on
 //	this quality cannot be loaded          the next quality that can
 //	the site still says no (403)           the same, answering like another browser
+//	the site wants a login                 the next login there is (joblogin.go)
 //
 // Trouble on the way to the site (no connection) is another matter: the
 // same run is repeated after a pause (retryDelays in queue.go).
@@ -37,6 +38,7 @@ type runResult struct {
 	gap      bool     // a part is missing on the server for good
 	clash    bool     // another download writes a file of the same name right now
 	missing  int      // parts that were left out
+	logins   int      // how many logins there are for the video (joblogin.go)
 	kept     []string // files made from what a stopped or broken live stream had so far
 	recorded bool     // a recording from the browser, no run of yt-dlp
 }
@@ -112,6 +114,10 @@ func nextWay(j *Job, r *runResult) (way, bool) {
 		j.NoBrowser = true
 		r.errLines = append([]string{}, j.before...)
 	}
+	otherLogin := way{"the site wants another login, trying the next one", "another login"}
+	if wantsLogin(r.errLines) && !linkRefused(r.errLines) && j.nextLogin(r) {
+		return otherLogin, true
+	}
 	if !j.AsBrowser && wantsBrowser(r.errLines) {
 		// The site lets browsers in and turned yt-dlp away: once more,
 		// answering like the browser the link comes from.
@@ -150,6 +156,9 @@ func nextWay(j *Job, r *runResult) (way, bool) {
 	if j.AsBrowser && !j.NoBrowser && !j.OtherBrowser && wantsBrowser(r.errLines) {
 		j.OtherBrowser = true
 		return way{"still refused, trying as another browser", "as another browser"}, true
+	}
+	if (wantsLogin(r.errLines) || wantsBrowser(r.errLines)) && j.nextLogin(r) {
+		return otherLogin, true
 	}
 	return way{}, false
 }

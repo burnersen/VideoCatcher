@@ -67,6 +67,11 @@ const popup = {
     $("cookies-hint").textContent = msg(this.server ? "withCookiesHintServer" : "withCookiesHint");
     this.showRecordPart();
   },
+  // showKeep offers to keep the login only where one goes along, and to a
+  // VideoCatcher-v2 that can keep it.
+  showKeep() {
+    $("keep-part").hidden = !$("with-cookies").checked || !this.can("keep");
+  },
   // Recordings are written by the program on this computer while they run.
   showRecordPart() {
     $("record-part").hidden = !!this.server && !this.recording;
@@ -91,6 +96,7 @@ const popup = {
     await this.checkConnection();
     await this.showItems();
     $("check-part").hidden = !this.can("check");
+    this.showKeep();
   },
 
   async saveServer() {
@@ -456,7 +462,7 @@ const popup = {
   async start() {
     this.texts();
     this.tab = await this.currentTab();
-    const settings = await api.storage.local.get(["withCookies", "recordLimit", "recordFast", "checkFound"]);
+    const settings = await api.storage.local.get(["withCookies", "keepLogin", "recordLimit", "recordFast", "checkFound"]);
     $("record-speed").value = placeOf(recordLimit(settings));
     this.showSpeed();
     $("record-speed").addEventListener("input", () => this.showSpeed());
@@ -466,10 +472,13 @@ const popup = {
     $("with-cookies").checked = !!settings.withCookies;
     $("with-cookies").addEventListener("change", (e) => {
       api.storage.local.set({ withCookies: e.target.checked });
+      this.showKeep();
       // With the login the answer may be another one.
       const no = Object.keys(this.checks).filter((u) => this.checks[u].state === "no");
       if (this.can("check") && !this.recording && no.length > 0) this.askCheck(no);
     });
+    $("keep-login").checked = settings.keepLogin === true;
+    $("keep-login").addEventListener("change", (e) => api.storage.local.set({ keepLogin: e.target.checked }));
     $("check-found").checked = settings.checkFound !== false;
     $("check-found").addEventListener("change", (e) => {
       api.storage.local.set({ checkFound: e.target.checked });
@@ -511,6 +520,7 @@ const popup = {
     // Once more with what VideoCatcher-v2 can and wants.
     if (await this.checkConnection()) await this.showItems();
     $("check-part").hidden = !this.can("check");
+    this.showKeep();
   },
 };
 

@@ -120,7 +120,8 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	defer close(a.ready)
 	a.queue.onChange = a.jobChanged
-	a.queue.logins = a.logins.fileFor
+	a.queue.logins, a.checks.logins = a.logins.fileFor, a.logins.fileFor
+	a.intake.keep = a.logins.save
 	a.after.onChange = a.afterAllChanged
 	a.tools.report = func(s []ToolStatus) {
 		a.emit("tools", s)

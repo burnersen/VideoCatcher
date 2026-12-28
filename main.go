@@ -27,6 +27,7 @@
 //	folders.go   choosing folders on the page
 //	filelinks.go finished videos on their way to the device with the page
 //	logins.go    cookies of sites, given by the user (cookies.txt)
+//	joblogin.go  which login a run of yt-dlp gets, and the next one when the site wants another
 //	browserlogin.go  the logins of this computer's Firefox, for one run of yt-dlp
 //	browsers*.go the browsers of this computer, and which one gets the page
 //	peer_*.go    whose program asks for the page (guard.go)

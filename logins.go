@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -103,20 +102,38 @@ func (s *loginStore) change(what func(map[string]login)) error {
 	return writeFileAtomic(s.path, raw, 0o600)
 }
 
-// fileFor writes the kept cookies into a file for one download of link and
-// gives the User-Agent they were made with; "" when there are none for its
-// site. All of them go in: many sites sign in through another address.
-func (s *loginStore) fileFor(link string) (file, agent string, err error) {
-	u, err := url.Parse(link)
-	if err != nil {
-		return "", "", err
+// save keeps the cookies of a cookies.txt and says for how many sites.
+func (s *loginStore) save(text string) (int, error) {
+	sites := parseCookies(text)
+	if len(sites) == 0 {
+		return 0, errors.New("no cookies")
 	}
+	agent, now := cookieAgent(text), time.Now().Unix()
+	return len(sites), s.change(func(all map[string]login) {
+		for site, lines := range sites {
+			all[site] = login{Cookies: strings.Join(lines, "\n"), Saved: now, Agent: agent}
+		}
+	})
+}
+
+// fileFor writes the kept cookies into a file for one download and gives the
+// User-Agent they were made with; "" when there are none for the site of any
+// of links (the video, and the page it was found on). All of them go in: many sites sign in through another address.
+func (s *loginStore) fileFor(links ...string) (file, agent string, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sites, err := s.readLocked()
-	own, ok := sites[siteOf(u.Hostname())]
-	if err != nil || !ok {
+	if err != nil {
 		return "", "", err
+	}
+	var own login
+	for _, link := range links {
+		if own = sites[loginSite(link)]; own.Cookies != "" {
+			break
+		}
+	}
+	if own.Cookies == "" {
+		return "", "", nil
 	}
 	var b strings.Builder
 	b.WriteString(cookiesHead)
@@ -168,12 +185,7 @@ func (a *App) SaveLogins(text string) ([]LoginView, error) {
 	if len(sites) == 0 {
 		return nil, a.uiError(userError(errors.New("no cookies"), "There are no cookies in it", "Export or copy them in the Netscape format (cookies.txt) with an extension of your browser."))
 	}
-	agent, now := cookieAgent(text), time.Now().Unix()
-	if err := a.logins.change(func(all map[string]login) {
-		for site, lines := range sites {
-			all[site] = login{Cookies: strings.Join(lines, "\n"), Saved: now, Agent: agent}
-		}
-	}); err != nil {
+	if _, err := a.logins.save(text); err != nil {
 		return nil, a.uiError(userError(err, "The logins could not be saved", "The log file has the details."))
 	}
 	a.logger.Info("logins saved", "sites", len(sites))

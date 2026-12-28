@@ -174,6 +174,14 @@ Object.assign(ui, {
     }
   },
 
+  // openLogins: from a download that failed for want of a login.
+  openLogins() {
+    this.openSettings();
+    const part = this.el("logins");
+    part.open = true;
+    part.scrollIntoView({ block: "start" });
+  },
+
   async saveLogins() {
     const input = this.el("login-file");
     const file = (input.files || [])[0];

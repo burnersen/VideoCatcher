@@ -113,7 +113,9 @@ Object.assign(ui, {
     if (j.status === "confirm") below += `<p class="confirm-text">${esc(t("job.confirm"))} ${esc(clipLong(j.url))}</p>`;
     if ((j.status === "failed" || skipped > 0 || gaps) && j.error) {
       const [msg, ...hint] = globalThis.vcError(j.error).split("\n");
-      below += `<p class="error-text"><b>${esc(clipLong(msg))}</b>${esc(clipLong(hint.join(" ")))}</p>`;
+      const site = j.status === "failed" ? j.loginSite : "";
+      below += `<p class="error-text"><b>${esc(site ? site + ": " : "")}${esc(clipLong(msg))}</b>${esc(clipLong(hint.join(" ")))}</p>`;
+      if (site) actions.push(btn("login", "job.login"));
     }
     if (j.status === "done" && files.length > 1) {
       // Every file of a playlist: a click plays it (or shows it in its
@@ -267,6 +269,7 @@ Object.assign(ui, {
     try {
       switch (target.dataset.action) {
         case "cancel": await app.Cancel(id); break;
+        case "login": this.openLogins(); break;
         case "pause": await app.Pause(id); break;
         case "resume": await app.Resume(id); break;
         case "retry": await app.Retry(id); break;
