@@ -5,7 +5,8 @@
 package main
 
 // VideoCatcher-v2's own part of yt-dlp (package plugin, which CryptBridge-v2
-// uses as well), in the data folder, and the link only that part knows.
+// uses as well) and the postprocessor of place.go, in the data folder, and
+// the link only that part knows.
 
 import (
 	"net/url"
@@ -18,7 +19,10 @@ import (
 // --plugin-dirs.
 func installPlugin(dataDir string) (string, error) {
 	dir := pluginDir(dataDir)
-	return dir, plugin.Install(dir)
+	if err := plugin.Install(dir); err != nil {
+		return dir, err
+	}
+	return dir, installPlace(dir)
 }
 
 func pluginDir(dataDir string) string { return filepath.Join(dataDir, "plugin") }

@@ -13,7 +13,8 @@ package main
 // your folder). The folder stays while a job is paused, and when
 // VideoCatcher-v2 ends during a download: the next run of yt-dlp continues
 // the parts where they stopped. It goes when the job is done, failed,
-// stopped or removed.
+// stopped or removed (sweep). A finished film leaves it whole and with its
+// name (place.go).
 
 import (
 	"cmp"
@@ -196,6 +197,10 @@ const (
 	maxHistory     = 500                    // finished jobs kept in the list
 	updateInterval = 250 * time.Millisecond // progress to the window, per job
 	queueFormat    = 1
+
+	goneStart  = "gone-"         // a part folder that is being deleted
+	sweepSoon  = 5 * time.Second // parts in use: tried again after this, then after longer times
+	sweepEvery = time.Hour
 )
 
 // retryDelays: after trouble on the way to the site (the connection
@@ -229,6 +234,10 @@ type queue struct {
 	closing  bool            // stopping because VideoCatcher-v2 ends: running jobs wait for the next start
 	pausing  map[string]bool // running jobs the user paused; they end as paused, not stopped
 	closed   bool
+
+	sweeping   sync.Mutex    // one sweep at a time
+	sweepWait  time.Duration // 0: nothing was left
+	sweepTimer *time.Timer
 }
 
 func newQueue(r runner, ts toolSet, have func(string) bool, dataDir string, logger *slog.Logger) *queue {
@@ -460,10 +469,9 @@ func fileExists(p string) bool {
 // files older than a minute go.
 func (q *queue) removeOrphans() {
 	q.mu.Lock()
-	keepParts, keepCookies := map[string]bool{}, map[string]bool{}
+	keepCookies := map[string]bool{}
 	for _, j := range q.jobs {
 		if !isFinished(j.Status) {
-			keepParts[j.ID] = true
 			for _, f := range j.secrets() {
 				if f != "" {
 					keepCookies[filepath.Base(f)] = true
@@ -472,14 +480,7 @@ func (q *queue) removeOrphans() {
 		}
 	}
 	q.mu.Unlock()
-	if entries, err := os.ReadDir(q.tempRoot); err == nil {
-		for _, e := range entries {
-			if e.IsDir() && !keepParts[e.Name()] {
-				os.RemoveAll(filepath.Join(q.tempRoot, e.Name())) // ignore: tried again next start
-			}
-		}
-	}
-	q.removeOldRecordings()
+	q.sweep()
 	if entries, err := os.ReadDir(q.cookieDir); err == nil {
 		for _, e := range entries {
 			if strings.HasPrefix(e.Name(), browserLoginStart) {
@@ -642,7 +643,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		return
 	}
 	var errLines []string
-	jp := jobPaths{Temp: temp}
+	jp := jobPaths{Temp: temp, Place: true}
 	var list string
 	jp.Cookies, jp.Headers, list = q.loginFilesOf(id)
 	if q.proxy != nil {
@@ -665,8 +666,9 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		os.RemoveAll(temp) // ignore: yt-dlp writes over what is left
 	}
 	parts := partsWatch{skipping: j.SkipGaps}
-	there := false                             // yt-dlp found the file finished and loaded nothing
-	runCtx, stopRun := context.WithCancel(ctx) // stopRun ends this run, not the job
+	placed, several := map[string]bool{}, j.Options.Playlist == "all" // place.go
+	there := false                                                    // yt-dlp found the file finished and loaded nothing
+	runCtx, stopRun := context.WithCancel(ctx)                        // stopRun ends this run, not the job
 	defer stopRun()
 	err := os.MkdirAll(temp, 0o700)
 	if err == nil {
@@ -683,7 +685,18 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 			}
 			l := parseLine(line)
 			switch l.Kind {
+			case lineReady:
+				// yt-dlp waits for the answer, so nothing else is held up.
+				to, perr := q.place(runCtx, id, temp, l.Text, several)
+				if perr != nil && runCtx.Err() == nil {
+					q.logger.Warn("film not put into place, yt-dlp moves it", "id", id, "err", perr)
+				}
+				if to != "" {
+					placed[to] = true
+				}
+				return
 			case lineName:
+				several = several || l.Count > 1
 				if !l.Unreadable && q.nameTaken(id, l.Path, l.Count > 1) {
 					res.clash = true
 					stopRun()
@@ -747,7 +760,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	// its other files, and they get their names like the rest. Not before
 	// another try: yt-dlp skips what is there by its own names.
 	if ctx.Err() == nil && !goesOn {
-		q.mendFiles(ctx, id, temp)
+		q.mendFiles(ctx, id, temp, placed)
 	}
 	if ctx.Err() == nil && !goesOn && j.Options.CleanNames {
 		q.tidyFiles(id)
@@ -758,6 +771,73 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		}
 	}
 	q.finish(id, ctx, res)
+	q.sweep() // parts that could not be removed, or of a job that did not go on after all
+}
+
+// sweep deletes the part folders no job in the list goes on with, and
+// recordings that are too old. What cannot be deleted now (Windows: a virus
+// scanner or a program that is just ending still has a file open) is tried
+// again soon, and once an hour in any case: the program runs for weeks, so
+// waiting for its next start is not enough.
+func (q *queue) sweep() {
+	q.sweeping.Lock()
+	defer q.sweeping.Unlock()
+	entries, err := os.ReadDir(q.tempRoot)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		q.logger.Warn("cannot look for unfinished parts", "err", err)
+	}
+	var gone []string
+	q.mu.Lock()
+	if q.closed {
+		q.mu.Unlock()
+		return
+	}
+	left := false
+	for _, e := range entries {
+		dir := filepath.Join(q.tempRoot, e.Name())
+		if !e.IsDir() {
+			// The preview's file (page.go) is gone within seconds.
+			if info, ierr := e.Info(); ierr == nil && time.Since(info.ModTime()) > time.Hour {
+				gone = append(gone, dir)
+			}
+			continue
+		}
+		if strings.HasPrefix(e.Name(), goneStart) {
+			gone = append(gone, dir)
+			continue
+		}
+		if j := q.findLocked(e.Name()); j != nil && !isFinished(j.Status) {
+			continue
+		}
+		// Out of the way first, under the lock: "Try again" may use the
+		// folder a moment later.
+		if to := filepath.Join(q.tempRoot, goneStart+e.Name()); os.Rename(dir, to) == nil {
+			gone = append(gone, to)
+		} else {
+			left = true
+		}
+	}
+	q.mu.Unlock()
+	for _, p := range gone {
+		if err := os.RemoveAll(p); err != nil {
+			left = true
+		}
+	}
+	q.removeOldRecordings()
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if left {
+		q.sweepWait = min(max(2*q.sweepWait, sweepSoon), sweepEvery)
+		q.logger.Warn("unfinished parts are still in use, trying again", "in", q.sweepWait.String())
+	} else {
+		q.sweepWait = 0
+	}
+	if q.sweepTimer != nil {
+		q.sweepTimer.Stop()
+	}
+	if !q.closed {
+		q.sweepTimer = time.AfterFunc(cmp.Or(q.sweepWait, sweepEvery), q.sweep)
+	}
 }
 
 // runRecording makes the film of a recording. The recording itself stays
@@ -832,6 +912,7 @@ func (q *queue) runRecording(ctx context.Context, id, temp string, j Job) {
 		}
 	}
 	q.finish(id, ctx, runResult{err: err, missing: gaps, recorded: true})
+	q.sweep()
 }
 
 // takePlace puts the film of a recording that was gone on with in the place
@@ -1690,5 +1771,8 @@ func (q *queue) Close() {
 	q.mu.Lock()
 	q.saveLocked()
 	q.closed = true
+	if q.sweepTimer != nil {
+		q.sweepTimer.Stop()
+	}
 	q.mu.Unlock()
 }

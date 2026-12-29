@@ -60,8 +60,9 @@ func lookAtFilm(ctx context.Context, t repair.Tools, file string, pictures bool)
 }
 
 // mendFiles looks at the films a job has downloaded and repairs those that
-// need it. temp is the job's folder for unfinished parts.
-func (q *queue) mendFiles(ctx context.Context, id, temp string) {
+// need it. temp is the job's folder for unfinished parts, placed are those
+// place.go has looked at.
+func (q *queue) mendFiles(ctx context.Context, id, temp string, placed map[string]bool) {
 	if !q.have("ffmpeg") {
 		return
 	}
@@ -71,34 +72,44 @@ func (q *queue) mendFiles(ctx context.Context, id, temp string) {
 		files = append(files, j.Files...)
 	}
 	q.mu.Unlock()
-	t := filmTools(q.r, q.ts)
 	for _, f := range files {
 		if ctx.Err() != nil {
 			return
 		}
-		if !repair.Known(f) {
-			continue
+		if !placed[f] { // else it was looked at before it came into the folder
+			q.mendFilm(ctx, id, f, temp)
 		}
-		report, err := lookAtFilm(ctx, t, f, false)
-		if err != nil {
-			q.logger.Warn("film not looked at", "id", id, "err", err)
-			continue
+	}
+}
+
+// mendFilm looks at one film and repairs it if it needs it.
+func (q *queue) mendFilm(ctx context.Context, id, f, temp string) {
+	if !q.have("ffmpeg") || !repair.Known(f) {
+		return
+	}
+	t := filmTools(q.r, q.ts)
+	report, err := lookAtFilm(ctx, t, f, false)
+	if err != nil {
+		q.logger.Warn("film not looked at", "id", id, "err", err)
+		return
+	}
+	faults := report.Proved()
+	if len(faults) == 0 {
+		return
+	}
+	q.setStage(id, "repairing the video")
+	if err := mend(ctx, t, report, faults, f, temp); err != nil {
+		if ctx.Err() != nil {
+			return
 		}
-		faults := report.Proved()
-		if len(faults) == 0 {
-			continue
-		}
-		q.setStage(id, "repairing the video")
-		if err := mend(ctx, t, report, faults, f, temp); err != nil {
-			// The film stays as the site gave it.
-			q.logger.Error("film not repaired", "id", id, "faults", faults, "err", err)
-			q.addDetail(id, fmt.Sprintf("Warning: %s, and it could not be repaired: %v", mendNotes[faults[0]], err))
-			continue
-		}
-		q.logger.Info("film repaired", "id", id, "faults", faults)
-		for _, x := range faults {
-			q.addDetail(id, mendNotes[x]+"; repaired without converting it")
-		}
+		// The film stays as the site gave it.
+		q.logger.Error("film not repaired", "id", id, "faults", faults, "err", err)
+		q.addDetail(id, fmt.Sprintf("Warning: %s, and it could not be repaired: %v", mendNotes[faults[0]], err))
+		return
+	}
+	q.logger.Info("film repaired", "id", id, "faults", faults)
+	for _, x := range faults {
+		q.addDetail(id, mendNotes[x]+"; repaired without converting it")
 	}
 }
 

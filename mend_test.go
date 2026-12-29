@@ -98,7 +98,7 @@ func TestMendFiles(t *testing.T) {
 		r := &filmWorld{make: c.make}
 		q := newQueue(r, toolSet{FFmpeg: "ffmpeg", FFprobe: "ffprobe"}, func(string) bool { return true }, t.TempDir(), slog.New(slog.DiscardHandler))
 		q.jobs = append(q.jobs, &Job{ID: "1", Files: []string{file}})
-		q.mendFiles(context.Background(), "1", temp)
+		q.mendFiles(context.Background(), "1", temp, nil)
 		got, err := os.ReadFile(file)
 		if err != nil || string(got) != c.want || r.repairs != c.repairs {
 			t.Errorf("%s: %d bytes %.4s, %d repairs, %v", name, len(got), got, r.repairs, err)
