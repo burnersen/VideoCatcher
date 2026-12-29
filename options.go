@@ -315,6 +315,7 @@ type jobPaths struct {
 	// CheckFormats asks for a quality that really loads (ways.go).
 	SkipGaps     bool
 	CheckFormats bool
+	Place        bool   // finished films are handed over before they are moved (place.go)
 	Language     string // Accept-Language of the browser the link comes from
 }
 
@@ -363,6 +364,9 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 	}
 	if ts.Plugins != "" {
 		a = append(a, "--plugin-dirs", ts.Plugins)
+		if jp.Place {
+			a = append(a, "--use-postprocessor", "VideoCatcherPlace:when=before_dl")
+		}
 	}
 	if runtime.GOOS == "windows" {
 		a = append(a, "--windows-filenames")

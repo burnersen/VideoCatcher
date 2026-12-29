@@ -173,7 +173,7 @@ An invalid value is reported in the activity log, and its default is used instea
 | Download list | `%LOCALAPPDATA%\VideoCatcher-v2\queue.json` |
 | Recordings from the browser | `%LOCALAPPDATA%\VideoCatcher-v2\recordings\` (removed when the film is made; one that nobody took goes after a day) |
 | VideoCatcher-v2's own part of yt-dlp | `%LOCALAPPDATA%\VideoCatcher-v2\plugin\` (one Python file, written again at every start when it was changed) |
-| Unfinished parts | `%LOCALAPPDATA%\VideoCatcher-v2\partial\` (kept while a download is paused, removed when it ends) |
+| Unfinished parts | `%LOCALAPPDATA%\VideoCatcher-v2\partial\` (kept while a download is paused, removed when it ends; the finished video is checked, repaired and named here and only then put into your folder) |
 | Log | `%LOCALAPPDATA%\VideoCatcher-v2\logs\videocatcher-v2.log` (the helper of the extension: `native-host.log` next to it) |
 | What the browsers know about the extension's helper | `%LOCALAPPDATA%\VideoCatcher-v2\native\` and `HKEY_CURRENT_USER\Software\...\NativeMessagingHosts\de.burnersen.videocatcher_v2` (Chrome, Chromium, Edge, Mozilla) |
 

@@ -28,6 +28,7 @@ const (
 	minKeepBytes = 32 << 10 // less is not a second of video
 	maxKeepParts = 4        // picture, sound, and what a site adds
 	keepTime     = 30 * time.Minute
+	staleMove    = time.Minute // a half moved file nobody has written to for so long is left over
 )
 
 // formatSuffix is what yt-dlp puts before the extension when picture and
@@ -134,7 +135,13 @@ func joinParts(ctx context.Context, r runner, ffmpeg string, parts []string, wor
 // moveFile moves a file, also to another drive. On another drive it is
 // copied under a name of its own first, so a half file never has the name
 // of the finished one.
-func moveFile(from, to string) error {
+func moveFile(from, to string) error { return placeFile(context.Background(), from, to) }
+
+// placeFile is moveFile that can be stopped; from then stays as it was.
+func placeFile(ctx context.Context, from, to string) error {
+	if _, err := os.Lstat(to); err == nil {
+		return fmt.Errorf("%s: %w", to, fs.ErrExist) // never write over a file
+	}
 	if err := os.Rename(from, to); err == nil {
 		return nil
 	}
@@ -143,24 +150,50 @@ func moveFile(from, to string) error {
 		return err
 	}
 	defer in.Close() // read only: a close error changes nothing
+	st, err := in.Stat()
+	if err != nil {
+		return err
+	}
 	half := to + ".moving"
+	if old, err := os.Lstat(half); err == nil && time.Since(old.ModTime()) > staleMove {
+		os.Remove(half) // ignore: left by a power cut; if it stays, the next line says so
+	}
 	out, err := os.OpenFile(half, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(out, in)
+	_, err = io.CopyBuffer(struct{ io.Writer }{out}, stopReader{ctx, in}, make([]byte, 1<<20))
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
 	if err == nil {
-		err = os.Rename(half, to)
+		_ = os.Chtimes(half, time.Time{}, st.ModTime()) // ignore: then it has today's date
+		if _, serr := os.Lstat(to); serr == nil {
+			err = fmt.Errorf("%s: %w", to, fs.ErrExist)
+		} else {
+			err = os.Rename(half, to)
+		}
 	}
 	if err != nil {
 		os.Remove(half) // ignore: cleanup after the error that is returned
 		return err
 	}
+	in.Close()      // Windows removes no open file; ignore: read only
 	os.Remove(from) // ignore: it goes with the folder of the job
 	return nil
+}
+
+// stopReader ends a copy when ctx is over.
+type stopReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (s stopReader) Read(b []byte) (int, error) {
+	if err := s.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return s.r.Read(b)
 }
 
 // mediaExts are the files that hold picture or sound.

@@ -37,6 +37,7 @@ const (
 	lineItem     = "item"
 	lineName     = "name"
 	lineFile     = "file"
+	lineReady    = "ready"
 	lineError    = "error"
 	lineWarning  = "warning"
 	lineOther    = "other"
@@ -97,6 +98,8 @@ func parseLine(line string) ytdlpLine {
 	case "VCNAME":
 		n, file, ok := strings.Cut(rest, "|")
 		return ytdlpLine{Kind: lineName, Count: num(n), Path: file, Unreadable: !ok, Text: line}
+	case "VCREADY":
+		return ytdlpLine{Kind: lineReady, Text: rest}
 	case "VCFILE":
 		return ytdlpLine{Kind: lineFile, Path: rest}
 	}
@@ -152,13 +155,13 @@ func postStepLabel(step string) string {
 		return "changing the file format"
 	case "SubtitlesConvertor", "FFmpegSubtitlesConvertor":
 		return "converting subtitles"
-	case "SponsorBlock":
-		// Runs before the download, for every site, and its words stay until
+	case "SponsorBlock", "VideoCatcherPlace":
+		// They run before the download, for every site, and the words stay until
 		// the first part is there: a slow site must not look like this step.
 		return "getting ready"
 	case "ModifyChapters":
 		return "handling sponsor segments"
-	case "MoveFiles", "MoveFilesAfterDownload":
+	case "MoveFiles", "MoveFilesAfterDownload", "_HandOver":
 		return "moving the file into place"
 	}
 	return "finishing"
