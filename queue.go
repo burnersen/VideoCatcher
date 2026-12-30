@@ -125,6 +125,12 @@ type Job struct {
 	// with a number when another file or job has it. It stays the same
 	// over all tries, so parts continue.
 	RunName string `json:"runName,omitempty"`
+	// There is the file of the same name the download folder has already,
+	// with its size; the job waits (jobConfirm) until the user says what to
+	// do about it (Over; there.go).
+	There     string `json:"there,omitempty"`
+	ThereSize int64  `json:"thereSize,omitempty"`
+	Over      string `json:"over,omitempty"`
 	// ListMark is the checksum of a list built in memory (memlist.go). URL is
 	// then only the page of the player, the same for all of its videos.
 	ListMark string `json:"listMark,omitempty"`
@@ -624,7 +630,8 @@ func (q *queue) startLocked(j *Job) {
 	j.Speed, j.ETA, j.Files, j.Next, j.RetryAt = 0, -1, []string{}, false, time.Time{}
 	j.Size, j.Skipped, j.Missing = 0, 0, 0
 	if j.Options.FileName != "" && j.Options.Playlist != "all" && j.RunName == "" {
-		j.RunName = freeName(j.Options.OutputDir, j.Options.FileName, q.namesInUseLocked(j))
+		// What the folder has already is not for a number: foundThere asks.
+		j.RunName = freeName("", j.Options.FileName, q.namesInUseLocked(j))
 	}
 	if j.Resumable {
 		j.Stage = "continuing" // the numbers stay until yt-dlp reports its own
@@ -701,6 +708,11 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 				return
 			case lineName:
 				several = several || l.Count > 1
+				if !l.Unreadable && q.foundThere(id, l.Path, l.Count > 1) {
+					res.there = true
+					stopRun()
+					return
+				}
 				if !l.Unreadable && q.nameTaken(id, l.Path, l.Count > 1) {
 					res.clash = true
 					stopRun()
@@ -727,13 +739,20 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	if ctx.Err() == nil {
 		q.takeFromTemp(id, temp)
 	}
-	if res.clash && q.fileCount(id) > 0 {
+	if (res.clash || res.there) && q.fileCount(id) > 0 {
 		// It came to its end before it could be stopped.
 		if there {
 			q.forgetFiles(id) // the file of the other download
 		} else {
-			res.clash, err = false, nil
+			res.clash, res.there, err = false, false, nil
 		}
+	}
+	if res.there {
+		if rerr := os.RemoveAll(temp); rerr != nil {
+			q.logger.Warn("cannot remove unfinished parts", "dir", temp, "err", rerr)
+		}
+		q.finish(id, ctx, res)
+		return
 	}
 
 	res.missing = parts.all()
@@ -965,17 +984,15 @@ func (q *queue) nameTaken(id, file string, several bool) bool {
 			taken = true
 		}
 	}
+	dir, base, _ := splitName(file)
+	if at, _ := sameNamed(dir, base, me.Options.Quality == "audio"); at != "" && me.Live {
+		taken = true // it is recorded in any case, beside the file that is there
+	}
 	if !taken || several || me.Options.Playlist == "all" {
 		me.writes = file
 		return false
 	}
-	// The template may name folders below the output folder; they stay.
-	dir, base, _ := splitName(file)
-	below, err := filepath.Rel(me.Options.OutputDir, filepath.Clean(dir))
-	if err != nil || !filepath.IsLocal(below) {
-		below = "."
-	}
-	me.RunName = filepath.Join(below, freeName(dir, base, q.namesInUseLocked(me)))
+	me.RunName = q.numberedLocked(me, dir, base)
 	return true
 }
 
@@ -1347,6 +1364,17 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 		q.Schedule()
 		return
 	}
+	if r.there && ctx.Err() == nil {
+		// Its login stays, as with every job that waits.
+		j.Status, j.Stage, j.Resumable, j.Details = jobConfirm, "waiting for your OK", false, []string{}
+		q.logger.Info("the folder has a file of this name, asking", "id", id)
+		q.saveLocked()
+		c := copyJob(j)
+		q.mu.Unlock()
+		q.notify(c)
+		q.Schedule()
+		return
+	}
 	if r.again && j.Tries < len(q.delays) {
 		// Parts and cookies stay here too: the next try continues them.
 		wait := q.delays[j.Tries]
@@ -1611,7 +1639,8 @@ func (q *queue) againLocked(j *Job) {
 	j.Began = time.Time{}
 	j.follow, j.before, j.RunName, j.Live, j.Missing = "", nil, "", false, 0
 	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser, j.OtherAt, j.LoginAt = false, false, false, false, 0, 0
-	q.dropPartsLocked(j) // a new try starts clean
+	j.There, j.ThereSize, j.Over = "", 0, "" // asked anew
+	q.dropPartsLocked(j)                     // a new try starts clean
 }
 
 // RetryFailed puts every failed job back into the line and says how many.
@@ -1699,7 +1728,7 @@ func (q *queue) Progress() (running int, percent float64) {
 // Confirm lets a job from outside start.
 func (q *queue) Confirm(id string) error {
 	return q.setStatus(id, func(j *Job) bool {
-		if j.Status != jobConfirm {
+		if j.Status != jobConfirm || j.There != "" {
 			return false
 		}
 		j.Status, j.Stage = jobWaiting, "waiting"

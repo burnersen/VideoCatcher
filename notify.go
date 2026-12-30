@@ -13,6 +13,7 @@ package main
 // own doing and needs no news.
 
 import (
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,7 +24,7 @@ func defaultTrayTexts() TrayTexts {
 		AddressTitle: "Address copied", AddressText: "{a} works in every browser here",
 		CountdownTitle: "All downloads are done", CountdownText: "What you chose for then starts in a moment. Stop it at {a}", Running: displayName + ": {n} downloads",
 		AllDoneTitle: "All downloads are done", AllDoneText: "{d} done", AllDoneBad: "{d} done, {f} failed",
-		FailedTitle: "A download failed", FailedText: "{t}", AddedTitle: "Added to the downloads", CopiedTitle: "Copied link"}
+		FailedTitle: "A download failed", FailedText: "{t}", AddedTitle: "Added to the downloads", CopiedTitle: "Copied link", ThereTitle: "This video is there already"}
 }
 
 // trayNews counts what ended since the downloads last began, and says when
@@ -50,6 +51,11 @@ func (n *trayNews) Update(j Job, active int, tx TrayTexts) (title, text string) 
 	case jobFailed:
 		n.failed[j.ID] = true
 		delete(n.done, j.ID)
+	case jobConfirm:
+		if j.There != "" {
+			return tx.ThereTitle, filepath.Base(j.There)
+		}
+		return "", ""
 	default:
 		// Tried again, removed from the count, or simply progress.
 		delete(n.done, j.ID)

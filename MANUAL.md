@@ -24,6 +24,7 @@
 - **Several at once:** tick downloads and pause, continue, save or remove them together with the buttons above the list.
 - **What you downloaded, one click away:** a finished download shows its size, how long it took and when it ended. **Play** opens it, **Show in folder** finds it, a playlist lists all its files, and a click on the site's name copies the link.
 - **Reads pages yt-dlp does not know:** for a site yt-dlp has no reader of its own for, VideoCatcher-v2 looks closer at the page: links in its scripts and settings (also packed ones), its embedded players, and what those load.
+- **No second copy by accident:** when the folder already has a video of the same name, the download stops before it loads. The row says which file is there and how large it is, and you choose: **Leave it**, **Replace** (the old file goes only when the new one is complete) or **Keep both** (the new one gets a number). Live streams and recordings are always kept, and a playlist runs through without asking.
 - **More than one way to a video:** a link that is refused is not the end. VideoCatcher-v2 answers like a browser, uses the player's own copy of the stream list, takes the next link of the same video when the browser knew more than one, looks for another quality, or goes to the page the video was found on, one after the other, and says what it is trying.
 - **Streams with a hole:** when a few parts of a stream are gone on the server, the video is saved without them and the page says so.
 - **Live streams:** **Stop and save** keeps what was recorded so far as a finished file, also when the stream breaks off.
@@ -50,7 +51,7 @@
 
 ### What it is built not to do
 
-- It never overwrites a file that is already in your download folder, and never writes outside the folder you chose.
+- It never overwrites a file that is already in your download folder unless you choose **Replace**, and never writes outside the folder you chose.
 - It never leaves half downloads in your folder: unfinished parts live in VideoCatcher-v2's own folder. They are kept while a download is paused and removed when it ends, however it ends.
 - A link from a web page never starts a download by itself. It waits in the list until you click **Download**.
 - Your browser's logins (cookies, and logins a site keeps in request headers) are never saved in the list, the log or a command line. The files made with them for one download are deleted when that download ends.

@@ -122,7 +122,12 @@ Object.assign(ui, {
     }
 
     let below = "";
-    if (j.status === "confirm") below += `<p class="confirm-text">${esc(t("job.confirm"))} ${esc(clipLong(j.url))}</p>` +
+    if (j.status === "confirm" && j.there) {
+      const size = j.thereSize > 0 ? " · " + formatSize(j.thereSize) : "";
+      below += `<p class="confirm-text">${esc(t("job.thereText"))} <b>${esc(fileName(j.there))}</b>${esc(size)}</p>` +
+        `<span class="answer">${[["leave", "primary"], ["replace", "ghost"], ["both", "ghost"]].map(([a, look]) => btn("there-" + a, "job." + a).replace("ghost small", look)).join("")}</span>` +
+        `<p class="hint-small">${esc(t("job.thereHint"))}</p>`;
+    } else if (j.status === "confirm") below += `<p class="confirm-text">${esc(t("job.confirm"))} ${esc(clipLong(j.url))}</p>` +
       `<span class="answer">${btn("confirm", "job.yes").replace("ghost small", "primary")}${btn("cancel", "job.no").replace("ghost small", "ghost")}</span>`;
     if ((j.status === "failed" || skipped > 0 || gaps) && j.error) {
       const [msg, ...hint] = globalThis.vcError(j.error).split("\n");
@@ -299,6 +304,13 @@ Object.assign(ui, {
         case "resume": await app.Resume(id); break;
         case "retry": await app.Retry(id); break;
         case "confirm": await app.Confirm(id); break;
+        case "there-replace": await app.AnswerThere(id, "replace"); break;
+        case "there-both": await app.AnswerThere(id, "keep"); break;
+        case "there-leave":
+          await app.AnswerThere(id, "leave");
+          this.jobs.delete(id);
+          this.renderJobs();
+          break;
         case "show": await app.ShowFile(id, Number(target.dataset.index) || 0); break;
         case "open": await app.OpenFile(id, Number(target.dataset.index) || 0); break;
         case "next": await app.StartNext(id); break;

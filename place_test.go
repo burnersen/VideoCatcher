@@ -84,8 +84,11 @@ func noFFmpeg(tool string) bool { return tool == "yt-dlp" }
 // it there afterwards. A name that is taken gets a number.
 func TestFilmIsPlacedWithItsName(t *testing.T) {
 	var placed string
-	r := funcRunner(func(_ context.Context, args []string, line func(bool, string)) error {
+	r := funcRunner(func(ctx context.Context, args []string, line func(bool, string)) error {
 		line(false, "VCNAME NA|"+filepath.Join(outOf(args), "A film [x].mp4"))
+		if ctx.Err() != nil {
+			return ctx.Err() // the folder has it: the user is asked first
+		}
 		placed = fakePP{args, line}.film(t, 1, "A film [x].mp4")
 		if got := names(t, outOf(args)); got != "A.film.x.2.mp4, A.film.x.mp4" {
 			t.Errorf("in the folder: %s", got)
@@ -103,6 +106,10 @@ func TestFilmIsPlacedWithItsName(t *testing.T) {
 	}
 	j, err := q.Add("https://example.org/v", o, "window", "", "", "")
 	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the question", func() bool { return jobByID(q, j.ID).Status == jobConfirm })
+	if err := q.AnswerThere(j.ID, overKeep); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, "done", func() bool { return jobByID(q, j.ID).Status == jobDone })

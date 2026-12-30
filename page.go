@@ -291,9 +291,14 @@ func (a *App) PauseAll()               { a.queue.PauseAll() }
 func (a *App) ResumeAll()              { a.queue.ResumeAll() }
 func (a *App) Retry(id string) error   { return a.uiErr(a.queue.Retry(id)) }
 func (a *App) Confirm(id string) error { return a.uiErr(a.queue.Confirm(id)) }
-func (a *App) Remove(id string)        { a.queue.Remove(id) }
-func (a *App) ClearFinished() []Job    { a.queue.Remove(a.queue.FinishedIDs()...); return a.queue.List() }
-func (a *App) Jobs() []Job             { return a.queue.List() }
+
+// AnswerThere says what happens with a video whose name the folder has
+// already: "leave", "replace" or "keep" (there.go).
+func (a *App) AnswerThere(id, answer string) error { return a.uiErr(a.queue.AnswerThere(id, answer)) }
+
+func (a *App) Remove(id string)     { a.queue.Remove(id) }
+func (a *App) ClearFinished() []Job { a.queue.Remove(a.queue.FinishedIDs()...); return a.queue.List() }
+func (a *App) Jobs() []Job          { return a.queue.List() }
 
 func (a *App) uiErr(err error) error {
 	if err == nil {

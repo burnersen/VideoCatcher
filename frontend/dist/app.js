@@ -679,7 +679,7 @@ const ui = {
       countdownTitle: t("tray.allDoneTitle"), countdownText: t("tray.countdownText"), quit: t("tray.quit"), running: t("tray.running"),
       balloonTitle: t("tray.balloonTitle"), balloonText: t("tray.balloonText"),
       allDoneTitle: t("tray.allDoneTitle"), allDoneText: t("tray.allDoneText"), allDoneBad: t("tray.allDoneBad"),
-      failedTitle: t("tray.failedTitle"), failedText: "{t}",
+      failedTitle: t("tray.failedTitle"), thereTitle: t("tray.thereTitle"), failedText: "{t}",
       addedTitle: t("tray.addedTitle"), copiedTitle: t("tray.copiedTitle") }).catch(() => {}); // only words; the tray has English ones
   },
 

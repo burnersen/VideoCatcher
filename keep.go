@@ -145,6 +145,29 @@ func placeFile(ctx context.Context, from, to string) error {
 	if err := os.Rename(from, to); err == nil {
 		return nil
 	}
+	half := to + ".moving"
+	if old, err := os.Lstat(half); err == nil && time.Since(old.ModTime()) > staleMove {
+		os.Remove(half) // ignore: left by a power cut; if it stays, the next line says so
+	}
+	if err := copyWhole(ctx, from, half); err != nil {
+		return err
+	}
+	var err error
+	if _, serr := os.Lstat(to); serr == nil {
+		err = fmt.Errorf("%s: %w", to, fs.ErrExist)
+	} else {
+		err = os.Rename(half, to)
+	}
+	if err != nil {
+		os.Remove(half) // ignore: cleanup after the error that is returned
+		return err
+	}
+	os.Remove(from) // ignore: it goes with the folder of the job
+	return nil
+}
+
+// copyWhole makes the new file to from from, with its date, or nothing.
+func copyWhole(ctx context.Context, from, to string) error {
 	in, err := os.Open(from)
 	if err != nil {
 		return err
@@ -154,11 +177,7 @@ func placeFile(ctx context.Context, from, to string) error {
 	if err != nil {
 		return err
 	}
-	half := to + ".moving"
-	if old, err := os.Lstat(half); err == nil && time.Since(old.ModTime()) > staleMove {
-		os.Remove(half) // ignore: left by a power cut; if it stays, the next line says so
-	}
-	out, err := os.OpenFile(half, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
@@ -166,20 +185,11 @@ func placeFile(ctx context.Context, from, to string) error {
 	if cerr := out.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil {
-		_ = os.Chtimes(half, time.Time{}, st.ModTime()) // ignore: then it has today's date
-		if _, serr := os.Lstat(to); serr == nil {
-			err = fmt.Errorf("%s: %w", to, fs.ErrExist)
-		} else {
-			err = os.Rename(half, to)
-		}
-	}
 	if err != nil {
-		os.Remove(half) // ignore: cleanup after the error that is returned
+		os.Remove(to) // ignore: cleanup after the error that is returned
 		return err
 	}
-	in.Close()      // Windows removes no open file; ignore: read only
-	os.Remove(from) // ignore: it goes with the folder of the job
+	_ = os.Chtimes(to, time.Time{}, st.ModTime()) // ignore: then it has today's date
 	return nil
 }
 

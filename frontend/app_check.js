@@ -750,6 +750,25 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     check("live in German", w.ui.jobRow(job({ status: "running", live: true, stage: "recording the live stream" })).includes("Beenden und speichern"));
   }
 
+  // A video whose name the folder has already: which file, and three answers.
+  {
+    const b = backend();
+    b.AnswerThere = async (id, answer) => { b.calls.push(["AnswerThere", id, answer]); };
+    const x = loadPage(b, "de-DE");
+    await x.docListeners.DOMContentLoaded();
+    const asks = job({ id: "t1", status: "confirm", there: "/v/Film <1>.mp4", thereSize: 3 * 1048576 });
+    const html = x.ui.jobRow(asks);
+    check("there already: the file and its size", html.includes("Film &lt;1&gt;.mp4</b> · 3") && !html.includes('data-action="confirm"'), html);
+    check("there already: three answers", ["leave", "replace", "both"].every((a) => html.includes('data-action="there-' + a + '"')) && html.includes("Vorhandene behalten"));
+    x.ui.upsertJob(asks);
+    const press = (action) => x.ui.onJobsClick({ target: { closest: (s) => (s.includes("data-action") ? { dataset: { action, id: "t1" }, closest: () => null } : null) } });
+    await press("there-both");
+    await press("there-replace");
+    check("there already: the row stays while it loads", x.ui.jobs.has("t1"));
+    await press("there-leave");
+    check("there already: the answers arrive", JSON.stringify(b.calls.filter((c) => c[0] === "AnswerThere").map((c) => c[2])) === '["keep","replace","leave"]' && !x.ui.jobs.has("t1"), b.calls);
+  }
+
   // Choosing a folder: names are text, a new folder, cancel changes nothing.
   {
     const b6 = backend();

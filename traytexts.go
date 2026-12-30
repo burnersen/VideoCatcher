@@ -35,6 +35,7 @@ type TrayTexts struct {
 	FailedTitle  string `json:"failedTitle"`
 	FailedText   string `json:"failedText"`
 	AddedTitle   string `json:"addedTitle"`  // a link from the browser; the text is its title
+	ThereTitle   string `json:"thereTitle"`  // the folder has a video of this name; the text is the file
 	CopiedTitle  string `json:"copiedTitle"` // a copied link; the text is the link
 }
 
