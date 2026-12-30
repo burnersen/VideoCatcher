@@ -51,7 +51,7 @@ func keepParts(ctx context.Context, r runner, ffmpeg, dir, outDir string) ([]str
 		if strings.Contains(name, ".part-Frag") || strings.HasSuffix(name, ".ytdl") || !isMediaName(name) {
 			return nil
 		}
-		info, err := d.Info()
+		info, err := os.Stat(p) // not d.Info: see dirSize
 		if err != nil || info.Size() < minKeepBytes {
 			return nil // ignore: gone in between, or nothing in it
 		}

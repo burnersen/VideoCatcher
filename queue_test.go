@@ -515,3 +515,23 @@ func TestProxyPasswordIsHidden(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// The size of a file somebody still writes: the folder says an old number on
+// Windows, and a recording just stopped counted as empty and was thrown away.
+func TestSizeOfAnOpenFile(t *testing.T) {
+	dir := t.TempDir()
+	f, err := os.Create(filepath.Join(dir, "film.mp4.part"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.Write(make([]byte, 100_000)); err != nil {
+		t.Fatal(err)
+	}
+	if n := dirSize(dir); n != 100_000 {
+		t.Errorf("dirSize = %d, want 100000", n)
+	}
+	if biggestFile(dir) == "" {
+		t.Error("biggestFile finds nothing")
+	}
+}

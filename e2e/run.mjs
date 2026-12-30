@@ -168,11 +168,18 @@ async function one(c) {
     }
   }
   const end = Math.min(lastCall, Date.now() + 130000); // "within" says what is too slow
-  let j, stopped = false;
+  let j, stopped = false, recorded = 0;
   for (;;) {
     j = newJob();
     if (j && ["done", "failed", "cancelled"].includes(j.status)) break;
-    if (c.live && j && j.status === "running" && !stopped && Date.now() - Date.parse(j.started) > 14000) { await program.cancel(j.id); stopped = true; }
+    if (c.live && j && j.status === "running" && !stopped) {
+      // Not by the clock: on a busy computer yt-dlp needs a while to begin,
+      // and before that there is nothing to save. Some seconds of recording,
+      // then the user stops it.
+      const now = await program.now(j.id);
+      if (now && now.live && now.done > 0) recorded = recorded || Date.now();
+      if (recorded && Date.now() - recorded > 9000) { await program.cancel(j.id); stopped = true; }
+    }
     if (Date.now() > end) {
       // For a recording that hangs: what the extension and the page say.
       let how = "";
@@ -187,6 +194,7 @@ async function one(c) {
     await sleep(300);
   }
   if (tab) await tab.close();
+  if (c.live && j.status !== "done") console.log(program.logOf(j.id)); // what happened, seen without the files of the run
   if (j.status !== "done" || !j.files || j.files.length === 0) return fail(`${j.status}: ${(j.error || j.stage).split("\n")[0]} | ${(j.details || []).slice(-3).join(" | ").slice(0, 300)}`);
   const f = look(j.files[0], c.order);
   const wrong = [];

@@ -148,6 +148,11 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   return {
     door, run, bin, browserHome, env, exe: own,
     jobs: () => { try { return JSON.parse(fs.readFileSync(path.join(data, "queue.json"), "utf8")).jobs || []; } catch { return []; } },
+    // What the program knows of a job this moment; queue.json is a little behind.
+    now: async (id) => ((await call("Jobs")) || []).find((j) => j.id === id),
+    logOf: (id) => {
+      try { return fs.readFileSync(path.join(home, "logs", "videocatcher-v2.log"), "utf8").split("\n").filter((l) => l.includes(id)).slice(-25).join("\n"); } catch (e) { return String(e); }
+    },
     // One link after the other, as with one pair of hands.
     add: (link) => (adding = adding.catch(() => {}).then(async () => {
       if (!page) return call("Add", link, (await call("Initial")).settings.defaults, "");

@@ -1097,6 +1097,8 @@ func (q *queue) keep(id, temp string, o DownloadOptions) []string {
 	files, err := keepParts(context.Background(), q.r, q.ts.FFmpeg, temp, outDir)
 	if err != nil {
 		q.logger.Error("recording not saved", "id", id, "err", err)
+	} else if len(files) == 0 {
+		q.logger.Warn("nothing recorded to save", "id", id, "bytes", dirSize(temp))
 	}
 	if tidy {
 		for i, f := range files {
@@ -1149,11 +1151,14 @@ func (q *queue) watchLive(ctx context.Context, id, temp string) {
 	}
 }
 
+// dirSize adds up the files in dir. The file itself is asked, not its folder
+// (DirEntry.Info): the folder knows the size of a file on Windows only once
+// whoever writes it has closed it, until then it says 0 or an old number.
 func dirSize(dir string) int64 {
 	var n int64
-	filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error { // ignore: only a number to show
+	filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error { // ignore: only a number to show
 		if err == nil && d.Type().IsRegular() {
-			if info, err := d.Info(); err == nil {
+			if info, err := os.Stat(p); err == nil {
 				n += info.Size()
 			}
 		}

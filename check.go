@@ -417,7 +417,7 @@ func biggestFile(dirs ...string) string {
 	for _, dir := range dirs {
 		filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error { // ignore: a file that is gone is not the one
 			if err == nil && d.Type().IsRegular() && filepath.Ext(p) != ".ytdl" {
-				if info, err := d.Info(); err == nil && info.Size() > size {
+				if info, err := os.Stat(p); err == nil && info.Size() > size { // see dirSize
 					best, size = p, info.Size()
 				}
 			}
