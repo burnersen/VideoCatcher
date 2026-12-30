@@ -753,7 +753,8 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
   // Choosing a folder: names are text, a new folder, cancel changes nothing.
   {
     const b6 = backend();
-    b6.SaveSettings = async (v) => { b6.calls.push(["SaveSettings", v]); };
+    let full = false;
+    b6.SaveSettings = async (v) => { if (full) throw "The settings could not be saved\nThe disk is full."; b6.calls.push(["SaveSettings", v]); };
     const x = loadPage(b6);
     await x.docListeners.DOMContentLoaded();
     const wait = () => new Promise((f) => setImmediate(f));
@@ -774,6 +775,17 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     const kept = b6.calls.filter((c) => c[0] === "SaveSettings");
     check("picker: the new folder is kept, the rest of the settings too", kept.length === 1 && kept[0][1].downloadDir === defaults.outputDir + "/Films" &&
       kept[0][1].parallel === x.ui.init.settings.parallel && kept[0][1].linkTo === x.ui.init.settings.linkTo && x.ui.init.settings.defaults.outputDir === defaults.outputDir + "/Films");
+    // It could not be kept: the page does not show a folder that does not count.
+    full = true;
+    asked = x.el("choose-folder").click();
+    await wait();
+    x.el("pk-new").value = "Music";
+    await x.el("pk-make").click();
+    await x.el("pk-take").click();
+    await asked;
+    check("picker: a folder that is not kept is not shown", x.el("folder").value === defaults.outputDir + "/Films" && x.el("error").hidden === false, x.el("folder").value);
+    x.ui.clearError();
+    full = false;
     // Another page chose another one: this page follows.
     const first6 = b6.Initial;
     b6.Initial = async () => { const i = await first6(); return Object.assign(i, { settings: Object.assign({}, i.settings, { defaults: Object.assign({}, i.settings.defaults, { outputDir: "/other" }) }) }); };

@@ -447,14 +447,16 @@ const ui = {
   async chooseFolder() {
     const app = this.backend();
     if (!app) return;
+    const before = this.el("folder").value;
     try {
-      const chosen = await this.pick(this.el("folder").value, false);
+      const chosen = await this.pick(before, false);
       if (chosen) {
         this.el("folder").value = chosen[0];
-        this.schedulePreview();
         await this.keepFolder(chosen[0]);
+        this.schedulePreview();
       }
     } catch (err) {
+      this.el("folder").value = before; // never shows a folder that does not count
       this.showError(err);
     }
   },
