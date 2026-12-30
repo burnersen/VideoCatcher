@@ -70,8 +70,9 @@ function loadPage(backend, language, opts) {
       writeText: async (s) => { copied.push(s); } } },
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
+    getSelection: () => ({ removeAllRanges() {} }),
   });
-  for (const file of ["i18n.js", "app.js", "jobs.js", "repair.js", "picker.js", "device.js", "account.js", "wireguard.js", "send.js"]) {
+  for (const file of ["i18n.js", "icons.js", "app.js", "jobs.js", "list.js", "settings.js", "repair.js", "picker.js", "device.js", "account.js", "wireguard.js", "send.js"]) {
     vm.runInContext(fs.readFileSync(path.join(dist, file), "utf8"), context, { filename: file });
   }
   const runTimers = async () => { while (timers.length) await timers.shift()(); };

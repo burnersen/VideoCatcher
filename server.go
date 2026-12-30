@@ -48,7 +48,7 @@ var pageMethods = map[string]bool{
 	"SaveSettings": true, "SetSpeed": true, "CheckUpdates": true, "SetAfterAll": true, "AbortAfterAll": true,
 	"RepairList": true, "RepairAdd": true, "RepairStart": true, "RepairStop": true, "RepairClear": true,
 	"Browse": true, "MakeFolder": true, "FileLink": true, "DeleteFiles": true, "Space": true,
-	"InstallUpdate": true, "Send": true, "Logins": true, "SaveLogins": true, "DeleteLogin": true,
+	"InstallUpdate": true, "Send": true, "ClearLog": true, "Logins": true, "SaveLogins": true, "DeleteLogin": true,
 
 	"ShowFile": false, "OpenFile": false, "OpenFolder": false, "RepairShow": false,
 	"BrowserLinks": false, "SetBrowserLinks": false, "BrowserExtension": false, "SetBrowserExtension": false,

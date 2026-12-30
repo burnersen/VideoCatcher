@@ -69,6 +69,7 @@ type Job struct {
 	Details   []string        `json:"details"` // yt-dlp's own error and warning lines
 	Added     time.Time       `json:"added"`
 	Started   time.Time       `json:"started,omitempty"`
+	Began     time.Time       `json:"began,omitzero"` // the first run of this download; a pause and further tries do not change it
 	Ended     time.Time       `json:"ended,omitempty"`
 	Resumable bool            `json:"resumable,omitempty"` // parts of an earlier run are kept; yt-dlp continues them
 	Size      int64           `json:"size,omitempty"`      // bytes of the downloaded files, when the job is done
@@ -609,6 +610,9 @@ func (q *queue) startLocked(j *Job) {
 	ctx, cancel := context.WithCancel(context.Background())
 	q.cancel[j.ID] = cancel
 	j.Status, j.Stage, j.Started, j.Error = jobRunning, "starting yt-dlp", time.Now(), ""
+	if j.Began.IsZero() {
+		j.Began = j.Started
+	}
 	if j.follow != "" {
 		// A try of the job's own: what yt-dlp said before stays readable.
 		j.Details = append(j.Details, "Next try: "+j.follow)
@@ -1599,6 +1603,7 @@ func (q *queue) Retry(id string) error {
 func (q *queue) againLocked(j *Job) {
 	j.Status, j.Stage, j.Error, j.Percent, j.Done, j.Total = jobWaiting, "waiting", "", 0, 0, 0
 	j.Tries, j.RetryAt, j.Elapsed, j.Size, j.Skipped = 0, time.Time{}, 0, 0, 0
+	j.Began = time.Time{}
 	j.follow, j.before, j.RunName, j.Live, j.Missing = "", nil, "", false, 0
 	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser, j.OtherAt, j.LoginAt = false, false, false, false, 0, 0
 	q.dropPartsLocked(j) // a new try starts clean

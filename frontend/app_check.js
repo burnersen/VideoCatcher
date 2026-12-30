@@ -9,7 +9,7 @@ const path = require("path");
 const { loadPage, check, done, dist, target } = require("./check_harness");
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const js = ["app.js", "jobs.js", "repair.js", "picker.js", "device.js", "account.js", "wireguard.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
+const js = ["icons.js", "app.js", "jobs.js", "list.js", "settings.js", "repair.js", "picker.js", "device.js", "account.js", "wireguard.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
 const css = fs.readFileSync(path.join(dist, "style.css"), "utf8");
 const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8") + fs.readFileSync(path.join(__dirname, "..", "page.go"), "utf8");
 
@@ -90,7 +90,7 @@ function backend(over) {
   // Wiring: every element the script asks for exists in index.html, and
   // index.html loads the scripts and the style sheet. A renamed id would
   // otherwise only show up as a dead button in the real window.
-  const used = [...js.matchAll(/(?:el|on)\("([^"]+)"/g)].map((m) => m[1]).filter((id) => !id.endsWith("-")); // "job-" + id is built
+  const used = [...js.matchAll(/(?:\bel|\bon)\("([^"]+)"/g)].map((m) => m[1]).filter((id) => !id.endsWith("-")); // "job-" + id is built
   check("the script asks for elements at all", used.length > 20);
   for (const id of new Set(used)) {
     check(`index.html has id="${id}"`, html.includes(`id="${id}"`));
@@ -216,11 +216,11 @@ function backend(over) {
   const rule = (sel) => (new RegExp("(^|\\n)" + sel.replace(/[.*]/g, "\\$&") + " \\{([^}]*)\\}").exec(css) || [])[2] || "";
   check("fill is a block", /display:\s*block/.test(rule(".fill")), rule(".fill"));
   check("track is a block", /display:\s*block/.test(rule(".track")), rule(".track"));
-  check("title in column 2", /grid-column:\s*2;/.test(rule(".job .title")));
+  check("title in column 2", /grid-column:\s*2;/.test(rule(".job .name")));
   // A long link must not make the page wider than the window (0.2.0: the
   // buttons ended up far to the right). A plain 1fr column is never
   // narrower than its longest word.
-  check("job grid column can shrink", /minmax\(0, 1fr\)/.test(rule(".job")), rule(".job"));
+  check("job grid column can shrink", /minmax\(0, 1fr\)/.test(rule(".job, .table-head")), rule(".job, .table-head"));
   check("layout column can shrink", /minmax\(0, 1fr\)/.test(rule(".layout")), rule(".layout"));
   check("page column can shrink", /grid-template-columns:\s*minmax\(0, 1fr\)/.test(rule("body")), rule("body"));
   for (const sel of [".job .sub", ".job .error-text", ".job .confirm-text", ".log-list li"]) {
@@ -230,20 +230,54 @@ function backend(over) {
   check("long links are clipped for display", p.clipLong(longLink).length < 120 && p.clipLong(longLink).startsWith("https://example.org/aaa"));
   check("short text is not clipped", p.clipLong("Link received: https://x.org/v") === "Link received: https://x.org/v");
   check("confirm row shows a clipped link", !/<p class="confirm-text">[^<]*a{200}/.test(row({ status: "confirm", url: longLink })));
-  check("buttons in column 3", /grid-column:\s*3;/.test(rule(".job .actions")));
-  check("counts", p.el("jobs-counts").textContent === "1 running, 0 waiting", p.el("jobs-counts").textContent);
+  check("buttons in the last column", /grid-column:\s*9;/.test(rule(".job .actions")));
+  check("tabs with their numbers, only those that have any", /data-tab="run"[^>]*>Loading <span class="num">1</.test(p.el("tabs").innerHTML) && !p.el("tabs").innerHTML.includes('data-tab="wait"'), p.el("tabs").innerHTML);
   p.events.job(job({ id: "j5", status: "done", percent: 100, files: ["C:\\a.mp4"] }));
   check("finished: drawn again, with its menu", /popovertarget="job-j5-more"[^]*id="job-j5-more"[^>]* popover>[^]*data-action="show"/.test(p.el("jobs").innerHTML));
   {
     const q = loadPage(null, "en-US");
+    q.ui.wire();
     q.ui.renderJobs();
     q.ui.upsertJob(job({ id: "a", status: "waiting", added: "2026-12-27T10:00:00Z" }));
     q.ui.upsertJob(job({ id: "b", status: "done", added: "2026-12-27T11:00:00Z" }));
     const html = q.el("jobs").innerHTML;
-    const at = [">Now<", 'id="job-a"', ">Earlier<", 'id="job-b"'].map((x) => html.indexOf(x));
+    const at = [">Waiting in line<", 'id="job-a"', ">Finished, the newest on top<", 'id="job-b"'].map((x) => html.indexOf(x));
     check("what still loads stands above what is finished", at.every((x, i) => x >= 0 && (i === 0 || x > at[i - 1])), at);
-    q.ui.upsertJob(job({ id: "a", status: "done", added: "2026-12-27T10:00:00Z" }));
-    check("only one part: no headings", !q.el("jobs").innerHTML.includes('class="group"') && q.el("jobs").innerHTML.indexOf('"job-b"') < q.el("jobs").innerHTML.indexOf('"job-a"'));
+    // The order the user asked for: the first that began stays on top,
+    // whatever is added, paused or tried again; the newest finished one first.
+    const order = () => [...q.el("jobs").innerHTML.matchAll(/<li id="job-([^"]+)"/g)].map((m) => m[1]).join(" ");
+    const at2 = (m) => `2026-12-30T10:${String(m).padStart(2, "0")}:00Z`;
+    for (const j of [{ id: "a", status: "running", began: at2(5), started: at2(30), added: at2(1) }, { id: "b", status: "done", ended: at2(1), title: "Zebra", size: 5 }, { id: "c", status: "running", began: at2(4), started: at2(20), added: at2(3) },
+      { id: "d", status: "done", ended: at2(9), title: "Apple", size: 3 }, { id: "e", status: "waiting", added: at2(6) }, { id: "f", status: "waiting", added: at2(7), next: true },
+      { id: "g", status: "paused", added: at2(8) }, { id: "h", status: "failed", ended: at2(5), title: "Middle", size: 0 }]) q.ui.upsertJob(job(j));
+    check("order: loading, yours, waiting, finished", order() === "c a g f e d h b", order());
+    const head = target({ sort: "size" });
+    const clickHead = () => q.el("table-head").fire("click", { target: head, currentTarget: q.el("table-head") });
+    await clickHead();
+    check("sorted by size, what loads stays on top", order() === "c a g f e b d h", order());
+    await clickHead();
+    check("a second click turns it round", order() === "c a g f e h d b", order());
+    q.ui.sortBy("name", false);
+    check("sorted by name", order() === "c a g f e d h b", order());
+    q.ui.sortBy("date", false);
+    await q.el("tabs").fire("click", { target: target({ tab: "wait" }) });
+    check("a tab shows its part", order() === "g f e", order());
+    q.ui.upsertJob(job({ id: "z", status: "running", began: at2(50) }));
+    check("another part does not get into it", order() === "g f e", order());
+    for (const id of ["e", "f", "g"]) q.ui.upsertJob(job({ id, status: "done", ended: at2(20) }));
+    check("an empty tab leads back to all", q.ui.tab === "all" && order().startsWith("c a z"), order());
+    // Marks: one click one, Ctrl one more, Shift all in between.
+    q.ui.markRow("c"); q.ui.markRow("z", false, true);
+    check("marks with Shift", q.ui.markedJobs().map((j) => j.id).join(" ") === "c a z" && q.el("tb-pause").disabled === false && q.el("tb-resume").disabled === true);
+    q.ui.markRow("a", true);
+    check("one mark away with Ctrl", q.ui.markedJobs().map((j) => j.id).join(" ") === "c z");
+    q.ui.upsertJob(job({ id: "c", status: "done", ended: at2(55) }));
+    check("a mark stays when its row moves", q.el("jobs").innerHTML.includes('class="job done marked" data-id="c"'));
+    q.ui.tab = "run"; q.ui.renderJobs();
+    check("what is out of view is not marked", q.ui.markedJobs().map((j) => j.id).join(" ") === "z");
+  }
+  {
+    const q = loadPage(null, "en-US");
     const now = new Date();
     check("today is said as today", q.formatWhen(now.toISOString()).startsWith("Today, "), q.formatWhen(now.toISOString()));
   }
@@ -283,8 +317,14 @@ function backend(over) {
     g.ui.setLanguage("en");
     check("log follows a language switch", g.el("log").innerHTML.includes("Link received: https://x.org/v"));
     g.ui.init.settings.language = "auto";
-    await g.el("set-save").click();
-    check("page's own log line has a time", /<span class="time">\d\d:\d\d:\d\d<\/span>Einstellungen gespeichert\./.test(g.el("log").innerHTML), g.el("log").innerHTML);
+    check("the newest line on top", g.el("log").innerHTML.indexOf("14:00:01") < g.el("log").innerHTML.indexOf("14:00:00"));
+    let cleared = 0;
+    g.ui.backend().ClearLog = async () => { cleared++; g.events.logcleared(); };
+    const del = g.el("clear-log");
+    await del.click();
+    check("deleting the log asks first", cleared === 0 && del.textContent === "Really delete?");
+    await del.click();
+    check("the second click deletes it", cleared === 1 && g.el("log").innerHTML === "" && g.el("log-empty").hidden === false && del.hidden === true);
   }
 
   // Errors from Go: message and hint on separate lines, button back.
@@ -341,10 +381,50 @@ function backend(over) {
     await new Promise((r) => setImmediate(r));
     check("extension switch off at first", x.el("set-browser-ext").checked === false);
     x.el("set-browser-ext").checked = true;
-    await x.el("set-save").click();
-    check("extension switch calls Go", JSON.stringify(calls) === "[true]", calls);
-    await x.el("set-save").click();
-    check("unchanged switch does not call again", calls.length === 1, calls);
+    await x.el("set-browser-ext").fire("change");
+    check("extension switch calls Go at once, and only it", JSON.stringify(calls) === "[true]" && x.el("set-says").textContent === "Saved", calls);
+  }
+
+  // Every change in the settings counts at once and leaves the rest alone.
+  {
+    const saved = [];
+    let refuse = "";
+    const b = backend({ SaveSettings: async (v) => { if (refuse) throw refuse; saved.push(v); } });
+    const x = loadPage(b, "de-DE");
+    await x.docListeners.DOMContentLoaded();
+    x.ui.openSettings();
+    check("settings: one page at a time", x.el("page-downloads").hidden === false && x.el("page-log").hidden === true && x.el("set-heading").textContent === "Downloads");
+    check("settings: what is not for this page is not there", x.el("cat-phone").hidden === true && x.el("cat-account").hidden === true);
+    await Promise.all([x.el("set-more").click(), x.el("set-more").click()]);
+    check("settings: two quick changes are both kept", saved.length === 2 && saved[1].parallel === 4 && saved[1].checkUpdates === true && saved[1].defaults.quality === "best", saved.map((s) => s.parallel));
+    x.el("set-check-updates").checked = false;
+    await x.el("set-check-updates").fire("change");
+    check("settings: the switch keeps the number", saved[2].checkUpdates === false && saved[2].parallel === 4);
+    x.el("quality").value = "720";
+    x.ui.info = { title: "x" }; x.ui.formatId = "137";
+    await x.el("opt-keep").click();
+    check("options: the usual ones are kept, without the format of one video", saved[3].defaults.quality === "720" && saved[3].defaults.formatId === "" && x.el("opt-says").textContent !== "");
+    x.ui.info = null; x.ui.formatId = "";
+    check("settings: say the usual options", x.el("set-defaults").textContent.startsWith("720p"), x.el("set-defaults").textContent);
+    refuse = "The link for the top bar is not a web address\nFor example https://server.example.org";
+    x.el("set-link-to").value = "nonsense";
+    await x.el("set-link-to").fire("change");
+    check("settings: an error is said, what was typed stays", x.el("set-error").hidden === false && x.el("set-link-to").value === "nonsense" && !x.ui.init.settings.linkTo);
+    refuse = "";
+    x.el("set-language").value = "en";
+    await x.el("set-language").fire("change");
+    check("settings: another language at once", x.t("menu") === "Menu" && x.ui.init.settings.language === "en" && x.el("set-parallel").value === 4);
+    await x.el("open-history").click();
+    check("the log has its button", x.el("page-log").hidden === false && x.ui.page === "log");
+
+    // Look for updates: says that it looks, and how it ended.
+    b.CheckUpdates = async () => { b.calls.push(["CheckUpdates"]); };
+    await x.el("check-updates").click();
+    check("updates: it says that it looks", x.el("check-updates").disabled === true && x.el("upd-says").textContent === "Checking ...");
+    x.events.log({ level: "ok", key: "log.ready", text: "", time: "10:00:00" });
+    check("updates: up to date", x.el("check-updates").disabled === false && x.el("upd-says").textContent === "Everything is up to date.");
+    x.events.update({ version: "9.9.9", can: true, busy: false, percent: 0 });
+    check("updates: a newer one with its button", x.el("upd-now").hidden === false && x.el("upd-says").textContent.includes("9.9.9"));
   }
 
   // The preview is there before anything is looked up.
@@ -403,7 +483,7 @@ function backend(over) {
     check("pause all and continue all call Go", b2.calls.some((c) => c[0] === "PauseAll") && b2.calls.some((c) => c[0] === "ResumeAll"));
     x.events.job(job({ id: "p1", status: "paused" }));
     x.events.job(job({ id: "p2", status: "running" }));
-    check("counts with paused", x.el("jobs-counts").textContent === "1 aktiv, 0 wartend, 1 pausiert", x.el("jobs-counts").textContent);
+check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="num">1<') && x.el("tabs").innerHTML.includes('Wartet <span class="num">1<'), x.el("tabs").innerHTML);
     check("stage continuing in German", x.ui.jobRow(job({ stage: "continuing" })).includes("macht weiter"));
 
     // Tidy names: in the form and in what goes to Go; a change asks for a new preview.
@@ -568,7 +648,7 @@ function backend(over) {
     await click({ action: "next", id: "w1" });
     check("Next asks Go", b4.calls.some((c) => c[0] === "StartNext" && c[1] === "w1"));
     q.events.job(job({ id: "w1", status: "waiting", stage: "next", next: true, percent: 0, title: "Later", added: "2026-11-07T17:00:00Z" }));
-    check("the one that is next says so and has no Next button", q.el("job-w1").outerHTML.includes("next in line") && !q.el("job-w1").outerHTML.includes('data-action="next"'), q.el("job-w1").outerHTML);
+    check("the one that is next says so and has no Next button", html().includes("next in line") && !html().includes('data-action="next" data-id="w1"'), html());
     q.events.job(job({ id: "w2", status: "waiting", stage: "site not reached, trying again soon", percent: 30, title: "Flaky", added: "2026-11-07T18:00:00Z" }));
     check("a download that tries again says why it waits", html().includes("site not reached, trying again soon"));
     q.events.job(job({ id: "f1", status: "done", stage: "done", percent: 100, title: "Broken", url: "https://vimeo.com/1", added: "2026-11-07T16:00:00Z", files: [] }));
@@ -580,7 +660,7 @@ function backend(over) {
     check("search by title", html().includes('id="job-d1"') && !html().includes('id="job-pl"') && !html().includes('id="job-w1"'));
     q.events.job(job({ id: "w2", status: "running", stage: "downloading", percent: 55, title: "Flaky", added: "2026-11-07T18:00:00Z" }));
     check("an update of a hidden download does not bring it back", !html().includes('id="job-w2"'));
-    check("the counts still know it", q.el("jobs-counts").textContent.includes("1 running"));
+    check("the counts still know it", /Loading <span class="num">1</.test(q.el("tabs").innerHTML));
     await search("vimeo");
     check("search by site", html().includes('id="job-f1"') && !html().includes('id="job-d1"'));
     await search("two.mp4");
@@ -715,12 +795,12 @@ function backend(over) {
     check("service: no folder, no end of the program", ["open-folder", "open-log", "opt-autostart", "quit"].every((id) => x.el(id).hidden === true));
     check("service: the settings of the computer stay", x.el("local-settings").hidden === false && x.el("sign-out").hidden === true);
     check("service: a done video opens in the browser", x.ui.jobRow(job({ status: "done", files: ["/v/a.mp4"] })).includes('data-action="play-here"'));
-    check("the way to the other program", x.el("link-to").hidden === false && x.el("link-to").href === "https://vault.example.org/" && x.el("link-to").textContent.startsWith("vault.example.org"));
+    check("the way to the other program", x.el("link-to").hidden === false && x.el("link-to").href === "https://vault.example.org/" && x.el("link-host").textContent === "vault.example.org" && x.el("link-short").textContent === "vault");
     x.ui.openSettings();
     check("service: no choice of a browser", x.el("opt-browser").hidden === true);
     check("the link is in the settings", x.el("set-link-to").value === "https://vault.example.org/");
     x.el("set-link-to").value = "";
-    await x.ui.saveSettings();
+    await x.el("set-link-to").fire("change");
     check("an empty link takes it away", x.el("link-to").hidden === true && b.calls.some((c) => c[0] === "SaveSettings" && c[1].linkTo === ""));
     x.ui.renderLinkTo("javascript:alert(1)");
     check("only a web address becomes a link", x.el("link-to").hidden === true);
@@ -733,8 +813,8 @@ function backend(over) {
     b7.Initial = async () => Object.assign(await first(), { remote: true, canWatch: false, space: { free: 1073741824, total: 107374182400 }, choices: Object.assign({}, choices, { afterAll: ["none"] }) });
     const x = loadPage(b7);
     await x.docListeners.DOMContentLoaded();
-    check("remote: what only works at the computer is hidden", ["open-folder", "open-log", "local-settings", "quit", "after-box"].every((id) => x.el(id).hidden === true));
-    check("remote: sign out and the bookmark are there", x.el("sign-out").hidden === false && x.el("remote-settings").hidden === false);
+    check("remote: what only works at the computer is hidden", ["open-folder", "open-log", "local-settings", "quit", "after-box", "tb-show"].every((id) => x.el(id).hidden === true));
+    check("remote: sign out and the bookmark are there", x.el("sign-out").hidden === false && x.el("tb-device").hidden === false);
     check("remote: free space", x.el("space").textContent === "1.0 GB of 100 GB free", x.el("space").textContent);
     check("remote: no words for a tray icon", !b7.calls.some((c) => c[0] === "SetTrayTexts"));
     const done1 = x.ui.jobRow(job({ status: "done", percent: 100, files: ["/v/a.mp4"] }));

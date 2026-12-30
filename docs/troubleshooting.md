@@ -29,7 +29,7 @@ message, the link and the version, for a bug report.
 | Most of this stream is not on the server (any more) | Reload the page, start the video and send it again. If it stops playing there too, the site no longer has it. |
 | The recording has gaps | The video is saved, but the player never loaded parts of it, so they are not in it. Record it again without jumping yourself. If it happens again, move the slider for the speed to the left. |
 | There is no video in the recording | Record it again: start the video after the page has loaded, and let it play to the end. |
-| The recording needs FFmpeg | Install it in the settings ("Check for updates"), then click "Try again". The recording is kept until then. |
+| The recording needs FFmpeg | Install it in the settings ("Updates", "Check for updates"), then click "Try again". The recording is kept until then. |
 | The recording could not be made into a video | Click "Try again". If it stays, record it once more, or open an issue with the log. |
 | The disk is full | Free some space or choose another download folder. |
 | VideoCatcher-v2 may not write into the download folder | Choose another folder, or check that no other program has the file open. |

@@ -6,7 +6,7 @@ A small Linux server can run VideoCatcher-v2 day and night. You open its page fr
 at a name of your own, over HTTPS and with a password. Downloads run on the server; a finished video
 goes to the device you are holding when you want it there.
 
-<img src="phone.png" alt="The page on a phone: a finished download with the buttons To this device, Play and Delete" width="300">
+<img src="phone.png" alt="The page on a phone: the link at the top, the downloads that are loading below it with their progress, and the speed slider at the bottom" width="300">
 
 ## Before you start
 
@@ -45,12 +45,12 @@ file of its own and one line in the Caddyfile; everything else in there stays as
 - On the iPhone, **Share**, **Add to Home Screen** gives the page a symbol of its own.
 - A page from another device reaches only the folder for the videos and what is below it. It cannot switch
   the server off or change where the program looks for things.
-- **Settings**, **Button to another page of yours** puts a button at the top that opens it, for example
+- **Settings**, **General**, **Button at the top** puts a button at the top that opens it, for example
   CryptBridge-v2. It is only a shortcut: where videos are saved is said by **Default download folder**.
 
 ### Sending a video from the iPhone
 
-**Settings**, **Send videos from the iPhone** shows four ways, each with every step. The one that finds the most is
+**Settings**, **iPhone and phone** shows four ways, each with every step. The one that finds the most is
 a **button in Safari**: with the free app [Userscripts](https://github.com/quoid/userscripts) pages with a video
 show a small arrow at the bottom right. It sees what the player loads, also inside a player of another site, and
 opens your page in a new tab. A new version of it comes from your server; the app looks for it.
@@ -89,7 +89,7 @@ Besides the tick in the extension there are three ways, all kept on the server o
 - **The cookies of the site** in the Netscape format, pasted as text (or added as a `cookies.txt`) under
   **Settings**, **Logins of sites**. On an iPhone an app such as Cookie Editor copies them. It is used for that site only.
 - **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*
-  (More options), then tick **Use the current download options as default** in the **Settings**, so it counts for
+  (More options), then press **Always begin with these options**, so it counts for
   videos from the phone too. VideoCatcher-v2 runs as the same user and reads the logins anew for each download;
   Firefox may be open or closed. When a site asks for a login again, the download says so. It is off until you
   choose it. Whoever has the password of the page can then load what these logins can see. This also helps
@@ -104,7 +104,7 @@ Some sites make a link that works for one internet address only. What you look u
 cannot load. Over WireGuard the phone goes into the internet through the server, and both have the same address.
 It is off until you connect the first phone:
 
-1. On the page: **Settings**, **Phone with the address of the server**. Type a name and the password of the page.
+1. On the page: **Settings**, **iPhone and phone**, **Phone with the address of the server**. Type a name and the password of the page.
    The first time the setup installs WireGuard, which takes a minute or two.
 2. On the phone you need the app WireGuard, or another one that takes its files, for example Passepartout. Scan the
    picture with it. If the page is open on the phone itself, use **Save the file** or **Copy the text** instead.
@@ -117,10 +117,10 @@ goes through the server, and while a phone is connected to it downloads take IPv
 
 ### Signing in: name, password, second step
 
-- **User name and password:** **Settings**, **Change user name and password**. Until you set a name there, every name is
+- **User name and password:** **Settings**, **Account and safety**, **Change user name and password**. Until you set a name there, every name is
   taken. The device in your hand stays signed in, every other one has to sign in again. A device stays signed in as
   long as you use it at least every 30 days.
-- **Second step (2FA), if you like:** **Settings**, **Second step when signing in (2FA)**, **Set up**. Scan the picture
+- **Second step (2FA), if you like:** **Settings**, **Account and safety**, **Second step when signing in (2FA)**, **Set up**. Scan the picture
   with an authenticator app (Passwords on the iPhone, Google Authenticator, or any other for TOTP codes); on the phone
   itself tap **Open in the app on this device**. Type the code it shows, and signing in asks for one from then on. Keep
   the eight spare codes somewhere else than on the phone: each works once in place of a code.
@@ -133,7 +133,7 @@ Whoever can use the server itself gets in again. Videos and settings stay. The s
 
 1. Go to the server's desktop as the user VideoCatcher-v2 runs as, and open `http://127.0.0.1:47924` in its browser.
    This page needs no password.
-2. Open **Settings**, **Change user name and password**. The name is shown; the old password is not asked for.
+2. Open **Settings**, **Account and safety**, **Change user name and password**. The name is shown; the old password is not asked for.
 3. Type a new password twice. If the phone with the codes is gone as well, and the spare codes too, tick **The phone with
    the codes is gone**: that switches the second step off.
 4. **Save**. All devices have to sign in again. Set the second step up anew if you want it.
@@ -152,7 +152,7 @@ At the end it says the user name.
 | Command | What it does |
 |---|---|
 | `videocatcher-v2 setup status` | What runs, where, and how many addresses are blocked |
-| `videocatcher-v2 setup password` | A new password; every device has to sign in again. On the page: **Settings**, **Change user name and password** |
+| `videocatcher-v2 setup password` | A new password; every device has to sign in again. On the page: **Settings**, **Account and safety**, **Change user name and password** |
 | `videocatcher-v2 setup update` | The newest version, checked against the checksums of the release. **Update now** on the page does the same, and with a tick in the settings it happens by itself |
 | `videocatcher-v2 setup back` | The version of before the last update |
 | `videocatcher-v2 setup` | The whole setup again, with your answers as suggestions |
