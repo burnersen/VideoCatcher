@@ -673,6 +673,7 @@ function backend(over) {
   // Choosing a folder: names are text, a new folder, cancel changes nothing.
   {
     const b6 = backend();
+    b6.SaveSettings = async (v) => { b6.calls.push(["SaveSettings", v]); };
     const x = loadPage(b6);
     await x.docListeners.DOMContentLoaded();
     const wait = () => new Promise((f) => setImmediate(f));
@@ -690,6 +691,14 @@ function backend(over) {
     await x.el("pk-take").click();
     await asked;
     check("picker: the new folder is taken", x.el("folder").value === defaults.outputDir + "/Films", x.el("folder").value);
+    const kept = b6.calls.filter((c) => c[0] === "SaveSettings");
+    check("picker: the new folder is kept, the rest of the settings too", kept.length === 1 && kept[0][1].downloadDir === defaults.outputDir + "/Films" &&
+      kept[0][1].parallel === x.ui.init.settings.parallel && kept[0][1].linkTo === x.ui.init.settings.linkTo && x.ui.init.settings.defaults.outputDir === defaults.outputDir + "/Films");
+    // Another page chose another one: this page follows.
+    const first6 = b6.Initial;
+    b6.Initial = async () => { const i = await first6(); return Object.assign(i, { settings: Object.assign({}, i.settings, { defaults: Object.assign({}, i.settings.defaults, { outputDir: "/other" }) }) }); };
+    await x.ui.newSettings();
+    check("a folder chosen on another page shows here", x.el("folder").value === "/other", x.el("folder").value);
   }
 
   // The page on a server's own desktop: the program runs as a service and

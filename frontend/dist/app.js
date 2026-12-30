@@ -450,10 +450,21 @@ const ui = {
       if (chosen) {
         this.el(target).value = chosen[0];
         this.schedulePreview();
+        if (target === "folder") await this.keepFolder(chosen[0]);
       }
     } catch (err) {
       this.showError(err);
     }
+  },
+
+  // keepFolder: the folder chosen beside a link is the one for all downloads
+  // from now on. Before beta 19 it was gone with the next load of the page.
+  async keepFolder(folder) {
+    const s = this.init.settings;
+    const next = Object.assign({}, s, { downloadDir: folder === this.init.defaultDir ? "" : folder });
+    await this.backend().SaveSettings(next);
+    this.init.settings = Object.assign(next, { defaults: Object.assign({}, s.defaults, { outputDir: folder }) });
+    this.el("add-status").textContent = t("opt.folderKept");
   },
 
   renderTools(list) {
@@ -923,9 +934,14 @@ const ui = {
   // newSettings: they were saved, here or on another page.
   async newSettings() {
     try {
-      const before = this.init.settings.language;
+      const before = this.init.settings;
       this.init.settings = (await this.backend().Initial()).settings;
-      if (this.init.settings.language !== before) this.setLanguage(this.init.settings.language);
+      const folder = this.init.settings.defaults.outputDir;
+      if (this.el("folder").value === before.defaults.outputDir && folder !== before.defaults.outputDir) {
+        this.el("folder").value = folder;
+        this.schedulePreview();
+      }
+      if (this.init.settings.language !== before.language) this.setLanguage(this.init.settings.language);
     } catch (err) {
       this.showError(err);
     }
