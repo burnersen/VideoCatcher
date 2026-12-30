@@ -143,7 +143,14 @@ export async function throughButton({ chromium, program, site, look }) {
       await there.waitForSelector("#send[open]", { timeout: 15000 });
       if (program.jobs().some((j) => !before.has(j.id))) return fail(which + ": loaded before anybody said yes");
       await there.click("#send-yes");
-      const job = await until(() => program.jobs().find((j) => !before.has(j.id) && ["done", "failed"].includes(j.status)), 60000);
+      // The cases before left films of these names: the phone asks as well,
+      // and its button for keeping both is tapped.
+      const mine = (...states) => program.jobs().find((j) => !before.has(j.id) && states.includes(j.status));
+      let job = await until(() => mine("done", "failed", "confirm"), 60000);
+      if (job && job.status === "confirm" && job.there) {
+        await there.tap(`[data-action="there-both"][data-id="${job.id}"]`, { timeout: 10000 });
+        job = await until(() => mine("done", "failed"), 60000);
+      }
       if (!job || job.status !== "done") return fail(which + ": the server did not load it: " + JSON.stringify(job));
       const f = look(job.files[0]);
       if (f.broken || f.height !== film.height || f.seconds < film.min) return fail(which + ": the film: " + JSON.stringify(f));
