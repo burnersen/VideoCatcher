@@ -5,7 +5,7 @@ Applies to every AI working here (`AGENTS.md` points here). This file is public:
 ## Basis
 
 - This project follows the **dev-starterkit** (`burnersen/dev-starterkit`, private). Kit version when created: 1.1, last compared with **3.7** (23.12.2026), template `go-wails` (left with v2: no Wails any more). Before larger work, fetch the kit, read `00-INDEX.md` and only the guides the task needs (`03` to `09`). If the kit is newer than the version above, say in one sentence what changed according to the newest entries at the top of `CHANGELOG.md`.
-- **Language**: everything written into this repo is English (code, comments, commits, README, docs, release notes). The chat with the user is German, casual, without dashes. The page and the extension speak English and German; every new text needs both (`frontend/dist/i18n.js`, `extension/src/_locales`).
+- **Language**: everything written into this repo is English (code, comments, commits, README, docs, release notes). The one exception is `README.de.md`, the German translation of the README shown on the website: keep both in step. The chat with the user is German, casual, without dashes. The page and the extension speak English and German; every new text needs both (`frontend/dist/i18n.js`, `extension/src/_locales`).
 - First say how you understood the task, wait for an okay on anything larger.
 - Commands the user runs: one complete block to copy, with a backup first and the command to undo (`01-workflow.md`).
 

@@ -2,6 +2,8 @@
 
 # VideoCatcher-v2
 
+**English** · [Deutsch](README.de.md)
+
 ### Catch videos from almost any site
 
 **A modern page and download manager for [yt-dlp](https://github.com/yt-dlp/yt-dlp).** Paste a link, pick quality and subtitles, and watch the queue. One file for Windows or Linux, or a server of your own for all your devices. VideoCatcher-v2 fetches yt-dlp itself and keeps it up to date.
