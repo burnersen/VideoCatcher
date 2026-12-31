@@ -9,6 +9,9 @@
 # downloads of the programs and its helper, on Windows and Linux; the setup
 # of a server runs once from beginning to end.
 #
+# The cases are shared by several computers (E2E_PART), so that a fault shows
+# after a few minutes: what takes over four goes into one more part.
+#
 # Runs once per pull request, and only when the program or the extension
 # changed. A download that hangs ends its step after a few minutes: start it
 # again then.
@@ -35,11 +38,18 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request ends the run of the one before.
+concurrency:
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   PLAYWRIGHT: '1.63.0'
 
 jobs:
-  linux:
+  # The parts of the program with the real yt-dlp and FFmpeg, the sign-in.
+  parts:
+    name: plugin, repair, passkey
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -51,43 +61,68 @@ jobs:
         with:
           node-version: '22'
       - name: browser, yt-dlp, FFmpeg
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg # for the tests of repair
           pip install --quiet --user "yt-dlp[default]" # for the check of the plugin
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
       - name: the plugin stays out of the own network
         run: python3 e2e/plugin_check.py
-      - name: every fault made, found and repaired with a real FFmpeg
-        run: go test -count=1 ./repair
-      - name: the film in its place, and the question about another version, with the real yt-dlp
-        run: YTDLP="$(python3 -m site --user-base)/bin/yt-dlp" go test -count=1 -run RealYtDlp .
-      - name: end to end
-        env:
-          E2E_DIR: ${{ runner.temp }}/e2e
-          E2E_NODE_MODULES: ${{ runner.temp }}/pw
-        run: node e2e/run.mjs
       - name: signing in with a passkey
         env:
           E2E_NODE_MODULES: ${{ runner.temp }}/pw
         run: node e2e/passkey.mjs
+      - name: the film in its place, and the question about another version, with the real yt-dlp
+        run: YTDLP="$(python3 -m site --user-base)/bin/yt-dlp" go test -count=1 -run RealYtDlp .
+      - name: every fault made, found and repaired with a real FFmpeg
+        run: go test -count=1 ./repair
+
+  linux:
+    name: ${{ matrix.browser }} ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+        part: [1/2, 2/2]
+    env:
+      E2E_PART: ${{ matrix.part }}
+      E2E_DIR: ${{ github.workspace }}/../e2e
+      E2E_NODE_MODULES: ${{ github.workspace }}/../pw
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      # The libraries of Chromium are there, the runner has Chrome.
+      - name: browser
+        if: matrix.browser == 'chromium'
+        timeout-minutes: 5
+        run: |
+          mkdir -p "$E2E_NODE_MODULES" && cd "$E2E_NODE_MODULES" && npm init -y > /dev/null && npm install --no-audit --no-fund "playwright@$PLAYWRIGHT"
+          npx playwright install chromium
+      - name: end to end
+        if: matrix.browser == 'chromium'
+        run: node e2e/run.mjs
       # The runner brings Firefox along.
       - name: end to end in Firefox
-        env:
-          E2E_DIR: ${{ runner.temp }}/e2e-firefox
+        if: matrix.browser == 'firefox'
         run: E2E_FIREFOX="$(command -v firefox)" node e2e/run.mjs
-      # Many errors show in the picture of the page first.
+      # Many errors show in the picture of the page first. (The folder lies
+      # outside of the repository, where the upload takes no "..".)
+      - name: what the run left
+        if: failure()
+        run: mkdir -p left && cp -r "$E2E_DIR"/run/*.log "$E2E_DIR"/run/*.png "$E2E_DIR"/run/Video*/data/queue.json left/ || true
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: e2e-linux
-          path: |
-            ${{ runner.temp }}/e2e/run/app.log
-            ${{ runner.temp }}/e2e/run/*.png
-            ${{ runner.temp }}/e2e/run/Video*/data/queue.json
-            ${{ runner.temp }}/e2e-firefox/run/*.log
-            ${{ runner.temp }}/e2e-firefox/run/Video*/data/queue.json
+          name: e2e-${{ matrix.browser }}-${{ strategy.job-index }}
+          path: left/
           retention-days: 14
 
   # The setup of a server for real, beside another site of its Caddy.
@@ -111,8 +146,13 @@ jobs:
       - run: bash linux/tests/server.sh "$RUNNER_TEMP/videocatcher-v2-0.0.1" "$RUNNER_TEMP/videocatcher-v2-0.0.2"
 
   windows:
+    name: Windows ${{ matrix.part }}
     runs-on: windows-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -134,13 +174,14 @@ jobs:
         shell: bash
         env:
           E2E_EXE: dist/videocatcher-v2.exe
+          E2E_PART: ${{ matrix.part }}
           E2E_DIR: ${{ runner.temp }}/e2e
           E2E_NODE_MODULES: ${{ runner.temp }}/pw
         run: node e2e/run.mjs
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: e2e-windows
+          name: e2e-windows-${{ strategy.job-index }}
           path: |
             ${{ runner.temp }}/e2e/run/app.log
             ${{ runner.temp }}/e2e/run/*.png

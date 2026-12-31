@@ -59,7 +59,7 @@ answers="$work/tty"
 mkfifo "$answers"
 exec 9<>"$answers"
 printf '%s\n' "" "$HOME/Filme von mir" "$other" "$host" "kurz" "drei kleine Worte" "drei kleine Worte" >&9
-sudo VC2_TTY="$answers" "$program" setup
+sudo VC2_TTY="$answers" VC2_HTTPS_TRIES=2 "$program" setup
 own_certificate
 test -x /usr/local/bin/videocatcher-v2
 check "the service runs as the user" "$USER" "$(ps -o user= -p "$(systemctl show -p MainPID --value videocatcher-v2)")"
@@ -201,7 +201,7 @@ for _ in $(seq 1 30); do sleep 1; videocatcher-v2 status >/dev/null && break; do
 videocatcher-v2 status
 check "still signed in, the list is there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
 printf '\n\n\n' >&9 # user, folder, host as they are
-sudo VC2_TTY="$answers" "$program" setup
+sudo VC2_TTY="$answers" VC2_HTTPS_TRIES=2 "$program" setup
 own_certificate
 check "setup once more: nothing doubled" "$(($(wc -l <"$work/Caddyfile") + 2))" "$(wc -l </etc/caddy/Caddyfile)"
 

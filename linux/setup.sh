@@ -805,8 +805,9 @@ check_https() {
 	[[ "$VC2_WEB" == caddy ]] || return 0
 	step "HTTPS check"
 	info "Waiting for the certificate of $VC2_HOST (up to two minutes) …"
+	# VC2_HTTPS_TRIES: linux/tests/server.sh has a name that never gets one.
 	local i
-	for i in $(seq 1 24); do
+	for i in $(seq 1 "${VC2_HTTPS_TRIES:-24}"); do
 		if curl -sS --max-time 10 -o /dev/null "https://$VC2_HOST/" 2>/dev/null; then
 			ok "https://$VC2_HOST/ answers"
 			return

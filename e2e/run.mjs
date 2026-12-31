@@ -7,6 +7,8 @@
 // site.mjs. What counts is the film at the end, looked at with ffprobe.
 //
 //   node e2e/run.mjs [name ...]        only these cases
+//   E2E_PART=1/2 node e2e/run.mjs      the 1st, 3rd, 5th ... case (all parts
+//                                      together are every case, each once)
 //
 // Needs: playwright with its Chromium, and Go or the finished program
 // (E2E_EXE=path); yt-dlp and FFmpeg the program fetches itself (program.mjs).
@@ -73,7 +75,9 @@ function look(file, order) {
 }
 
 const only = process.argv.slice(2);
-const list = site.cases.filter((c) => (only.length === 0 && !(firefox && c.send === "page")) || only.includes(c.name));
+const [, part, parts] = (process.env.E2E_PART || "1/1").match(/^([1-9])\/([1-9])$/).map(Number);
+if (part > parts) throw new Error("no such part: " + process.env.E2E_PART);
+const list = site.cases.filter((c) => (only.length === 0 && !(firefox && c.send === "page")) || only.includes(c.name)).filter((c, i) => i % parts === part - 1);
 const results = [];
 // The whole run ends after E2E_MAX seconds; what is not done by then has failed.
 const lastCall = Date.now() + (Number(process.env.E2E_MAX) || 600) * 1000;
@@ -276,7 +280,7 @@ try {
   }));
   for (const [name, test] of [["to-server", () => sendToServer({ browser, program, site, look })], ["safari-button", () => throughButton({ chromium, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]]) {
     if (name === "to-server" ? !program.door : firefox || (name === "safari-button" && !program.door)) continue;
-    if ((only.length > 0 && !only.includes(name))) continue;
+    if (only.length > 0 ? !only.includes(name) : part !== parts) continue; // these belong to the last part
     const t = Date.now(), r = await test().catch((e) => ({ name, ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);
     console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);
