@@ -40,7 +40,7 @@ Object.assign(ui, {
       const r = await fetch(where, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) });
       const a = await r.json();
       if (r.ok) return Object.assign(a, { ok: true });
-      const key = { wrong: "pw.wrong", wait: "pw.wait", bad: "pw.bad", code: "second.needCode", badcode: "second.badCode", late: "second.late" }[a.code];
+      const key = { wrong: "pw.wrong", wait: "pw.wait", bad: "pw.bad", code: "second.needCode", badcode: "second.badCode", late: "second.late", badkey: "second.badKey" }[a.code];
       return { ok: false, code: a.code, why: t(key || "pw.error", { n: a.seconds }) };
     } catch (_) {
       return { ok: false, why: t("pw.error") };
@@ -92,10 +92,11 @@ Object.assign(ui, {
     show("second-spare", step === "codes");
     show("second-password-box", step === "off" || step === "on");
     show("second-code-box", step === "scan" || step === "on");
+    show("second-own-box", step === "off");
     this.el("second-password").required = step === "off" || step === "on";
     this.el("second-code").required = step === "scan" || step === "on";
-    this.el("second-password").value = this.el("second-code").value = "";
-    this.el("second-text").textContent = step ? t("second.text." + step, { n: a.spare }) : "";
+    this.el("second-password").value = this.el("second-code").value = this.el("second-own").value = "";
+    this.el("second-text").textContent = step ? t("second.text." + (a.own ? "own" : step), { n: a.spare }) : "";
     this.el("second-go").textContent = step ? t("second.go." + step) : "";
     if (step === "scan") {
       this.el("second-picture").src = "data:image/svg+xml," + encodeURIComponent(a.picture);
@@ -114,7 +115,10 @@ Object.assign(ui, {
     if (step === "codes") return this.showSecond();
     const what = { off: "begin", scan: "on", on: "off" }[step];
     this.el("second-go").disabled = true;
-    const a = await this.askServer("api/second", { what, password: this.el("second-password").value, code: this.el("second-code").value });
+    // One key for several programs, so the app has one entry for all.
+    const own = what === "begin" ? this.el("second-own").value.trim() : "";
+    const a = await this.askServer("api/second", { what, password: this.el("second-password").value, code: this.el("second-code").value, secret: own });
+    if (own) a.own = true;
     this.el("second-go").disabled = false;
     if (a.code === "changed") return this.showSecond();
     if (!a.ok) {

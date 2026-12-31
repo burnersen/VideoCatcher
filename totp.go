@@ -28,6 +28,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,12 +38,14 @@ import (
 const (
 	totpStep    = 30 // seconds a code is valid
 	spareCodes  = 8
+	minSecret   = 10               // bytes, 16 characters: what many programs give out
 	pendingTime = 15 * time.Minute // to scan the picture and type the first code
 )
 
 var (
 	errNeedsCode = errors.New("the second step is on")
 	errWrongCode = errors.New("wrong code")
+	errBadSecret = errors.New("this is no key for codes of six digits every 30 seconds")
 	totpSecrets  = base32.StdEncoding.WithPadding(base32.NoPadding)
 )
 
@@ -66,7 +69,7 @@ func totpCode(secret []byte, step int64) string {
 // a clock that is not exact; only steps after last count.
 func totpStepOf(secret string, code string, now time.Time, last int64) (int64, bool) {
 	raw, err := totpSecrets.DecodeString(secret)
-	if err != nil || len(raw) < 16 {
+	if err != nil || len(raw) < minSecret {
 		return 0, false
 	}
 	for step := now.Unix()/totpStep - 1; step <= now.Unix()/totpStep+1; step++ {
@@ -135,15 +138,45 @@ func (s *signIn) secondState() (on bool, spare int, err error) {
 	return s.f.Second.Secret != "", len(s.f.Second.Spare), err
 }
 
-// beginSecond makes a secret that counts only after its first code came.
-func (s *signIn) beginSecond() (string, error) {
+// ownSecret reads a key the user brings along (1.0.0-beta.22, the user's wish: one
+// entry in the app for several programs; the same in CryptBridge-v2): typed with gaps and in small
+// letters, or the whole otpauth link another program gave.
+func ownSecret(typed string) (string, error) {
+	typed = strings.TrimSpace(typed)
+	if u, err := url.Parse(typed); err == nil && strings.EqualFold(u.Scheme, "otpauth") {
+		q := u.Query()
+		is := func(key, want string) bool { v := q.Get(key); return v == "" || strings.EqualFold(v, want) }
+		if !strings.EqualFold(u.Host, "totp") || !is("algorithm", "SHA1") || !is("digits", "6") || !is("period", strconv.Itoa(totpStep)) {
+			return "", errBadSecret
+		}
+		typed = q.Get("secret")
+	}
+	secret := strings.TrimRight(strings.ToUpper(strings.NewReplacer(" ", "", "-", "", "\u00a0", "").Replace(typed)), "=")
+	raw, err := totpSecrets.DecodeString(secret)
+	cut := strings.Contains("136", strconv.Itoa(len(secret)%8)) // no whole bytes: a character is missing or too many
+	if err != nil || cut || len(raw) < minSecret || len(secret) > 128 || strings.ContainsAny(secret, "\r\n") {
+		return "", errBadSecret
+	}
+	return secret, nil
+}
+
+// beginSecond makes a secret, or takes the user's own; it counts only after
+// its first code came.
+func (s *signIn) beginSecond(own string) (string, error) {
 	raw := make([]byte, 20)
 	if _, err := rand.Read(raw); err != nil {
 		return "", fmt.Errorf("make a secret: %w", err)
 	}
+	secret := totpSecrets.EncodeToString(raw)
+	if own != "" {
+		var err error
+		if secret, err = ownSecret(own); err != nil {
+			return "", err
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pending, s.pendingSince = totpSecrets.EncodeToString(raw), s.now()
+	s.pending, s.pendingSince = secret, s.now()
 	return s.pending, nil
 }
 
@@ -182,10 +215,10 @@ func (s *signIn) switchOff() error {
 }
 
 // second is what the page asks about the second step: "state", "begin"
-// (with the password), "on" (with the first code), "off" (with the password
+// (with the password, and a key of one's own if wanted), "on" (with the first code), "off" (with the password
 // and a code).
 func (d *farDoor) second(w http.ResponseWriter, r *http.Request) {
-	var ask struct{ What, Password, Code string }
+	var ask struct{ What, Password, Code, Secret string }
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&ask); err != nil || len(ask.Password) > maxPassword || len(ask.Code) > 40 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "error"})
 		return
@@ -204,7 +237,11 @@ func (d *farDoor) second(w http.ResponseWriter, r *http.Request) {
 		if !d.knows(w, r, d.in.userName(), ask.Password, nil, http.StatusForbidden) {
 			return
 		}
-		secret, err := d.in.beginSecond()
+		secret, err := d.in.beginSecond(ask.Secret)
+		if errors.Is(err, errBadSecret) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"code": "badkey"})
+			return
+		}
 		if err != nil {
 			fail(err)
 			return
