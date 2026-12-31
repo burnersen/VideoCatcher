@@ -109,7 +109,12 @@ jobs:
       - name: end to end
         if: matrix.browser == 'chromium'
         run: node e2e/run.mjs
-      # The runner brings Firefox along.
+      # The runner brings Firefox along, but not what it plays H.264 with: that
+      # is the system's libavcodec, which comes with ffmpeg.
+      - name: what Firefox plays films with
+        if: matrix.browser == 'firefox'
+        timeout-minutes: 8
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: end to end in Firefox
         if: matrix.browser == 'firefox'
         run: E2E_FIREFOX="$(command -v firefox)" node e2e/run.mjs

@@ -278,9 +278,9 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
-  for (const [name, test] of [["to-server", () => sendToServer({ browser, program, site, look })], ["safari-button", () => throughButton({ chromium, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]]) {
+  for (const [i, [name, test]] of [["to-server", () => sendToServer({ browser, program, site, look })], ["safari-button", () => throughButton({ chromium, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]].entries()) {
     if (name === "to-server" ? !program.door : firefox || (name === "safari-button" && !program.door)) continue;
-    if (only.length > 0 ? !only.includes(name) : part !== parts) continue; // these belong to the last part
+    if (only.length > 0 ? !only.includes(name) : i % parts !== part - 1) continue;
     const t = Date.now(), r = await test().catch((e) => ({ name, ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);
     console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);
