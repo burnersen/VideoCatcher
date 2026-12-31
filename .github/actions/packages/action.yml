@@ -1,0 +1,38 @@
+name: Packages of Ubuntu
+description: Installs packages; what was downloaded is kept, because Ubuntu's mirror gives 180 KB/s on some days (31.12.2026, up to 6 minutes)
+inputs:
+  packages:
+    description: names, with spaces between
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: key
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        mkdir -p ~/debs/partial
+        echo "key=debs-$(. /etc/os-release && echo "$VERSION_ID")-$(uname -m)-${PACKAGES// /-}-" >> "$GITHUB_OUTPUT"
+        echo "week=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      with:
+        path: ~/debs/*.deb
+        key: ${{ steps.key.outputs.key }}${{ steps.key.outputs.week }}
+        restore-keys: ${{ steps.key.outputs.key }}
+    # apt takes a kept file only when its checksum is the one of its list, so
+    # an old one does no harm. The list of the runner is a few days old at
+    # most; only when a package has gone from the mirror a new one is fetched.
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        get() {
+          sudo apt-get install -y -qq --no-install-recommends -o Dir::Cache::archives="$HOME/debs/" -o APT::Keep-Downloaded-Packages=true \
+            -o APT::Sandbox::User=root -o Acquire::Retries=3 -o Acquire::http::Timeout=20 "$@"
+        }
+        read -ra names <<< "$PACKAGES"
+        get --download-only "${names[@]}" > /dev/null || { sudo apt-get update -qq; get --download-only "${names[@]}" > /dev/null; }
+        get "${names[@]}" > /dev/null
+        sudo chown -R "$USER" ~/debs && rm -rf ~/debs/lock
+        du -sh ~/debs

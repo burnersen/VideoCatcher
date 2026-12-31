@@ -7,6 +7,8 @@
 // site.mjs. What counts is the film at the end, looked at with ffprobe.
 //
 //   node e2e/run.mjs [name ...]        only these cases
+//   E2E_PART=1/2 node e2e/run.mjs      the 1st, 3rd, 5th ... case (all parts
+//                                      together are every case, each once)
 //
 // Needs: playwright with its Chromium, and Go or the finished program
 // (E2E_EXE=path); yt-dlp and FFmpeg the program fetches itself (program.mjs).
@@ -73,7 +75,9 @@ function look(file, order) {
 }
 
 const only = process.argv.slice(2);
-const list = site.cases.filter((c) => (only.length === 0 && !(firefox && c.send === "page")) || only.includes(c.name));
+const [, part, parts] = (process.env.E2E_PART || "1/1").match(/^([1-9])\/([1-9])$/).map(Number);
+if (part > parts) throw new Error("no such part: " + process.env.E2E_PART);
+const list = site.cases.filter((c) => (only.length === 0 && !(firefox && c.send === "page")) || only.includes(c.name)).filter((c, i) => i % parts === part - 1);
 const results = [];
 // The whole run ends after E2E_MAX seconds; what is not done by then has failed.
 const lastCall = Date.now() + (Number(process.env.E2E_MAX) || 600) * 1000;
@@ -185,7 +189,7 @@ async function one(c) {
       let how = "";
       if (tab && c.send === "record" && !j) {
         how = " " + JSON.stringify([await tab.recording().catch(String), await tab.inPage(`return { hidden: document.hidden, buttons: document.querySelectorAll("button").length,
-          videos: [...document.querySelectorAll("video")].map((v) => ({ at: v.currentTime, of: v.duration, paused: v.paused, ended: v.ended, rate: v.playbackRate, ready: v.readyState, error: v.error && v.error.message,
+          videos: [...document.querySelectorAll("video")].map((v) => ({ at: v.currentTime, of: v.duration, paused: v.paused, ended: v.ended, rate: v.playbackRate, ready: v.readyState, error: v.error && v.error.message, waits: v.dataset.waits,
             ranges: [...Array(v.buffered.length).keys()].map((i) => [v.buffered.start(i), v.buffered.end(i)]) })) };`).catch(String)]);
       }
       if (tab) await tab.close();
@@ -193,6 +197,8 @@ async function one(c) {
     }
     await sleep(300);
   }
+  // Where the picture waited, and how many seconds of film were loaded after it.
+  const waits = tab && c.send === "record" ? await tab.inPage("const v = document.querySelector('[data-waits]'); return v ? v.dataset.waits.trim() : '';").catch(() => "") : "";
   if (tab) await tab.close();
   if (c.live && j.status !== "done") console.log(program.logOf(j.id)); // what happened, seen without the files of the run
   if (j.status !== "done" || !j.files || j.files.length === 0) return fail(`${j.status}: ${(j.error || j.stage).split("\n")[0]} | ${(j.details || []).slice(-3).join(" | ").slice(0, 300)}`);
@@ -218,7 +224,7 @@ async function one(c) {
   if (c.within && took > c.within) wrong.push(`took ${took} s`);
   if (j.files.length > 1) wrong.push(j.files.length + " files");
   if (wrong.length) return fail(wrong.join(", ") + " " + path.basename(j.files[0]));
-  return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}` };
+  return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}${waits ? ", waited at " + waits : ""}` };
 }
 
 // Every click in the extension starts the program once more, which hands its
@@ -248,10 +254,13 @@ async function lostPage() {
   const link = `${site.A}/slow/movie.mp4`;
   await program.add(link);
   const mine = () => jobs().find((j) => j.url === link);
-  const until = async (ok, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (ok()) return true; return false; };
-  // "crowd" left films of this name: the page asks, and both are kept.
-  if (await until(() => mine() && (mine().status === "running" && mine().done > 0 || mine().there), 20000) && mine().there) await program.keepBoth(mine().id);
-  if (!await until(() => mine() && mine().status === "running", 20000)) return { name: "lost-page", ok: false, why: "does not start" };
+  const until = async (ok, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await ok()) return true; return false; };
+  // How far it is only the program knows: queue.json is written when a job
+  // changes its state, so there it stays at nothing loaded.
+  const now = async () => mine() && program.now(mine().id);
+  // "crowd" may have left films of this name: the page asks, and both are kept.
+  if (await until(async () => { const j = await now(); return j && (j.status === "running" && j.done > 0 || j.there); }, 20000) && (await now()).there) await program.keepBoth(mine().id);
+  if (!await until(async () => { const j = await now(); return j && j.status === "running"; }, 20000)) return { name: "lost-page", ok: false, why: "does not start" };
   await sleep(1500);
   await program.losePage();
   const went = mine().status === "running";
@@ -274,9 +283,9 @@ try {
       console.log(`${r.ok ? "ok    " : "FAIL  "}${c.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why || ""}`);
     }
   }));
-  for (const [name, test] of [["to-server", () => sendToServer({ browser, program, site, look })], ["safari-button", () => throughButton({ chromium, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]]) {
+  for (const [i, [name, test]] of [["to-server", () => sendToServer({ browser, program, site, look })], ["safari-button", () => throughButton({ chromium, program, site, look })], ["crowd", crowd], ["lost-page", lostPage]].entries()) {
     if (name === "to-server" ? !program.door : firefox || (name === "safari-button" && !program.door)) continue;
-    if ((only.length > 0 && !only.includes(name))) continue;
+    if (only.length > 0 ? !only.includes(name) : i % parts !== part - 1) continue;
     const t = Date.now(), r = await test().catch((e) => ({ name, ok: false, why: "test broke: " + (e && e.stack || e) }));
     results.push(r);
     console.log(`${r.ok ? "ok    " : "FAIL  "}${r.name.padEnd(18)} ${((Date.now() - t) / 1000).toFixed(0).padStart(3)} s  ${r.why}`);

@@ -7,9 +7,9 @@
 # only (no test reads them) needs no run: the release checks for itself.
 # Nothing is published here.
 #
-# Linux runs the Go tests, the checks of the page without a browser and the
-# tests of the server's setup, then builds the program for every system and
-# keeps it as a test build for two weeks. Windows runs the Go tests again.
+# Linux runs the Go tests and the checks of the page without a browser, then
+# builds the program for every system and keeps it as a test build for two
+# weeks. Beside it: the tests of the server's setup, the Go tests on Windows.
 name: CI
 
 on:
@@ -31,6 +31,11 @@ on:
 
 permissions:
   contents: read
+
+# A new push to a pull request ends the run of the one before.
+concurrency:
+  group: checks-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -94,12 +99,6 @@ jobs:
           node extension/build.js 0.0.1
           npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
 
-      - name: setup of a server
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck caddy fail2ban > /dev/null
-          shellcheck -x -S warning build.sh linux/setup.sh linux/wireguard.sh linux/tests/*.sh repair/compare.sh
-          bash linux/tests/setup_test.sh
-
       # A test build to try out, from the run's summary page. Not a release.
       - name: build for every system
         run: bash build.sh 0.0.1
@@ -108,6 +107,19 @@ jobs:
           name: test-build
           path: dist/
           retention-days: 14
+
+  # Beside the others: Ubuntu's mirror takes its time on some days.
+  setup:
+    name: setup of a server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/packages
+        with:
+          packages: shellcheck caddy fail2ban
+      - run: shellcheck -x -S warning build.sh linux/setup.sh linux/wireguard.sh linux/tests/*.sh repair/compare.sh
+      - run: bash linux/tests/setup_test.sh
 
   windows:
     runs-on: windows-latest
