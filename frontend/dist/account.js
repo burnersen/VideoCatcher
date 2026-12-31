@@ -17,6 +17,10 @@ Object.assign(ui, {
     on("second-own-pick", "click", () => this.el("second-own-file").click());
     on("second-own-file", "change", () => this.pickOwn());
     on("spare-copy", "click", () => this.copyText(this.el("spare-list").textContent, this.el("spare-copy")));
+    on("passkey-form", "submit", (e) => this.nextPasskey(e));
+    on("passkey-back", "click", () => this.showPasskeys());
+    on("passkey-list", "click", (e) => { const b = e.target.closest("button"); if (b) this.deletePasskey(b); });
+    on("passkey-box", "toggle", () => { if (this.el("passkey-box").open && !this.passkeyStep) this.showPasskeys(); });
     on("second-box", "toggle", () => { if (this.el("second-box").open && !this.secondStep) this.showSecond(); });
   },
 
@@ -24,7 +28,7 @@ Object.assign(ui, {
   showAccount() {
     const forgot = !!this.init.server && !this.remote; // at the server itself
     this.el("password-box").hidden = !this.remote && !forgot;
-    this.el("second-box").hidden = !this.remote;
+    this.el("second-box").hidden = this.el("passkey-box").hidden = !this.remote;
     this.el("pw-old-box").hidden = forgot;
     this.el("pw-old").required = !forgot;
     this.el("pw-off-box").hidden = !forgot;
@@ -32,10 +36,10 @@ Object.assign(ui, {
     this.el("pw-user").value = this.init.serverUser || "";
     this.el("pw-hint").textContent = t(forgot ? "pw.hintHere" : "pw.hint");
     for (const id of ["pw-old", "pw-new", "pw-again", "second-password", "second-code"]) this.el(id).value = "";
-    for (const id of ["pw-says", "second-says"]) this.el(id).textContent = "";
-    this.secondStep = "";
+    for (const id of ["pw-says", "second-says", "passkey-says"]) this.el(id).textContent = "";
+    this.secondStep = this.passkeyStep = "";
     this.secondOffer = null;
-    for (const id of ["password-box", "second-box"]) this.el(id).open = false;
+    for (const id of ["password-box", "second-box", "passkey-box"]) this.el(id).open = false;
   },
 
   // askServer sends one request about the sign-in and gives the answer with
@@ -45,7 +49,8 @@ Object.assign(ui, {
       const r = await fetch(where, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) });
       const a = await r.json();
       if (r.ok) return Object.assign(a, { ok: true });
-      const key = { wrong: "pw.wrong", wait: "pw.wait", bad: "pw.bad", code: "second.needCode", badcode: "second.badCode", late: "second.late", badkey: "second.badKey", noqr: "second.noQR", badqr: "second.badQR", manykeys: "second.manyKeys" }[a.code];
+      const key = { wrong: "pw.wrong", wait: "pw.wait", bad: "pw.bad", code: "second.needCode", badcode: "second.badCode", late: "second.late", badkey: "second.badKey", noqr: "second.noQR", badqr: "second.badQR", manykeys: "second.manyKeys",
+        manypasskeys: "passkey.many", badpasskey: "passkey.bad", badname: "passkey.badName" }[a.code];
       return { ok: false, code: a.code, why: t(key || "pw.error", { n: a.seconds }) };
     } catch (_) {
       return { ok: false, why: t("pw.error") };
@@ -143,6 +148,79 @@ Object.assign(ui, {
     if (a.code === "changed") this.showSecond();
     else says.textContent = a.why;
     return null;
+  },
+
+  // The passkeys go: list, new (name, password, code), face (one more tap:
+  // Safari shows Face ID only right after one), and the list again.
+  async showPasskeys(step, a) {
+    let why = "";
+    if (!step) {
+      a = await this.askServer("api/passkeys", { what: "list" });
+      step = a.ok ? "list" : "";
+      why = a.why || "";
+    }
+    const can = Passkey.known() && !!a.host;
+    this.el("passkey-says").textContent = why;
+    this.passkeyStep = step;
+    this.passkeyOffer = a;
+    this.el("passkey-form").hidden = !step;
+    this.el("passkey-list").hidden = step !== "list" || !a.passkeys.length;
+    this.el("passkey-new").hidden = step !== "new";
+    this.el("passkey-back").hidden = step === "list";
+    this.el("passkey-go").hidden = step === "list" && !can;
+    this.el("passkey-name").required = this.el("passkey-password").required = step === "new";
+    this.el("passkey-text").textContent = step ? t("passkey.text." + (step === "list" && !can ? "cannot" : step)) : "";
+    this.el("passkey-go").textContent = step ? t("passkey.go." + step) : "";
+    if (step === "list") {
+      const day = (s) => new Date(s * 1000).toLocaleDateString(document.documentElement.lang);
+      this.el("passkey-list").innerHTML = a.passkeys.map((p) => `<li><span>${esc(p.name)}<small>${esc(p.used ? t("passkey.used", { day: day(p.used) }) : t("passkey.unused"))}</small></span>` +
+        `<button type="button" class="ghost small" data-id="${esc(p.id)}">${esc(t("passkey.delete"))}</button></li>`).join("");
+    }
+    if (step === "new") {
+      this.el("passkey-name").value = Passkey.here();
+      this.el("passkey-code-box").hidden = !a.second;
+      this.el("passkey-code").required = !!a.second;
+    }
+    if (step !== "face") this.el("passkey-password").value = this.el("passkey-code").value = "";
+  },
+
+  async nextPasskey(e) {
+    e.preventDefault();
+    const says = this.el("passkey-says"), go = this.el("passkey-go"), step = this.passkeyStep;
+    if (step === "list") return this.showPasskeys("new", this.passkeyOffer);
+    says.textContent = "";
+    go.disabled = true;
+    try {
+      if (step === "new") {
+        const a = await this.askServer("api/passkeys", { what: "begin", password: this.el("passkey-password").value, code: this.el("passkey-code").value });
+        if (a.ok) await this.showPasskeys("face", a);
+        else says.textContent = a.why;
+        return;
+      }
+      const q = this.passkeyOffer;
+      const answer = await Passkey.create(q);
+      if (!answer) return; // closed: one more tap asks again
+      const a = await this.askServer("api/passkeys", { what: "add", challenge: q.challenge, name: this.el("passkey-name").value.trim(), answer });
+      await this.showPasskeys();
+      says.textContent = a.ok ? t("passkey.done") : a.why;
+    } catch (err) {
+      says.textContent = t(err.message === "have" ? "passkey.have" : "passkey.device");
+    } finally {
+      go.disabled = false;
+    }
+  },
+
+  // deletePasskey: the second click on the button deletes it.
+  async deletePasskey(button) {
+    if (!button.classList.contains("sure")) {
+      button.classList.add("sure");
+      button.textContent = t("passkey.sure");
+      return;
+    }
+    button.disabled = true;
+    const a = await this.askServer("api/passkeys", { what: "remove", id: button.dataset.id });
+    await this.showPasskeys();
+    this.el("passkey-says").textContent = a.ok ? t("passkey.deleted") : a.why;
   },
 
   // takeOwn puts the user's own text (secret) or QR code (picture) in the

@@ -15,7 +15,7 @@ import net from "node:net";
 import path from "node:path";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const password = "ein gutes Wort";
+export const password = "ein gutes Wort";
 export const farFolder = "Serien \u00dcbung";
 
 const freePort = () => new Promise((ok) => {

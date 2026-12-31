@@ -16,14 +16,16 @@ form { display: flex; flex-direction: column; gap: 8px; }
 label { color: var(--muted); font-size: 14px; }
 input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: inherit; }
 button { font: inherit; font-weight: 600; margin-top: 6px; padding: 11px; border: 0; border-radius: 6px; background: #f2b705; color: #1f1a00; cursor: pointer; }
+button.other { background: transparent; color: inherit; border: 1px solid var(--line); }
 button:disabled { opacity: 0.5; }
+[hidden] { display: none !important; }
 :focus-visible { outline: 2px solid #1d7fd6; outline-offset: 2px; }
 p { margin: 0 0 8px; }
 #error { color: var(--bad); }
-#note { color: var(--muted); font-size: 14px; }
+#note, #passkey-hint { color: var(--muted); font-size: 14px; }
 #error:empty, #note:empty { display: none; }
 #step2 { display: flex; flex-direction: column; gap: 8px; }
-#step2[hidden] { display: none; }
+#passkey-hint { text-align: center; }
 #forgot { margin-top: 14px; color: var(--muted); font-size: 14px; }
 #forgot summary { cursor: pointer; }
 #forgot ol { margin: 8px 0 0; padding-left: 20px; overflow-wrap: anywhere; }

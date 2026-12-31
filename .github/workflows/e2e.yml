@@ -68,6 +68,10 @@ jobs:
           E2E_DIR: ${{ runner.temp }}/e2e
           E2E_NODE_MODULES: ${{ runner.temp }}/pw
         run: node e2e/run.mjs
+      - name: signing in with a passkey
+        env:
+          E2E_NODE_MODULES: ${{ runner.temp }}/pw
+        run: node e2e/passkey.mjs
       # The runner brings Firefox along.
       - name: end to end in Firefox
         env:

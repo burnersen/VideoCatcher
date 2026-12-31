@@ -129,9 +129,15 @@ goes through the server, and while a phone is connected to it downloads take IPv
   *Transfer accounts* in Google Authenticator) or the text, at least 16 characters, only A to Z and 2 to 7. Handy for
   programs of your own; whoever knows it has the numbers of all of them, so never share it with your mail, bank or clouds.
 
+- **Passkeys (Face ID, a finger, Windows Hello), since 1.0.0-beta.24:** **Settings**, **Account and safety**, **Passkeys**,
+  **Set up a passkey on this device**, once on each device. Then **Sign in with a passkey** on the sign-in page is enough,
+  without name, password and code. It works only at the address of your server, so a fake page gets nothing. The password
+  stays as the other way in. Deleting a passkey signs every other device out.
+
 ### What lies on the disk
 
 - **The password:** only as a hash (Argon2id), which nobody can turn back into the password. The spare codes too.
+- **Passkeys:** only the public key, which is no secret. The private one never leaves your device.
 - **The key of the second step and the kept logins of sites:** encrypted (since 1.0.0-beta.23). The setup makes a key once
   and leaves it to systemd (`/etc/videocatcher-v2/seal.cred`, itself encrypted, only for root), which hands it to this
   service alone. A copy of your home folder is of no use without it. What was kept before is encrypted at the first start.
@@ -151,7 +157,7 @@ Whoever can use the server itself gets in again. Videos and settings stay. The s
    This page needs no password.
 2. Open **Settings**, **Account and safety**, **Change user name and password**. The name is shown; the old password is not asked for.
 3. Type a new password twice. If the phone with the codes is gone as well, and the spare codes too, tick **The phone with
-   the codes is gone**: that switches the second step off.
+   the codes is gone**: that switches the second step off and deletes the passkeys.
 4. **Save**. All devices have to sign in again. Set the second step up anew if you want it.
 
 **In a terminal (SSH):**
@@ -160,7 +166,7 @@ Whoever can use the server itself gets in again. Videos and settings stay. The s
 sudo videocatcher-v2 setup password
 ```
 
-It asks for a new password, and whether you still have the app or a spare code; answer `n` to switch the second step off.
+It asks for a new password, and whether you still have the app or a spare code; answer `n` to switch the second step off and to delete the passkeys.
 At the end it says the user name.
 
 ## Commands
@@ -181,7 +187,8 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
 - The program itself listens on `127.0.0.1` only. From outside there is only Caddy with HTTPS.
 - The password is kept as an Argon2id hash. Wrong ones slow down per address, and after 8 in 10 minutes
   fail2ban blocks the address for an hour. Wrong codes of the second step count the same, and a code works only once.
-- The secret of the second step lies in a file only the program's user can read; the spare codes are kept as hashes.
+- The secret of the second step is encrypted, the spare codes are kept as hashes.
+- A passkey counts only at this address, over HTTPS, once per try, and only when the device has seen its owner. Making one asks for the password, and with 2FA on for a code.
 - A download link for a device is made when you tap, is good for that one file, and for a limited time.
 - The key of a phone for WireGuard is made when you connect it, shown once and written nowhere on the server. Making one
   needs the password again. The program itself asks root only for: look, add or remove the public key of a phone.

@@ -16,6 +16,7 @@ package main
 //   - One password, kept as Argon2id hash. Wrong tries are slowed down, per
 //     device and in all, and written to the log for fail2ban
 //     ("sign-in refused client=...").
+//   - Or a passkey in the place of password and second step (passkeydoor.go).
 //   - A session: a random cookie (HttpOnly, Secure, SameSite=Lax: the
 //     bookmark of a phone comes from another site and only opens the page,
 //     send.go), kept here only as SHA-256; it ends after 30 days without use, by signing
@@ -71,7 +72,8 @@ type signInFile struct {
 	Salt     string           `json:"salt"`
 	Hash     string           `json:"hash"`
 	Sessions map[string]int64 `json:"sessions"`
-	Second   secondStep       `json:"second"` // totp.go
+	Second   secondStep       `json:"second"`             // totp.go
+	Passkeys []Passkey        `json:"passkeys,omitempty"` // passkeydoor.go; public keys, no secrets
 }
 
 type signIn struct {
@@ -88,6 +90,8 @@ type signIn struct {
 
 	pending      string // the secret of a second step that is being set up (totp.go)
 	pendingSince time.Time
+
+	challenges map[string]passkeyChallenge // passkeydoor.go
 }
 
 func signInPath(dataDir string) string { return filepath.Join(dataDir, "signin.json") }
@@ -228,7 +232,7 @@ func (s *signIn) change(user, password string, secondOff bool) error {
 		return err // a damaged file: only who gives up the second step writes over it
 	}
 	if !secondOff {
-		f.Second = s.f.Second
+		f.Second, f.Passkeys = s.f.Second, s.f.Passkeys // else the phone is gone: its passkey goes too
 	}
 	if f.User = user; user == "" {
 		f.User = s.f.User
@@ -397,6 +401,8 @@ func (d *farDoor) handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{})
 	}))
+	mux.HandleFunc("POST /api/passkey", requireJSON(d.signInPasskey))
+	mux.HandleFunc("POST /api/passkeys", d.signedIn(requireJSON(d.passkeys)))
 	mux.HandleFunc("POST /api/second", d.signedIn(requireJSON(d.second)))
 	mux.HandleFunc("POST /api/password", d.signedIn(requireJSON(d.newPassword)))
 	mux.HandleFunc("POST /api/phones", d.signedIn(requireJSON(d.phones)))
