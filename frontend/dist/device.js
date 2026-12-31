@@ -190,23 +190,41 @@ Object.assign(ui, {
     const input = this.el("login-file");
     const file = (input.files || [])[0];
     if (!file) return null;
-    const text = await file.text();
+    this.el("login-text").value = await file.text();
     input.value = "";
-    return this.showLogins(this.backend().SaveLogins(text));
+    return this.keepLogins();
   },
 
-  // pasteLogins: the same from the clipboard. What was pasted goes from the
-  // page as soon as it is kept; after an error it stays, to be put right.
+  // pasteLogins: the same from the clipboard.
   async pasteLogins(e) {
     e.preventDefault();
-    const field = this.el("login-text");
-    if (!field.value.trim()) {
-      field.focus();
+    if (!this.el("login-text").value.trim()) {
+      this.el("login-text").focus();
       return null;
     }
-    const answer = this.backend().SaveLogins(field.value);
-    await this.showLogins(answer);
-    return answer.then(() => { field.value = ""; }, () => {}); // showLogins has said what went wrong
+    return this.keepLogins();
+  },
+
+  // keepLogins hands over what is in the field. It goes from the page as soon
+  // as it is kept; after an error it stays, to be put right. Some forms do not
+  // say which site they are from: then the page asks.
+  async keepLogins() {
+    const field = this.el("login-text"), from = this.el("login-from"), site = this.el("login-site");
+    this.clearError("login-error");
+    try {
+      const answer = await this.backend().SaveLogins(field.value, from.hidden ? "" : site.value.trim());
+      from.hidden = !answer.needSite;
+      if (answer.needSite) {
+        site.focus();
+        return null;
+      }
+      field.value = "";
+      site.value = "";
+      return this.showLogins(answer.logins);
+    } catch (err) {
+      this.showError(err, "login-error");
+      return null;
+    }
   },
 
   // --- the program itself ---

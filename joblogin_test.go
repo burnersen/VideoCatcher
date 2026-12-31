@@ -21,7 +21,7 @@ const keptText = "# Netscape HTTP Cookie File\n.site.example\tTRUE\t/\tTRUE\t0\t
 func TestEveryLoginIsTried(t *testing.T) {
 	fakeFirefox(t)
 	a := pageApp(t)
-	if _, err := a.SaveLogins(keptText); err != nil {
+	if _, err := a.SaveLogins(keptText, ""); err != nil {
 		t.Fatal(err)
 	}
 	own := filepath.Join(a.paths.DataDir, "cookies", "c-own.txt")

@@ -5,7 +5,8 @@
 package main
 
 // Logins of video sites for a computer without a browser of its own (a
-// server): the user hands over a cookies.txt on the page. The cookies are
+// server): the user hands over cookies on the page, in whatever form they
+// were copied (cookieformats.go). The cookies are
 // kept by site in the data folder, readable only by this user, never shown
 // again and never logged. A download gets them in a file that goes with it,
 // unless it brings cookies of its own (the browser extension) or takes them
@@ -175,21 +176,34 @@ func (a *App) Logins() ([]LoginView, error) {
 	return out, nil
 }
 
-// SaveLogins keeps the cookies of a cookies.txt; those of a site replace
-// the ones kept for it.
-func (a *App) SaveLogins(text string) ([]LoginView, error) {
+// LoginsSaved is the answer to SaveLogins: the kept logins, or that the
+// cookies do not say which site they are from (NeedSite), and nothing was kept.
+type LoginsSaved struct {
+	Logins   []LoginView `json:"logins"`
+	NeedSite bool        `json:"needSite"`
+}
+
+// SaveLogins keeps the cookies in text; those of a site replace the ones
+// kept for it. site is the site the user named for them, or "".
+func (a *App) SaveLogins(text, site string) (LoginsSaved, error) {
+	none := LoginsSaved{}
 	if len(text) > maxCookiesText {
-		return nil, a.uiError(userError(errors.New("cookies.txt too large"), "That is too much for a cookies.txt", "Export only the cookies of the video site."))
+		return none, a.uiError(userError(errors.New("cookies.txt too large"), "That is too much for a cookies.txt", "Export only the cookies of the video site."))
+	}
+	text, needSite := toNetscape(text, site)
+	if needSite {
+		return LoginsSaved{NeedSite: true}, nil
 	}
 	sites := parseCookies(text)
 	if len(sites) == 0 {
-		return nil, a.uiError(userError(errors.New("no cookies"), "There are no cookies in it", "Export or copy them in the Netscape format (cookies.txt) with an extension of your browser."))
+		return none, a.uiError(userError(errors.New("no cookies"), "There are no cookies in it", "Copy them again with an extension of your browser, for example Cookie-Editor (JSON, Netscape or header string)."))
 	}
 	if _, err := a.logins.save(text); err != nil {
-		return nil, a.uiError(userError(err, "The logins could not be saved", "The log file has the details."))
+		return none, a.uiError(userError(err, "The logins could not be saved", "The log file has the details."))
 	}
 	a.logger.Info("logins saved", "sites", len(sites))
-	return a.Logins()
+	list, err := a.Logins()
+	return LoginsSaved{Logins: list}, err
 }
 
 // DeleteLogin forgets the cookies of a site.

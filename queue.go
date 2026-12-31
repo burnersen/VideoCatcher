@@ -682,6 +682,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		res.kept = q.keep(id, temp, j.Options)
 		os.RemoveAll(temp) // ignore: yt-dlp writes over what is left
 	}
+	dropFragments(temp)
 	parts := partsWatch{skipping: j.SkipGaps}
 	placed, several := map[string]bool{}, j.Options.Playlist == "all" // place.go
 	videoID, film := "", filmFacts{}                                  // what the site says of the video that comes now

@@ -370,9 +370,10 @@ const texts = {
     "wg.err.late": "That took too long. Remove the phone from the list and begin again.",
     "wg.err.other": "That did not work. The reason is on the server in /var/log/videocatcher-v2-setup.log.",
     "wg.err.wrong": "The password is not right.",
-    "login.hint": "For videos you only see when signed in. Copy the cookies of the site in the Netscape format, for example with the app Cookie Editor on the iPhone, and paste them here, or add them as a file (cookies.txt). They are like a password and stay on this computer.",
-    "login.add": "Or a file: add a cookies.txt ...",
-    "login.paste": "Copied the cookies (Netscape format)? Paste them here:",
+    "login.hint": "For videos you only see when signed in. Copy the cookies of the site with an extension of your browser, on the iPhone for example with the app Cookie Editor, and paste them here, or add them as a file. Any form will do: Netscape (cookies.txt), JSON, header string or cURL. They are like a password and stay on this computer.",
+    "login.add": "Or a file: add it ...",
+    "login.paste": "Copied the cookies? Paste them here:",
+    "login.site": "Which site are these cookies from?",
     "login.take": "Take over",
     "login.saved": "kept since {d}",
     "login.expired": "expired, please add it again",
@@ -868,9 +869,10 @@ const texts = {
     "wg.err.late": "Das hat zu lange gedauert. Entferne das Handy aus der Liste und fang noch mal an.",
     "wg.err.other": "Das hat nicht geklappt. Der Grund steht auf dem Server in /var/log/videocatcher-v2-setup.log.",
     "wg.err.wrong": "Das Passwort stimmt nicht.",
-    "login.hint": "Für Videos, die man nur angemeldet sieht. Kopier die Cookies der Seite im Format Netscape, am iPhone zum Beispiel mit der App Cookie Editor, und füg sie hier ein, oder nimm eine Datei (cookies.txt). Sie sind wie ein Passwort und bleiben auf dem Rechner, auf dem VideoCatcher-v2 läuft.",
-    "login.add": "Oder als Datei: cookies.txt hinzufügen ...",
-    "login.paste": "Cookies kopiert (Format Netscape)? Hier einfügen:",
+    "login.hint": "Für Videos, die man nur angemeldet sieht. Kopier die Cookies der Seite mit einer Erweiterung deines Browsers, am iPhone zum Beispiel mit der App Cookie Editor, und füg sie hier ein, oder nimm eine Datei. Jede Form geht: Netscape (cookies.txt), JSON, Header String oder cURL. Sie sind wie ein Passwort und bleiben auf dem Rechner, auf dem VideoCatcher-v2 läuft.",
+    "login.add": "Oder als Datei: hinzufügen ...",
+    "login.paste": "Cookies kopiert? Hier einfügen:",
+    "login.site": "Von welcher Seite sind diese Cookies?",
     "login.take": "Übernehmen",
     "login.saved": "hinterlegt am {d}",
     "login.expired": "abgelaufen, bitte neu hinzufügen",
@@ -1034,7 +1036,7 @@ function t(key, vars) {
 // first line (TestGermanErrors).
 const saidInGerman = {
   "There are no cookies in it":
-    "Darin sind keine Cookies\nKopier sie im Format Netscape (in der App Cookie Editor unter „Kopieren als ...“) und füg den ganzen Text ein.",
+    "Darin sind keine Cookies\nKopier sie noch mal mit einer Erweiterung deines Browsers, zum Beispiel Cookie-Editor (JSON, Netscape oder Header String), und füg den ganzen Text ein.",
   "There is no Firefox with logins on the computer VideoCatcher-v2 runs on":
     "Auf dem Rechner, auf dem VideoCatcher-v2 läuft, gibt es keinen Firefox mit Anmeldungen\nÖffne dort Firefox (bei einem Server auf seinem Desktop, mit dem Benutzer, unter dem das Programm läuft), melde dich beim Portal an und versuch es noch mal. Oder stell „Anmeldung aus dem Browser“ auf „Keine“.",
   "The site only shows this video to logged-in users":

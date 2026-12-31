@@ -65,7 +65,7 @@ function backend(over) {
     OpenFile: async (id, i) => { calls.push(["OpenFile", id, i]); },
     JobReport: async (id) => { calls.push(["JobReport", id]); return "report of " + id; },
     Logins: async () => [{ site: "exa<mple.org", cookies: 3, saved: 1766800000, expired: false }],
-    SaveLogins: async (text) => { calls.push(["SaveLogins", text]); return []; },
+    SaveLogins: async (text, site) => { calls.push(["SaveLogins", text, site]); return site || !text.startsWith("sid=") ? { logins: [{ site: "example.org", cookies: 1, saved: 1, expired: false }], needSite: false } : { logins: null, needSite: true }; },
     DeleteLogin: async (site) => { calls.push(["DeleteLogin", site]); return []; },
     Autostart: async () => false,
     SetAutostart: async (on) => { calls.push(["SetAutostart", on]); },
@@ -867,6 +867,15 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     x.ui.openSettings();
     await new Promise((f) => setImmediate(f));
     check("logins: shown as text", x.el("login-list").innerHTML.includes("exa&lt;mple.org"));
+    const nothing = { preventDefault() {} };
+    x.el("login-from").hidden = true;
+    x.el("login-text").value = "sid=1";
+    await x.ui.pasteLogins(nothing);
+    check("logins: asked for the site", x.el("login-from").hidden === false && x.el("login-text").value === "sid=1");
+    x.el("login-site").value = " example.org ";
+    await x.ui.pasteLogins(nothing);
+    check("logins: kept with the site", JSON.stringify(b7.calls.filter((c) => c[0] === "SaveLogins").pop()) === '["SaveLogins","sid=1","example.org"]' &&
+      x.el("login-from").hidden === true && x.el("login-text").value === "" && x.el("login-list").innerHTML.includes("example.org"));
     await x.el("bookmark-copy").click();
     check("bookmark copied", (x.copied[0] || "").startsWith("javascript:"));
   }
