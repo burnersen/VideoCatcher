@@ -626,3 +626,9 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .second .as-button { color: inherit; text-decoration: none; }
 .second-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #second-secret { overflow-wrap: anywhere; user-select: all; }
+.passkeys { list-style: none; margin: 10px 0; padding: 0; }
+.passkeys li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.passkeys span { min-width: 0; overflow-wrap: anywhere; }
+.passkeys small { display: block; color: var(--muted); }
+.passkeys .sure { color: var(--bad); }
+#passkey-go, #passkey-back { margin-top: 8px; }

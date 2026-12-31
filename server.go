@@ -151,7 +151,7 @@ func pageHeaders(next http.Handler) http.Handler {
 // a phone and the page with the password ask for them.
 var publicAssets = map[string]bool{
 	"/favicon.ico": true, "/icon-192.png": true, "/icon-512.png": true, "/icon-maskable-512.png": true, "/apple-touch-icon.png": true,
-	"/manifest.webmanifest": true, "/signin.js": true, "/signin.css": true,
+	"/manifest.webmanifest": true, "/signin.js": true, "/signin.css": true, "/passkey.js": true,
 }
 
 func publicAsset(r *http.Request) bool {

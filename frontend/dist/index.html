@@ -457,6 +457,30 @@
       </form>
       <p id="second-says" class="says" role="status"></p>
         </details>
+        <details id="passkey-box" name="account" class="fold">
+          <summary data-i18n="passkey.title"></summary>
+      <form id="passkey-form" class="second">
+        <p id="passkey-text" class="hint-small"></p>
+        <ul id="passkey-list" class="passkeys"></ul>
+        <div id="passkey-new">
+          <div class="opt">
+            <label for="passkey-name" data-i18n="passkey.name"></label>
+            <input id="passkey-name" type="text" autocomplete="off" spellcheck="false" maxlength="60" required>
+          </div>
+          <div class="opt">
+            <label for="passkey-password" data-i18n="second.password"></label>
+            <input id="passkey-password" type="password" autocomplete="current-password" maxlength="200" required>
+          </div>
+          <div id="passkey-code-box" class="opt">
+            <label for="passkey-code" data-i18n="second.code"></label>
+            <input id="passkey-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20">
+          </div>
+        </div>
+        <button id="passkey-go" type="submit"></button>
+        <button id="passkey-back" type="button" class="ghost" data-i18n="second.back"></button>
+      </form>
+      <p id="passkey-says" class="says" role="status"></p>
+        </details>
         <button id="sign-out" type="button" class="ghost" data-i18n="set.signOut"></button>
       </section>
 
@@ -569,6 +593,7 @@
   <script src="repair.js"></script>
   <script src="picker.js"></script>
   <script src="device.js"></script>
+  <script src="passkey.js"></script>
   <script src="account.js"></script>
   <script src="wireguard.js"></script>
   <script src="send.js"></script>
