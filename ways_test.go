@@ -437,6 +437,13 @@ func sameName(t *testing.T, second string) {
 		slices.Reverse(want)
 	}
 	for i := range links {
+		if i == 1 && second == "takes the other" {
+			// The film of the first is in the folder by then: asked, and both are wanted.
+			waitFor(t, "the question", func() bool { return jobByID(q, ids[i]).Status == jobConfirm })
+			if err := q.AnswerThere(ids[i], overKeep); err != nil {
+				t.Fatal(err)
+			}
+		}
 		waitFor(t, "the end", func() bool { return isFinished(jobByID(q, ids[i]).Status) })
 		got := jobByID(q, ids[i])
 		if len(got.Files) == 1 && strings.HasSuffix(got.Files[0], "Film [film] (3).mp4") {

@@ -639,3 +639,36 @@ func TestAssetsHaveTheirKinds(t *testing.T) {
 		}
 	}
 }
+
+// The folder chosen on the page counts for every way a link comes in, from
+// afar too, and after the next start. Up to beta 18 only links added on that
+// page went there, everything the browser sent to the usual folder.
+func TestChosenFolderCountsForEveryWay(t *testing.T) {
+	a := pageApp(t)
+	a.cfg.ServerFolder = a.cfg.DownloadDir
+	chosen := filepath.Join(a.cfg.DownloadDir, "Serien")
+	s := a.Initial().Settings
+	s.DownloadDir = chosen
+	if err := (remotePage{a}).SaveSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.take(intakeRequest{URL: "https://example.org/a", Source: "extension"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Send(SentPage{Page: "https://example.org/b"}, "best"); err != nil {
+		t.Fatal(err)
+	}
+	jobs := a.Jobs()
+	if len(jobs) != 2 {
+		t.Fatalf("%d jobs", len(jobs))
+	}
+	for _, j := range jobs {
+		if j.Options.OutputDir != chosen {
+			t.Errorf("%s goes to %s", j.URL, j.Options.OutputDir)
+		}
+	}
+	res, err := loadConfig(a.paths.ConfigFile)
+	if err != nil || res.Config.DownloadDir != chosen {
+		t.Errorf("after the next start: %q %v", res.Config.DownloadDir, err)
+	}
+}

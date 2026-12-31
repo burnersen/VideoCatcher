@@ -25,6 +25,7 @@ Object.assign(ui, {
     on("play-video", "error", () => { if (this.el("play-video").src) this.el("play-hint").hidden = false; });
     on("quit", "click", () => this.quitProgram());
     on("sign-out", "click", () => this.signOut());
+    on("upd-now", "click", () => this.installUpdate());
     on("old-settings", "click", () => this.takeOldSettings());
     on("login-file", "change", () => this.saveLogins());
     on("login-form", "submit", (e) => this.pasteLogins(e));
@@ -42,9 +43,11 @@ Object.assign(ui, {
     this.away = this.remote || !!this.init.service;
     for (const id of ["open-folder", "open-log", "opt-autostart", "opt-browser", "quit"]) this.el(id).hidden = this.away;
     this.el("local-settings").hidden = this.remote;
-    for (const id of ["remote-settings", "sign-out"]) this.el(id).hidden = !this.remote;
+    this.el("sign-out").hidden = !this.remote;
+    this.el("tb-device").hidden = !this.away;
+    this.el("tb-show").hidden = this.away;
     this.el("opt-watch-clipboard").hidden = !this.init.canWatch;
-    this.el("after-box").hidden = (this.init.choices.afterAll || []).length < 2;
+    this.el("after-box").hidden = this.el("set-after-box").hidden = (this.init.choices.afterAll || []).length < 2;
     this.renderSpace(this.init.space);
     this.renderLinkTo(this.init.settings.linkTo);
   },
@@ -61,6 +64,7 @@ Object.assign(ui, {
     let text = t("update.available", { v });
     if (this.update.busy) text = this.update.percent > 0 && this.update.percent < 100 ? t("update.loading", { v, p: this.update.percent }) : t("update.busy", { v });
     this.el("update-text").textContent = text;
+    this.showLook();
   },
 
   openRelease() {
@@ -92,7 +96,10 @@ Object.assign(ui, {
     a.hidden = !/^https?:\/\//.test(link || "");
     if (a.hidden) return;
     a.href = link;
-    a.textContent = new URL(link).host + " ↗";
+    const host = new URL(link).host;
+    this.el("link-host").textContent = host;
+    // A phone has room for one word: "server" of server.example.org.
+    this.el("link-short").textContent = /^[\d.:[\]]+$/.test(host) ? host : host.replace(/^www\./, "").split(/[.:]/)[0];
   },
 
   renderSpace(s) {
@@ -176,10 +183,7 @@ Object.assign(ui, {
 
   // openLogins: from a download that failed for want of a login.
   openLogins() {
-    this.openSettings();
-    const part = this.el("logins");
-    part.open = true;
-    part.scrollIntoView({ block: "start" });
+    this.openSettings("logins");
   },
 
   async saveLogins() {
@@ -210,8 +214,8 @@ Object.assign(ui, {
   async takeOldSettings() {
     try {
       await this.backend().TakeOldSettings();
-      this.el("settings").close();
-      this.log({ level: "ok", key: "set.oldTaken", text: "Settings of VideoCatcher taken over.", time: globalThis.vcClock() });
+      this.el("old-box").hidden = true;
+      this.el("set-says").textContent = t("set.oldTaken");
     } catch (err) {
       this.showError(err, "set-error");
     }

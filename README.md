@@ -15,7 +15,7 @@
 
 *Free for everyone, at home or at work. Open source under the [GPLv3](#-license).*
 
-<img src="docs/screenshot.png" alt="The page of VideoCatcher-v2: a field for the link and the options for quality, subtitles and file name on the left, the download list on the right with two running downloads, one waiting and two finished" width="860">
+<img src="docs/screenshot.png" alt="The page of VideoCatcher-v2: a field for the link at the top, below it the table of the downloads with size, progress and speed, the running ones first, and the speed slider at the bottom" width="860">
 
 <sub>The real page, with made-up example downloads.</sub>
 
@@ -49,7 +49,9 @@
 - **Almost any site:** everything [yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), from YouTube to small video portals, including videos you only see when logged in (with the logins of your browser).
 - **See before you download:** title, length, every format with its size, subtitles in all languages, the entries of a playlist, and the exact file name it will get.
 - **The settings that matter, in plain words:** quality (best, 4K to 360p, audio only), file format, audio format and quality, subtitles (in the video, as a file, or both), playlists (all or only some entries), file name patterns or a name of your own for one video, cover picture, chapters, YouTube sponsor segments, speed limit.
-- **A real download manager:** a list with progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, search the list, and the list survives a restart. The title of the browser tab shows how far the downloads are.
+- **A real download manager:** a table with size, progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, and the list survives a restart. The title of the browser tab shows how far the downloads are.
+- **The list in the order you think in:** the download that began first is always at the very top, what waits comes below it, and of the finished ones the newest is first. Click a column (on a phone **Sort**) to sort by name, size, site or state instead; what is loading stays on top. The tabs show only what is loading, waiting, finished or failed, and the search finds the rest.
+- **Several at once:** tick downloads and pause, continue, save or remove them together with the buttons above the list.
 - **What you downloaded, one click away:** a finished download shows its size, how long it took and when it ended. **Play** opens it, **Show in folder** finds it, a playlist lists all its files, and a click on the site's name copies the link.
 - **Reads pages yt-dlp does not know:** for a site yt-dlp has no reader of its own for, VideoCatcher-v2 looks closer at the page: links in its scripts and settings (also packed ones), its embedded players, and what those load.
 - **More than one way to a video:** a link that is refused is not the end. VideoCatcher-v2 answers like a browser, uses the player's own copy of the stream list, takes the next link of the same video when the browser knew more than one, looks for another quality, or goes to the page the video was found on, one after the other, and says what it is trying.
@@ -60,7 +62,7 @@
 - **Playlists that are not perfect:** when single videos of a playlist cannot be loaded (private, deleted, blocked), the playlist is still done, says how many are missing and why.
 - **Stays awake:** while downloads run or wait, the computer does not go to sleep by itself. You can still send the PC to sleep.
 - **Pause and continue:** pause a download (or all of them) and continue it later where it stopped, also after a restart. Quitting VideoCatcher-v2 during a download pauses it; it goes on at the next start. Whether a half download can be continued depends on the site; if a link has expired, the download starts again from the beginning.
-- **Speed slider:** 1 to 100 % of your line, for all downloads together, and it works at once, also on downloads that are running. 100 % is the fastest speed VideoCatcher-v2 measured while there was no limit ([how it works](MANUAL.md#-what-it-does-on-the-network)).
+- **Speed slider, always in view:** at the bottom of the page, 1 to 100 % of your line, for all downloads together, and it works at once, also on downloads that are running. 100 % is the fastest speed VideoCatcher-v2 measured while there was no limit ([how it works](MANUAL.md#-what-it-does-on-the-network)).
 - **Keeps running without its page:** VideoCatcher-v2 is a program in the background, the page in your browser only shows it. Close the page, or let the browser crash: the downloads go on. The icon in the notification area (or starting VideoCatcher-v2 again) brings the page back. The page also opens in every browser of yours on this computer at `http://127.0.0.1:47924/`, as a bookmark too. In the settings you choose which browser a click on the icon opens, or none (then it copies the address). While no page is in front, the icon tells you when a download failed and when all are done.
 - **On a server, for every device:** a Linux server can run VideoCatcher-v2 day and night, reached from PC and phone at a name of your own, over HTTPS and with a password, if you like also with a code from your phone (2FA). A finished video goes to the device you are holding with **To this device**, or plays right there ([how it works](docs/server.md)).
 - **The phone with the address of the server:** connect your phone to your server with one QR code (WireGuard), so links that count for one internet address only can be loaded too. Off until you use it.
@@ -98,7 +100,7 @@ Only download what you are allowed to: videos you made, that are free, or that t
 
 **[Full guide](MANUAL.md):** the browser extension for Firefox, Chrome and Edge, all settings, Linux, where its files live, what it does on the network, and building it yourself.
 
-**Forgotten the password of your server, or lost the phone with the codes?** Open `http://127.0.0.1:47924` in a browser on the server itself, then **Settings**, **Change user name and password**; the old one is not needed there. Without a desktop: `sudo videocatcher-v2 setup password`. [Step by step](docs/server.md#forgotten-the-password-or-the-phone-is-gone).
+**Forgotten the password of your server, or lost the phone with the codes?** Open `http://127.0.0.1:47924` in a browser on the server itself, then **Settings**, **Account and safety**, **Change user name and password**; the old one is not needed there. Without a desktop: `sudo videocatcher-v2 setup password`. [Step by step](docs/server.md#forgotten-the-password-or-the-phone-is-gone).
 
 ## ☕ Support
 

@@ -106,7 +106,13 @@ func (q *queue) placeFilm(ctx context.Context, id, temp string, f readyFilm, sev
 		return "", err
 	}
 	q.mu.Lock()
-	to := q.freeForLocked(j, f.Dir, base, ext, tidy)
+	old := ""
+	to := j.overwrites(f.Dir, ext)
+	if to != "" && !several {
+		old = j.There
+	} else {
+		to = q.freeForLocked(j, f.Dir, base, ext, tidy)
+	}
 	if to != "" {
 		j.writes = to // nobody else takes it meanwhile
 	}
@@ -115,6 +121,9 @@ func (q *queue) placeFilm(ctx context.Context, id, temp string, f readyFilm, sev
 		return "", nil // the name is taken; takeFromTemp finds another
 	}
 	q.setStage(id, postStepLabel("MoveFiles"))
+	if old != "" {
+		return to, placeOver(ctx, f.File, to, old)
+	}
 	return to, placeFile(ctx, f.File, to)
 }
 

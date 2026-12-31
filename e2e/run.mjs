@@ -168,11 +168,18 @@ async function one(c) {
     }
   }
   const end = Math.min(lastCall, Date.now() + 130000); // "within" says what is too slow
-  let j, stopped = false;
+  let j, stopped = false, recorded = 0;
   for (;;) {
     j = newJob();
     if (j && ["done", "failed", "cancelled"].includes(j.status)) break;
-    if (c.live && j && j.status === "running" && !stopped && Date.now() - Date.parse(j.started) > 14000) { await program.cancel(j.id); stopped = true; }
+    if (c.live && j && j.status === "running" && !stopped) {
+      // Not by the clock: on a busy computer yt-dlp needs a while to begin,
+      // and before that there is nothing to save. Some seconds of recording,
+      // then the user stops it.
+      const now = await program.now(j.id);
+      if (now && now.live && now.done > 0) recorded = recorded || Date.now();
+      if (recorded && Date.now() - recorded > 9000) { await program.cancel(j.id); stopped = true; }
+    }
     if (Date.now() > end) {
       // For a recording that hangs: what the extension and the page say.
       let how = "";
@@ -187,6 +194,7 @@ async function one(c) {
     await sleep(300);
   }
   if (tab) await tab.close();
+  if (c.live && j.status !== "done") console.log(program.logOf(j.id)); // what happened, seen without the files of the run
   if (j.status !== "done" || !j.files || j.files.length === 0) return fail(`${j.status}: ${(j.error || j.stage).split("\n")[0]} | ${(j.details || []).slice(-3).join(" | ").slice(0, 300)}`);
   const f = look(j.files[0], c.order);
   const wrong = [];
@@ -220,12 +228,18 @@ async function crowd() {
   program.crowd(links);
   const mine = () => jobs().filter((j) => links.includes(j.url));
   const end = Date.now() + 90000;
-  while (Date.now() < end && !(mine().length >= links.length && mine().every((j) => ["done", "failed"].includes(j.status)))) await sleep(500);
+  // Whoever comes after the first film is there is asked what to do.
+  const asked = new Set();
+  const keepBoth = async () => {
+    for (const j of mine().filter((x) => x.status === "confirm" && x.there && !asked.has(x.id))) { asked.add(j.id); await program.keepBoth(j.id); }
+  };
+  while (Date.now() < end && !(mine().length >= links.length && mine().every((j) => ["done", "failed"].includes(j.status)))) { await keepBoth(); await sleep(500); }
   const got = mine(), done = got.filter((j) => j.status === "done").length, answers = await program.answers();
-  // All twelve have the same name; each must end as a film of its own.
+  // All twelve have the same name; each must end as a film of its own, and
+  // not one is loaded beside a film that is there without a question.
   const films = new Set(got.flatMap((j) => j.files || []).filter((f) => fs.existsSync(f) && !look(f).broken));
-  return { name: "crowd", ok: got.length === links.length && done === links.length && films.size === links.length && answers === true,
-    why: `${links.length} starts at once: ${got.length} in the list, ${done} done, ${films.size} films, the program ${answers ? "answers" : "stands still"}` };
+  return { name: "crowd", ok: got.length === links.length && done === links.length && films.size === links.length && asked.size > 0 && answers === true,
+    why: `${links.length} starts at once: ${got.length} in the list, ${done} done, ${films.size} films, ${asked.size} asked first, the program ${answers ? "answers" : "stands still"}` };
 }
 
 // The browser with the page crashes in the middle of a download: the
@@ -235,6 +249,8 @@ async function lostPage() {
   await program.add(link);
   const mine = () => jobs().find((j) => j.url === link);
   const until = async (ok, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (ok()) return true; return false; };
+  // "crowd" left films of this name: the page asks, and both are kept.
+  if (await until(() => mine() && (mine().status === "running" && mine().done > 0 || mine().there), 20000) && mine().there) await program.keepBoth(mine().id);
   if (!await until(() => mine() && mine().status === "running", 20000)) return { name: "lost-page", ok: false, why: "does not start" };
   await sleep(1500);
   await program.losePage();

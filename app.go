@@ -9,7 +9,7 @@ package main
 //
 //   - nothing here blocks for long; long work runs in a goroutine and
 //     reports with events: "tools" (the tools panel), "job" (one download
-//     changed), "log" (a line for the activity log), "speed" (the speed
+//     changed), "log" (a line for the activity log), "logcleared", "speed" (the speed
 //     slider and what flows), "afterall" (when all downloads are done),
 //     "update" (a newer VideoCatcher-v2 is out), "repair" (one video of the
 //     window "Repair videos" changed), "title" (how far everything is),
@@ -18,6 +18,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -459,6 +460,25 @@ func (a *App) uiLogKey(level, key, text string, vars map[string]string) {
 	}
 	a.mu.Unlock()
 	a.emit("log", l)
+}
+
+// ClearLog empties the activity log: on every page, in memory and on the
+// disk, because the log file knows the same downloads.
+func (a *App) ClearLog() error {
+	a.mu.Lock()
+	a.logBuf = nil
+	a.mu.Unlock()
+	a.emit("logcleared", nil)
+	file := a.paths.LogFile
+	for i := 1; i <= logKeep; i++ {
+		_ = os.Remove(fmt.Sprintf("%s.%d", file, i)) // ignore: there may be none
+	}
+	// Emptied, not removed: the program has it open and writes on at its end.
+	if err := os.Truncate(file, 0); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return a.uiError(fileError(err, "empty the log file", file))
+	}
+	a.logger.Info("log cleared by the user")
+	return nil
 }
 
 // logError shows an error from a background task in the activity log.

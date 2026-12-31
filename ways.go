@@ -37,6 +37,7 @@ type runResult struct {
 	again    bool     // trouble on the way to the site: the same once more, later
 	gap      bool     // a part is missing on the server for good
 	clash    bool     // another download writes a file of the same name right now
+	there    bool     // the folder has a file of this name: ask (there.go)
 	missing  int      // parts that were left out
 	logins   int      // how many logins there are for the video (joblogin.go)
 	kept     []string // files made from what a stopped or broken live stream had so far

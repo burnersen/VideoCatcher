@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The logic of the page. Plain JavaScript: no framework, no npm, no build
-// step. More parts of "ui" are in jobs.js, repair.js, picker.js, device.js
-// and send.js. Go does the work (page.go); this file asks Go (bridge.js) and
+// step. More parts of "ui" are in jobs.js, list.js, settings.js, repair.js,
+// picker.js, device.js and send.js. Go does the work (page.go); this file asks Go (bridge.js) and
 // shows what Go reports. Texts come from i18n.js. Checked without a browser by
 // ../app_check.js.
 //
@@ -94,21 +94,12 @@ function baseName(p) {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-// clock is the time of day for lines the page adds to the log itself.
-function clock(d) {
-  d = d || new Date();
-  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
-}
-
 const ui = {
   init: null, // what Initial() returned
   info: null, // what is behind the last looked-up link
   infoLink: "", // the link as it was typed when it was looked up
   looking: 0, // the number of the newest look at a link; an older one that ends late counts for nothing
   tools: [],
-  browserLinks: false,
-  browserExt: false,
-  autostart: false,
   formatId: "", // a format chosen by hand, or ""
   jobs: new Map(),
   logLines: [],
@@ -154,6 +145,7 @@ const ui = {
   applyTexts() {
     for (const node of document.querySelectorAll("[data-i18n]")) node.textContent = t(node.dataset.i18n);
     for (const node of document.querySelectorAll("[data-i18n-ph]")) node.placeholder = t(node.dataset.i18nPh);
+    for (const node of document.querySelectorAll("[data-i18n-label]")) node.ariaLabel = node.title = t(node.dataset.i18nLabel);
   },
 
   fillSelect(id, values, label) {
@@ -173,7 +165,7 @@ const ui = {
     this.el("template-preset").innerHTML = presets.map((p) => `<option value="${esc(p.value)}">${esc(t(p.key))}</option>`).join("") +
       `<option value="">${esc(t("fn.custom"))}</option>`;
     this.fillSelect("set-language", ["auto", "en", "de"], (v) => (v === "auto" ? t("set.lang.auto") : v === "de" ? "Deutsch" : "English"));
-    this.fillSelect("after-all", c.afterAll || ["none"], (v) => t("after." + v));
+    for (const id of ["after-all", "set-after"]) this.fillSelect(id, c.afterAll || ["none"], (v) => t("after." + v));
   },
 
   // fillQuality marks the heights the looked-up video really has.
@@ -322,7 +314,7 @@ const ui = {
       this.el("playlist").value = "all";
     }
     this.fillQuality(m.heights || []);
-    this.el("options-box").open = true; // whoever looks wants to choose
+    this.showOptions(true); // whoever looks wants to choose
     this.renderFormats(m);
     this.renderSubChips(m);
     this.updateVisibility();
@@ -375,15 +367,25 @@ const ui = {
     this.el("options-line").textContent = [chosen("quality"), chosen(audio ? "audio-format" : "container"), folder].filter(Boolean).join(", ");
   },
 
-  // toggleMenu: on a phone the buttons at the top are behind one.
-  toggleMenu(open) {
-    this.el("bar").classList[open ? "add" : "remove"]("open");
-    this.menuOpen = open;
-    this.el("menu").ariaExpanded = String(open);
+  showOptions(open) {
+    this.el("options-box").hidden = !open;
+    this.el("options-toggle").ariaExpanded = String(open);
+  },
+
+  // keepOptions: what the form says now is where new downloads begin. What
+  // belongs to one video only (its format, its name) is left out (keep).
+  async keepOptions() {
+    try {
+      await this.keep({ defaults: this.options() });
+      this.el("opt-says").textContent = t("opt.kept");
+    } catch (err) {
+      this.showError(err);
+    }
   },
 
   schedulePreview() {
     this.showOptionsLine();
+    this.el("opt-says").textContent = "";
     clearTimeout(this.previewTimer);
     this.previewTimer = setTimeout(() => this.preview(), 350);
   },
@@ -442,28 +444,39 @@ const ui = {
     }
   },
 
-  async chooseFolder(target) {
+  async chooseFolder() {
     const app = this.backend();
     if (!app) return;
+    const before = this.el("folder").value;
     try {
-      const chosen = await this.pick(this.el(target).value, false);
+      const chosen = await this.pick(before, false);
       if (chosen) {
-        this.el(target).value = chosen[0];
+        this.el("folder").value = chosen[0];
+        await this.keepFolder(chosen[0]);
         this.schedulePreview();
       }
     } catch (err) {
+      this.el("folder").value = before; // never shows a folder that does not count
       this.showError(err);
     }
+  },
+
+  // keepFolder: the folder chosen beside a link is the one for all downloads
+  // from now on. Before beta 19 it was gone with the next load of the page.
+  async keepFolder(folder) {
+    await this.keep({ downloadDir: folder === this.init.defaultDir ? "" : folder,
+      defaults: Object.assign({}, this.init.settings.defaults, { outputDir: folder }) });
+    this.el("add-status").textContent = t("opt.folderKept");
   },
 
   renderTools(list) {
     this.tools = list || [];
     // They are at the top only when one is not ready. That all is well needs
-    // no place there: the versions are at the end of the page.
+    // no place there: the versions are in the settings.
     const ready = this.tools.length > 0 && this.tools.every((s) => s.state === "ready");
     this.el("bar").classList[ready ? "add" : "remove"]("all-ready");
     const plain = (s) => String(s.version || "").replace(/^(FFmpeg|Deno) /, "").replace(/-.*$/, "");
-    this.el("tool-versions").textContent = ready ? "with " + this.tools.map((s) => s.tool + " " + plain(s)).join(", ") : "";
+    this.el("tool-versions").textContent = ready ? this.tools.map((s) => s.tool + " " + plain(s)).join(", ") : "";
     this.el("tools").innerHTML = this.tools.map((s) => {
       let state = t("tools." + (s.state === "checking" ? "downloading" : s.state));
       if (s.state === "checking") state = t("tools.checking");
@@ -508,11 +521,11 @@ const ui = {
     if (!st.active) {
       parts.push(t("speed.off"));
     } else {
-      if (st.rate > 0) parts.push(t("speed.now", { rate: formatSize(st.rate) }));
       if (st.limit > 0) parts.push(t("speed.limit", { limit: formatSize(st.limit) }));
       if (st.peak > 0) parts.push(t("speed.full", { peak: formatSize(st.peak) }));
       else if (st.percent < 100) parts.push(t("speed.notMeasured"));
     }
+    this.el("speed-now").textContent = st.active && st.rate > 0 ? t("speed.now", { rate: formatSize(st.rate) }) : "";
     this.el("speed-info").textContent = parts.join(", ");
   },
 
@@ -546,7 +559,7 @@ const ui = {
   renderAfterAll(st) {
     if (!st) return;
     this.afterAll = st;
-    this.el("after-all").value = st.action;
+    this.el("after-all").value = this.el("set-after").value = st.action;
     this.el("after-waiting").hidden = !st.waiting;
     this.afterRun++;
     this.afterLeft = st.seconds || 0;
@@ -565,11 +578,11 @@ const ui = {
     }
   },
 
-  async setAfterAll() {
+  async setAfterAll(id) {
     const app = this.backend();
     if (!app || !app.SetAfterAll) return;
     try {
-      this.renderAfterAll(await app.SetAfterAll(this.el("after-all").value));
+      this.renderAfterAll(await app.SetAfterAll(this.el(id).value));
     } catch (err) {
       this.showError(err);
       this.renderAfterAll(this.afterAll);
@@ -666,7 +679,7 @@ const ui = {
       countdownTitle: t("tray.allDoneTitle"), countdownText: t("tray.countdownText"), quit: t("tray.quit"), running: t("tray.running"),
       balloonTitle: t("tray.balloonTitle"), balloonText: t("tray.balloonText"),
       allDoneTitle: t("tray.allDoneTitle"), allDoneText: t("tray.allDoneText"), allDoneBad: t("tray.allDoneBad"),
-      failedTitle: t("tray.failedTitle"), failedText: "{t}",
+      failedTitle: t("tray.failedTitle"), thereTitle: t("tray.thereTitle"), failedText: "{t}",
       addedTitle: t("tray.addedTitle"), copiedTitle: t("tray.copiedTitle") }).catch(() => {}); // only words; the tray has English ones
   },
 
@@ -682,91 +695,22 @@ const ui = {
     if (entry) {
       this.logLines.push(entry);
       if (this.logLines.length > maxLogLines) this.logLines.shift();
+      this.lookedFor(entry);
     }
     // lvl-: a plain "info" would also be the class of the video info box.
+    // The newest line stands on top, as in the list of the downloads.
     this.el("log").innerHTML = this.logLines.map((l) =>
-      `<li class="lvl-${esc(l.level)}"><span class="time">${esc(l.time)}</span>${esc(this.logText(l))}</li>`).join("");
-    const last = this.logLines[this.logLines.length - 1];
-    this.el("log-last").textContent = last ? this.logText(last) : "";
+      `<li class="lvl-${esc(l.level)}"><span class="time">${esc(l.time)}</span><span>${esc(this.logText(l))}</span></li>`).reverse().join("");
+    const none = this.logLines.length === 0;
+    this.el("log").hidden = this.el("clear-log").hidden = none;
+    this.el("log-empty").hidden = !none;
   },
 
-  // --- settings ---
-
-  openSettings() {
-    if (!this.init) return; // the program has not answered yet
-    const s = this.init.settings;
-    this.clearError("set-error");
-    this.el("set-parallel").value = s.parallel;
-    this.el("set-language").value = s.language;
-    this.el("set-folder").value = s.downloadDir || this.init.defaultDir;
-    this.el("set-check-updates").checked = s.checkUpdates;
-    this.el("set-auto-update").checked = !!s.autoUpdate;
-    this.el("set-watch-clipboard").checked = s.watchClipboard;
-    this.el("set-link-to").value = s.linkTo || "";
-    this.fillBrowsers(s.browser || "");
-    this.el("set-use-current").checked = false;
-    this.el("set-browser-links").checked = false;
-    this.el("set-browser-ext").checked = false;
-    this.el("set-autostart").checked = false;
-    this.el("old-box").hidden = true;
-    const app = this.backend();
-    if (app) this.showLogins(app.Logins());
-    if (app && !this.remote) {
-      app.Autostart().then((on) => { this.el("set-autostart").checked = on; this.autostart = on; })
-        .catch((err) => this.showError(err, "set-error"));
-      app.OldSettings().then((there) => { this.el("old-box").hidden = !there; }).catch(() => {}); // then there is no button
-      app.BrowserLinks().then((on) => { this.el("set-browser-links").checked = on; this.browserLinks = on; })
-        .catch((err) => this.showError(err, "set-error"));
-      app.BrowserExtension().then((on) => { this.el("set-browser-ext").checked = on; this.browserExt = on; })
-        .catch((err) => this.showError(err, "set-error"));
-    }
-    this.showAccount();
-    this.showPhones();
-    this.el("settings").showModal();
-  },
-
-  async saveSettings() {
-    const app = this.backend();
-    if (!app) return;
-    const s = this.init.settings;
-    const folder = this.el("set-folder").value;
-    const next = {
-      defaults: this.el("set-use-current").checked ? this.options() : s.defaults,
-      downloadDir: folder === this.init.defaultDir ? "" : folder,
-      parallel: Number(this.el("set-parallel").value) || 1,
-      checkUpdates: this.el("set-check-updates").checked,
-      autoUpdate: this.el("set-auto-update").checked,
-      language: this.el("set-language").value,
-      watchClipboard: this.remote ? s.watchClipboard : this.el("set-watch-clipboard").checked,
-      browser: this.away ? s.browser || "" : this.el("set-browser").value,
-      linkTo: this.el("set-link-to").value.trim(),
-    };
-    next.defaults = Object.assign({}, next.defaults, { formatId: "", playlistItems: "", fileName: "" });
+  async clearLog() {
     try {
-      await app.SaveSettings(next);
-      if (!this.remote) await this.saveLocalSettings(app);
-      const langChanged = next.language !== s.language;
-      this.init.settings = Object.assign({}, next, { defaults: Object.assign({}, next.defaults, { outputDir: folder }) });
-      this.el("settings").close();
-      this.renderLinkTo(next.linkTo);
-      if (folder !== s.downloadDir) this.el("folder").value = folder;
-      if (langChanged) this.setLanguage(next.language);
-      this.log({ level: "ok", key: "set.saved", text: "Settings saved.", time: clock() });
+      await this.backend().ClearLog(); // every page hears of it
     } catch (err) {
       this.showError(err, "set-error");
-    }
-  },
-
-  // saveLocalSettings: what belongs to this computer and is not in the
-  // settings file. Only what changed is touched.
-  async saveLocalSettings(app) {
-    for (const [id, state, method] of [["set-browser-links", "browserLinks", "SetBrowserLinks"],
-      ["set-browser-ext", "browserExt", "SetBrowserExtension"], ["set-autostart", "autostart", "SetAutostart"]]) {
-      const on = !!this.el(id).checked;
-      if (on !== !!this[state]) {
-        await app[method](on);
-        this[state] = on;
-      }
     }
   },
 
@@ -785,18 +729,8 @@ const ui = {
     this.showUpdate(this.update);
     this.renderRepair();
     this.renderSpace(this.init.space);
+    this.fillSettings();
     this.sendTrayTexts();
-  },
-
-  async checkUpdates() {
-    const app = this.backend();
-    if (!app) return;
-    this.clearError();
-    try {
-      await app.CheckUpdates();
-    } catch (err) {
-      this.showError(err);
-    }
   },
 
   wire() {
@@ -806,8 +740,9 @@ const ui = {
     on("link", "keydown", (e) => { if (e.key === "Enter") this.lookup(); });
     on("link", "input", () => this.endLook());
     on("add", "click", () => this.add());
-    on("choose-folder", "click", () => this.chooseFolder("folder"));
-    on("set-choose-folder", "click", () => this.chooseFolder("set-folder"));
+    on("choose-folder", "click", () => this.chooseFolder());
+    on("options-toggle", "click", () => this.showOptions(this.el("options-box").hidden));
+    on("opt-keep", "click", () => this.keepOptions());
     on("template-preset", "change", () => {
       const v = this.el("template-preset").value;
       if (v) this.el("template").value = v;
@@ -821,7 +756,7 @@ const ui = {
     on("resume-all", "click", () => this.backend() && this.backend().ResumeAll());
     on("speed", "input", () => this.moveSpeed(false));
     on("speed", "change", () => this.moveSpeed(true));
-    on("after-all", "change", () => this.setAfterAll());
+    on("after-all", "change", () => this.setAfterAll("after-all"));
     on("after-abort", "click", () => this.abortAfterAll());
     this.wireDrop();
     for (const id of ["quality", "container", "audio-format", "sub-mode", "playlist"]) {
@@ -835,31 +770,18 @@ const ui = {
       const b = e.target && e.target.closest ? e.target.closest("[data-lang]") : null;
       if (b) this.toggleLang(b.dataset.lang);
     });
-    on("jobs", "click", (e) => this.onJobsClick(e));
-    this.el("jobs").addEventListener("toggle", (e) => this.placeMenu(e), true); // it does not bubble
-    on("clear-done", "click", () => this.clearFinished());
-    on("retry-failed", "click", () => this.retryFailed());
-    on("jobs-search", "input", () => {
-      this.filter = this.el("jobs-search").value.trim().toLowerCase();
-      this.renderJobs();
-    });
     on("update-now", "click", () => this.installUpdate());
     on("update-notes", "click", () => this.openRelease());
     document.addEventListener("paste", (e) => this.onPaste(e));
     on("open-folder", "click", () => this.backend() && this.backend().OpenFolder("downloads").catch((err) => this.showError(err)));
-    on("open-log", "click", () => this.backend() && this.backend().OpenFolder("log").catch((err) => this.showError(err)));
-    on("check-updates", "click", () => this.checkUpdates());
-    on("open-settings", "click", () => this.openSettings());
-    on("menu", "click", () => this.toggleMenu(!this.menuOpen));
-    on("bar-actions", "click", () => this.toggleMenu(false));
+    this.wireList(on); // list.js
+    this.wireSettings(on); // settings.js
     this.wireRepair(on); // repair.js
     this.wirePicker(on); // picker.js
     this.wireDevice(on); // device.js
     this.wireAccount(on); // account.js
     this.wirePhones(on); // wireguard.js
     this.wireSend(on); // send.js
-    on("set-cancel", "click", () => this.el("settings").close());
-    on("set-save", "click", () => this.saveSettings());
     on("clip-use", "click", () => {
       this.el("link").value = this.el("clip-url").textContent;
       this.el("clip-banner").hidden = true;
@@ -874,6 +796,7 @@ const ui = {
     rt.EventsOn("tools", (list) => this.renderTools(list));
     rt.EventsOn("job", (j) => this.upsertJob(j));
     rt.EventsOn("log", (l) => this.log(l));
+    rt.EventsOn("logcleared", () => { this.logLines = []; this.log(null); });
     rt.EventsOn("speed", (st) => this.renderSpeed(st));
     rt.EventsOn("afterall", (st) => this.renderAfterAll(st));
     rt.EventsOn("repair", (f) => this.repairChanged(f));
@@ -923,15 +846,23 @@ const ui = {
   // newSettings: they were saved, here or on another page.
   async newSettings() {
     try {
-      const before = this.init.settings.language;
+      const before = this.init.settings;
       this.init.settings = (await this.backend().Initial()).settings;
-      if (this.init.settings.language !== before) this.setLanguage(this.init.settings.language);
+      const folder = this.init.settings.defaults.outputDir;
+      if (this.el("folder").value === before.defaults.outputDir && folder !== before.defaults.outputDir) {
+        this.el("folder").value = folder;
+        this.schedulePreview();
+      }
+      if (this.init.settings.language !== before.language) this.setLanguage(this.init.settings.language);
+      this.renderLinkTo(this.init.settings.linkTo);
+      if (this.el("settings").open && document.activeElement !== this.el("set-link-to")) this.fillSettings();
     } catch (err) {
       this.showError(err);
     }
   },
 
   async start() {
+    globalThis.vcPlaceIcons();
     this.wire();
     // The language of the browser until the program has said the chosen one:
     // on a slow line the page would stand there without a word.
@@ -950,8 +881,6 @@ const ui = {
       this.fillSelects();
       this.setOptions(this.init.settings.defaults);
       this.showState();
-      // Where there is room the options are open from the start.
-      this.el("options-box").open = !!globalThis.matchMedia && globalThis.matchMedia("(min-width: 981px) and (min-height: 601px)").matches;
       this.sendTrayTexts();
       this.schedulePreview();
       this.takeSent();
@@ -966,7 +895,6 @@ globalThis.kitUI = ui;
 globalThis.kitFormatSize = formatSize;
 globalThis.vcEsc = esc;
 globalThis.vcFormatDuration = formatDuration;
-globalThis.vcClock = clock;
 globalThis.vcBaseName = baseName;
 globalThis.vcClipLong = clipLong;
 globalThis.vcLinksIn = linksIn;

@@ -9,7 +9,7 @@ until this one has proved itself.
 
 | | |
 |---|---|
-| Version | 1.0.0-beta.18 (for testing) |
+| Version | 1.0.0-beta.19 (for testing) |
 | Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
 | Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
 
@@ -24,6 +24,7 @@ until this one has proved itself.
   them itself: signed in browser, no key in the extension, the login of a site only with the tick.
 - The page at this computer opens in every browser of the user at its plain address, without a token (`peer_*.go`).
 - Updates of the program: a click on the page, or by itself with a tick (off at first); on a server through the setup.
+- The page looks and works like a download manager (table, tabs, toolbar; `list.js`, `settings.js`); what began first is always at the top, the newest finished one first below.
 - Own names, folders and extension IDs beside the first VideoCatcher.
 - A pre-release first, tested by the user on their machines, then 1.0.0.
 

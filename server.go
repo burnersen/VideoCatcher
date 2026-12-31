@@ -44,11 +44,11 @@ const maxCallBytes = 6 << 20 // the largest is a cookies.txt (logins.go)
 var pageMethods = map[string]bool{
 	"Initial": true, "Probe": true, "Preview": true, "Add": true, "Known": true, "Jobs": true,
 	"StartNext": true, "RetryFailed": true, "Cancel": true, "Pause": true, "Resume": true, "PauseAll": true, "ResumeAll": true,
-	"Retry": true, "Confirm": true, "Remove": true, "ClearFinished": true, "JobReport": true,
+	"Retry": true, "Confirm": true, "AnswerThere": true, "Remove": true, "ClearFinished": true, "JobReport": true,
 	"SaveSettings": true, "SetSpeed": true, "CheckUpdates": true, "SetAfterAll": true, "AbortAfterAll": true,
 	"RepairList": true, "RepairAdd": true, "RepairStart": true, "RepairStop": true, "RepairClear": true,
 	"Browse": true, "MakeFolder": true, "FileLink": true, "DeleteFiles": true, "Space": true,
-	"InstallUpdate": true, "Send": true, "Logins": true, "SaveLogins": true, "DeleteLogin": true,
+	"InstallUpdate": true, "Send": true, "ClearLog": true, "Logins": true, "SaveLogins": true, "DeleteLogin": true,
 
 	"ShowFile": false, "OpenFile": false, "OpenFolder": false, "RepairShow": false,
 	"BrowserLinks": false, "SetBrowserLinks": false, "BrowserExtension": false, "SetBrowserExtension": false,

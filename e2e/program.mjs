@@ -116,8 +116,9 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   if (page) {
     for (const [width, height] of [[393, 852], [852, 393], [667, 375], [768, 1024]]) {
       await page.setViewportSize({ width, height });
-      const cut = await page.evaluate(() => [...document.querySelectorAll(".catch, .job-list")].filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className)
-        .concat(document.documentElement.scrollWidth > innerWidth ? ["wider than the screen"] : []));
+      const cut = await page.evaluate(() => [...document.querySelectorAll(".catch, .table")].filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className)
+        .concat(document.documentElement.scrollWidth > innerWidth ? ["wider than the screen"] : [])
+        .concat(document.querySelector(".tempo").getBoundingClientRect().bottom > innerHeight + 1 ? ["the bar with the speed is out of view"] : []));
       if (cut.length > 0) throw new Error(`the page at ${width} x ${height}: ${cut.join(", ")}`);
     }
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -126,10 +127,11 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   // The extension is allowed the way a user does it.
   if (page) {
     await page.click("#open-settings");
+    await page.click("#cat-general");
     await page.waitForTimeout(500);
-    await page.check("#set-browser-ext");
-    await page.click("#set-save");
-    await page.waitForFunction(() => !document.getElementById("settings").open, null, { timeout: 15000 });
+    await page.check("#set-browser-ext"); // counts at once
+    await page.waitForFunction(() => document.getElementById("set-says").textContent !== "", null, { timeout: 15000 });
+    await page.click("#set-close");
   } else {
     await call("SetBrowserExtension", true);
   }
@@ -146,6 +148,12 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   return {
     door, run, bin, browserHome, env, exe: own,
     jobs: () => { try { return JSON.parse(fs.readFileSync(path.join(data, "queue.json"), "utf8")).jobs || []; } catch { return []; } },
+    // What the program knows of a job this moment; queue.json is a little behind.
+    now: async (id) => ((await call("Jobs")) || []).find((j) => j.id === id),
+    keepBoth: (id) => call("AnswerThere", id, "keep"),
+    logOf: (id) => {
+      try { return fs.readFileSync(path.join(home, "logs", "videocatcher-v2.log"), "utf8").split("\n").filter((l) => l.includes(id)).slice(-25).join("\n"); } catch (e) { return String(e); }
+    },
     // One link after the other, as with one pair of hands.
     add: (link) => (adding = adding.catch(() => {}).then(async () => {
       if (!page) return call("Add", link, (await call("Initial")).settings.defaults, "");
@@ -153,7 +161,14 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
       await page.click("#add");
       await page.waitForFunction(() => document.getElementById("link").value === "" && !document.getElementById("add").disabled, null, { timeout: 15000 });
     })),
-    cancel: (id) => (page ? page.click(`#job-${id} button[data-action="cancel"]`) : call("Cancel", id)),
+    // A live stream has its own button for it, everything else has it behind "...".
+    cancel: async (id) => {
+      if (!page) return call("Cancel", id);
+      const own = page.locator(`#job-${id} .actions > button[data-action="cancel"]`);
+      if (await own.count() > 0) return own.click();
+      await page.click(`#job-${id} .dots`);
+      return page.click(`#job-${id}-more button[data-action="cancel"]`);
+    },
     // Many starts at the same moment, as from a few quick clicks in the browser.
     crowd: (links) => { for (const l of links) spawn(own, ["--add", l], { cwd: home, env, stdio: "ignore" }); },
     answers: () => Promise.race([call("Jobs").then((l) => Array.isArray(l)), sleep(5000).then(() => false)]),

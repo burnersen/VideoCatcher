@@ -341,8 +341,8 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 		"--no-quiet", // --print alone would hide what the queue listens to (partsWatch)
 		"--progress-template", "download:" + progressTemplate,
 		"--progress-template", "postprocess:" + postTemplate,
-		"--print", "before_dl:" + nameTemplate, // first: it can end the run (nameTaken)
 		"--print", "before_dl:" + itemTemplate,
+		"--print", "before_dl:" + nameTemplate, // it can end the run (nameTaken, foundThere); by then a live stream is known
 		"--print", "after_move:" + fileTemplate,
 		"--no-overwrites", // README promise: an existing file is never overwritten
 		"-P", o.OutputDir,

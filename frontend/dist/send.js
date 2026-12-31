@@ -159,7 +159,7 @@ Object.assign(ui, {
     this.el("sent-box").hidden = !j;
     if (!j) return;
     const failed = j.status === "failed" || j.status === "cancelled";
-    this.el("sent-text").textContent = t(j.status === "done" ? "sent.done" : failed ? "sent.failed" : "sent.loads");
+    this.el("sent-text").textContent = t(j.status === "done" ? "sent.done" : failed ? "sent.failed" : j.status === "confirm" && j.there ? "sent.there" : "sent.loads");
     this.el("sent-save").hidden = j.status !== "done" || (j.files || []).length !== 1;
   },
 });

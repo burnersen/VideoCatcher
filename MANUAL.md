@@ -19,9 +19,12 @@
 - **Almost any site:** everything [yt-dlp supports](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md), from YouTube to small video portals, including videos you only see when logged in (with the logins of your browser).
 - **See before you download:** title, length, every format with its size, subtitles in all languages, the entries of a playlist, and the exact file name it will get.
 - **The settings that matter, in plain words:** quality (best, 4K to 360p, audio only), file format, audio format and quality, subtitles (in the video, as a file, or both), playlists (all or only some entries), file name patterns or a name of your own for one video, cover picture, chapters, YouTube sponsor segments, speed limit.
-- **A real download manager:** a list with progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, search the list, and the list survives a restart. The title of the browser tab shows how far the downloads are.
+- **A real download manager:** a table with size, progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, and the list survives a restart. The title of the browser tab shows how far the downloads are.
+- **The list in the order you think in:** the download that began first is always at the very top, what waits comes below it, and of the finished ones the newest is first. Click a column (on a phone **Sort**) to sort by name, size, site or state instead; what is loading stays on top. The tabs show only what is loading, waiting, finished or failed, and the search finds the rest.
+- **Several at once:** tick downloads and pause, continue, save or remove them together with the buttons above the list.
 - **What you downloaded, one click away:** a finished download shows its size, how long it took and when it ended. **Play** opens it, **Show in folder** finds it, a playlist lists all its files, and a click on the site's name copies the link.
 - **Reads pages yt-dlp does not know:** for a site yt-dlp has no reader of its own for, VideoCatcher-v2 looks closer at the page: links in its scripts and settings (also packed ones), its embedded players, and what those load.
+- **No second copy by accident:** when the folder already has a video of the same name, the download stops before it loads. The row says which file is there and how large it is, and you choose: **Leave it**, **Replace** (the old file goes only when the new one is complete) or **Keep both** (the new one gets a number). Live streams and recordings are always kept, and a playlist runs through without asking.
 - **More than one way to a video:** a link that is refused is not the end. VideoCatcher-v2 answers like a browser, uses the player's own copy of the stream list, takes the next link of the same video when the browser knew more than one, looks for another quality, or goes to the page the video was found on, one after the other, and says what it is trying.
 - **Streams with a hole:** when a few parts of a stream are gone on the server, the video is saved without them and the page says so.
 - **Live streams:** **Stop and save** keeps what was recorded so far as a finished file, also when the stream breaks off.
@@ -30,7 +33,7 @@
 - **Playlists that are not perfect:** when single videos of a playlist cannot be loaded (private, deleted, blocked), the playlist is still done, says how many are missing and why.
 - **Stays awake:** while downloads run or wait, the computer does not go to sleep by itself. You can still send the PC to sleep.
 - **Pause and continue:** pause a download (or all of them) and continue it later where it stopped, also after a restart. Quitting VideoCatcher-v2 during a download pauses it; it goes on at the next start. Whether a half download can be continued depends on the site; if a link has expired, the download starts again from the beginning.
-- **Speed slider:** 1 to 100 % of your line, for all downloads together, and it works at once, also on downloads that are running. 100 % is the fastest speed VideoCatcher-v2 measured while there was no limit ([how it works](#-what-it-does-on-the-network)).
+- **Speed slider, always in view:** at the bottom of the page, 1 to 100 % of your line, for all downloads together, and it works at once, also on downloads that are running. 100 % is the fastest speed VideoCatcher-v2 measured while there was no limit ([how it works](#-what-it-does-on-the-network)).
 - **Keeps running without its page:** VideoCatcher-v2 is a program in the background, the page in your browser only shows it. Close the page, or let the browser crash: the downloads go on. The icon in the notification area (or starting VideoCatcher-v2 again) brings the page back. The page also opens in every browser of yours on this computer at `http://127.0.0.1:47924/`, as a bookmark too. In the settings you choose which browser a click on the icon opens, or none (then it copies the address). While no page is in front, the icon tells you when a download failed and when all are done.
 - **On a server, for every device:** a Linux server can run VideoCatcher-v2 day and night, reached from PC and phone at a name of your own, over HTTPS and with a password, if you like also with a code from your phone (2FA). A finished video goes to the device you are holding with **To this device**, or plays right there ([how it works](docs/server.md)).
 - **The phone with the address of the server:** connect your phone to your server with one QR code (WireGuard), so links that count for one internet address only can be loaded too. Off until you use it ([how](docs/server.md#a-phone-with-the-address-of-the-server)).
@@ -48,7 +51,7 @@
 
 ### What it is built not to do
 
-- It never overwrites a file that is already in your download folder, and never writes outside the folder you chose.
+- It never overwrites a file that is already in your download folder unless you choose **Replace**, and never writes outside the folder you chose.
 - It never leaves half downloads in your folder: unfinished parts live in VideoCatcher-v2's own folder. They are kept while a download is paused and removed when it ends, however it ends.
 - A link from a web page never starts a download by itself. It waits in the list until you click **Download**.
 - Your browser's logins (cookies, and logins a site keeps in request headers) are never saved in the list, the log or a command line. The files made with them for one download are deleted when that download ends.
@@ -94,7 +97,7 @@ It finds them in several ways, because sites hide their videos differently: by t
 
 **Install it once:**
 
-1. In VideoCatcher-v2, open **Settings** and turn on **Allow the browser extension**. This tells the browsers where VideoCatcher-v2 is (only for your user, no administrator rights).
+1. In VideoCatcher-v2, open **Settings**, **General** and turn on **Allow the browser extension**. This tells the browsers where VideoCatcher-v2 is (only for your user, no administrator rights).
 2. Download the extension from the [latest release](https://github.com/burnersen/videocatcher-v2/releases/latest):
    - **Firefox:** `videocatcher-v2-extension-firefox.xpi`, open it in Firefox (or drag it into its window) and confirm. If the release has only `videocatcher-v2-extension-firefox.zip` (not signed by Mozilla yet), Firefox can load it until the next restart: `about:debugging` > This Firefox > Load Temporary Add-on > choose the zip.
    - **Chrome and Edge:** unpack `videocatcher-v2-extension-chromium.zip` into a folder that stays (for example `VideoCatcher-v2-extension` in your documents). Open `chrome://extensions` (Edge: `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and choose that folder.
@@ -124,9 +127,9 @@ Only what is proved is ticked by itself. "Probably" stands where the video itsel
 
 ## 🔧 Settings
 
-<img src="docs/settings.png" alt="The settings of VideoCatcher-v2: parallel downloads, language, default folder and browser integration" width="860">
+<img src="docs/settings.png" alt="The settings of VideoCatcher-v2: on the left what they are about, on the right the page Downloads with their number, the folder and the usual options" width="860">
 
-Everything can be set on the page (**Settings**, and "Use the current download options as default"). The same settings live in a text file you can edit too: `VideoCatcher-v2.ini` ([where it is](#-where-its-files-live)). Your own comments in that file stay when the page saves. In a terminal: `videocatcher-v2 set parallelDownloads=3`.
+Everything can be set on the page: under **Settings**, where every change counts at once, and under **Options** beside the link, where **Always begin with these options** keeps them for new downloads. The same settings live in a text file you can edit too: `VideoCatcher-v2.ini` ([where it is](#-where-its-files-live)). Your own comments in that file stay when the page saves. In a terminal: `videocatcher-v2 set parallelDownloads=3`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -156,7 +159,7 @@ Everything can be set on the page (**Settings**, and "Use the current download o
 
 An invalid value is reported in the activity log, and its default is used instead.
 
-**Logins from the browser:** for videos you only see when logged in, log in to the site in your browser and choose that browser under **More options**. This is off until you choose it. VideoCatcher-v2 then reads the cookies of that browser anew for each download, also from an open Firefox and also logins without "stay signed in"; yt-dlp gets them in a copy that is deleted afterwards, and each site is sent only its own. To use it for everything, also for videos sent from a phone, tick **Use the current download options as default** in the **Settings**. Firefox works best; Chrome and Edge often lock their cookies on Windows, then close the browser completely and try again.
+**Logins from the browser:** for videos you only see when logged in, log in to the site in your browser and choose that browser under **More options**. This is off until you choose it. VideoCatcher-v2 then reads the cookies of that browser anew for each download, also from an open Firefox and also logins without "stay signed in"; yt-dlp gets them in a copy that is deleted afterwards, and each site is sent only its own. To use it for everything, also for videos sent from a phone, press **Always begin with these options**. Firefox works best; Chrome and Edge often lock their cookies on Windows, then close the browser completely and try again.
 
 **Logins as text or from a file:** under **Settings**, **Logins of sites**, paste the cookies of a site you are signed in to (Netscape format, as an app such as Cookie Editor copies them on an iPhone), or add them as a `cookies.txt`. It is used for that site only, never shown again, and deleted with one click. It is as good as a password: do not leave the file or the text lying around. Some sites tie a login to an internet address; then sign in from the computer VideoCatcher-v2 runs on.
 
@@ -186,14 +189,14 @@ On **Linux**: settings in `~/.config/videocatcher-v2/videocatcher-v2.ini`, every
 `./videocatcher-v2 install` puts the program into `~/.local/bin`, with an entry in the start menu; nothing needs root. `videocatcher-v2 uninstall` takes both away again, your videos and settings stay.
 
 - **To update,** click **Update now** on the page when it names a newer version, or run the command of the installation again. The version of before stays beside the program as `.bak`: to go back, quit VideoCatcher-v2, delete the new file and take `.bak` off the name of the old one (on a server: `videocatcher-v2 setup back`).
-- **The icon in the notification area** needs a desktop that shows such icons (KDE, XFCE, Cinnamon and Ubuntu's GNOME do; plain GNOME needs the extension "AppIndicator"). Without it everything works the same: start VideoCatcher-v2 again to get its page back, end it with **Settings**, **Quit the program**.
+- **The icon in the notification area** needs a desktop that shows such icons (KDE, XFCE, Cinnamon and Ubuntu's GNOME do; plain GNOME needs the extension "AppIndicator"). Without it everything works the same: start VideoCatcher-v2 again to get its page back, end it with **Settings**, **General**, **Quit the program**.
 - **Browser extension:** Ubuntu's own Firefox and Chromium are Snaps. A Snap may talk to other programs only after you allowed it: the browser asks the first time.
 - **In a terminal:** `videocatcher-v2 status` says whether it runs, `videocatcher-v2 set key=value` changes a setting, `videocatcher-v2 --add LINK` adds a link.
 
 ## 🌐 What it does on the network
 
 - The pages and media you ask it to download, through yt-dlp.
-- GitHub, to find the newest yt-dlp and download it with its signed checksum list: at start (can be switched off) and when you click **Check for updates**.
+- GitHub, to find the newest yt-dlp and download it with its signed checksum list: at start (can be switched off) and when you click **Check for updates** (**Settings**, **Updates**).
 - GitHub, at the same two moments and every six hours while the program runs, to see whether a newer VideoCatcher-v2 was released. It asks for the newest release and sends nothing about you or your version. The new version is downloaded only when you click **Update now**, or by itself when you ticked that.
 - GitHub, to download FFmpeg and Deno once, when they are missing. Both are pinned to one version by size and SHA-256 ([runtime.json](runtime.json)).
 - The preview pictures of the videos you look up, from the site itself.
