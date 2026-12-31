@@ -1,0 +1,29 @@
+name: Try
+on:
+  push:
+    branches: [claude/project-thread-0c7kta]
+permissions:
+  contents: read
+jobs:
+  firefox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3]
+    env:
+      E2E_DIR: ${{ github.workspace }}/../e2e
+      E2E_NODE_MODULES: ${{ github.workspace }}/../pw
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/packages
+        with:
+          packages: ffmpeg
+      - run: for i in 1 2 3 4; do E2E_FIREFOX="$(command -v firefox)" node e2e/run.mjs record-slow record-better record-watch record-asks || true; done
