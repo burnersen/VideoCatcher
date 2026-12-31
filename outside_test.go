@@ -20,7 +20,8 @@ const sampleCookies = "# Netscape HTTP Cookie File\r\n# User-Agent: Mozilla/5.0 
 
 func TestLogins(t *testing.T) {
 	a := pageApp(t)
-	list, err := a.SaveLogins(sampleCookies)
+	saved, err := a.SaveLogins(sampleCookies, "")
+	list := saved.Logins
 	if err != nil || len(list) != 2 || list[1].Site != "example.org" || list[1].Cookies != 2 || list[1].Expired || !list[0].Expired {
 		t.Fatalf("%+v %v", list, err)
 	}
@@ -36,12 +37,24 @@ func TestLogins(t *testing.T) {
 		t.Errorf("cookies for a site without a login: %q %v", file, err)
 	}
 	for _, bad := range []string{"", `[{"name":"a"}]`, strings.Repeat("x", maxCookiesText+1)} {
-		if _, err := a.SaveLogins(bad); err == nil {
+		if _, err := a.SaveLogins(bad, "example.org"); err == nil {
 			t.Errorf("%.20q was taken", bad)
 		}
 	}
 	if list, err = a.DeleteLogin("example.org"); err != nil || len(list) != 1 {
 		t.Errorf("%+v %v", list, err)
+	}
+}
+
+// Cookies that do not say their site: the page asks for it.
+func TestLoginsNeedASite(t *testing.T) {
+	a := pageApp(t)
+	if saved, err := a.SaveLogins("sid=1; lang=de", ""); err != nil || !saved.NeedSite || saved.Logins != nil {
+		t.Fatalf("%+v %v", saved, err)
+	}
+	saved, err := a.SaveLogins("sid=1; lang=de", "https://www.example.org/watch")
+	if err != nil || len(saved.Logins) != 1 || saved.Logins[0].Site != "example.org" || saved.Logins[0].Cookies != 2 {
+		t.Fatalf("%+v %v", saved, err)
 	}
 }
 
@@ -99,7 +112,8 @@ func TestPastedLogins(t *testing.T) {
 		".example.org\tTRUE\t/\tfalse\t0\tempty\n" +
 		"#HttpOnly_.example.org TRUE / TRUE 0 id 7\n" +
 		"this is no cookie at all, only a line of text\n"
-	list, err := a.SaveLogins(pasted)
+	saved, err := a.SaveLogins(pasted, "")
+	list := saved.Logins
 	if err != nil || len(list) != 1 || list[0].Cookies != 3 {
 		t.Fatalf("%+v %v", list, err)
 	}

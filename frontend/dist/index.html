@@ -278,10 +278,14 @@
       <section id="page-logins">
       <p class="hint-small" data-i18n="login.hint"></p>
       <ul id="login-list" class="login-list"></ul>
-      <input id="login-file" type="file" accept=".txt,text/plain" class="file-input" aria-labelledby="login-pick">
+      <input id="login-file" type="file" accept=".txt,.json,text/plain,application/json" class="file-input" aria-labelledby="login-pick">
       <form id="login-form" class="login-paste">
         <label for="login-text" data-i18n="login.paste"></label>
-        <textarea id="login-text" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="# Netscape HTTP Cookie File"></textarea>
+        <textarea id="login-text" rows="3" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+        <div id="login-from" hidden>
+          <label for="login-site" data-i18n="login.site"></label>
+          <input id="login-site" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="example.org">
+        </div>
         <button type="submit" id="login-take" data-i18n="login.take"></button>
       </form>
       <label id="login-pick" for="login-file" class="as-button" data-i18n="login.add"></label>

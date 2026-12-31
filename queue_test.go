@@ -343,6 +343,22 @@ func TestStoppingAPausedJobRemovesItsParts(t *testing.T) {
 
 // Pause on a waiting job holds it; Pause all and Continue all work on the
 // whole list.
+// A job goes on without the few parts of a stream that were on their way:
+// yt-dlp asks for the rest of a whole one and gives the video up (416).
+func TestDropFragments(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"v.mp4.part", "v.mp4.ytdl", "v.mp4.part-Frag7", "v.mp4.part-Frag8.part", "a.part-Fragment.mp4"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dropFragments(dir)
+	dropFragments(filepath.Join(dir, "not there"))
+	if got := names(t, dir); got != "a.part-Fragment.mp4, v.mp4.part, v.mp4.ytdl" {
+		t.Error(got)
+	}
+}
+
 func TestPauseAllAndResumeAll(t *testing.T) {
 	r := &fakeRunner{wait: true}
 	q, _ := newTestQueue(t, r)

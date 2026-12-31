@@ -86,7 +86,7 @@ Besides the tick in the extension there are three ways, all kept on the server o
 
 - **Remember the login:** the second tick in the extension on your PC. Send one video of the site with both ticks,
   and the server uses this login for later videos of the site too, also from the phone. Sending again renews it.
-- **The cookies of the site** in the Netscape format, pasted as text (or added as a `cookies.txt`) under
+- **The cookies of the site** in any form an extension of a browser gives them, pasted as text or added as a file under
   **Settings**, **Logins of sites**. On an iPhone an app such as Cookie Editor copies them. It is used for that site only.
 - **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*
   (More options), then press **Always begin with these options**, so it counts for

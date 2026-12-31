@@ -244,3 +244,19 @@ func startsLikePage(p string) bool {
 	}
 	return false
 }
+
+// fragment is a part of a stream that is not in the file yet.
+var fragment = regexp.MustCompile(`\.part-Frag\d+(\.part)?$`)
+
+// dropFragments makes temp, the folder of a run that was ended, ready to go
+// on: the few parts that were on their way are loaded again. Of one that had
+// just become whole yt-dlp asks for the rest, is refused (416) ten times,
+// and gives the video up.
+func dropFragments(temp string) {
+	entries, _ := os.ReadDir(temp) // ignore: then there is nothing to drop
+	for _, e := range entries {
+		if fragment.MatchString(e.Name()) {
+			os.Remove(filepath.Join(temp, e.Name())) // ignore: then yt-dlp says what is wrong
+		}
+	}
+}
