@@ -129,7 +129,7 @@ Object.assign(ui, {
       const file = dir && j.there.startsWith(dir) ? j.there.slice(dir.length) : fileName(j.there);
       const lines = (n) => (n > 0 ? n + "p" : "");
       below += `<p class="confirm-text">${esc(t(j.own ? "job.otherText" : "job.thereText"))} <b>${esc(file)}</b>${esc(j.thereLines > 0 ? " · " + lines(j.thereLines) : "")}${esc(size)}` +
-        `${j.own && j.ownLines > 0 ? " " + esc(t("job.otherNew", { lines: lines(j.ownLines) })) : ""}</p>` +
+        `${j.own && j.ownLines > 0 ? "<br>" + esc(t("job.otherNew", { lines: lines(j.ownLines) })) : ""}</p>` +
         `<span class="answer">${[["leave", "primary"], ["replace", "ghost"], ["both", "ghost"]].map(([a, look]) => btn("there-" + a, "job." + a).replace("ghost small", look)).join("")}</span>` +
         `<p class="hint-small">${esc(t(j.own ? "job.otherHint" : "job.thereHint"))}</p>`;
     } else if (j.status === "confirm") below += `<p class="confirm-text">${esc(t("job.confirm"))} ${esc(clipLong(j.url))}</p>` +
