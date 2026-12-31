@@ -39,6 +39,11 @@ readonly SETTINGS_FILE="$CONF_DIR/settings"
 readonly PROXY_EXAMPLE_DIR="$CONF_DIR/examples"
 readonly BIN_PATH="/usr/local/bin/videocatcher-v2" # as written into units and launchers
 readonly BIN="$ROOT$BIN_PATH"
+# The key that seals logins and the second step on the disk (seal.go of the
+# program): encrypted by systemd, opened for the service alone.
+readonly SEAL_NAME="seal"
+readonly SEAL_PATH="/etc/videocatcher-v2/$SEAL_NAME.cred" # as written into the unit
+readonly SEAL="$ROOT$SEAL_PATH"
 readonly UNIT_NAME="videocatcher-v2.service"
 readonly UNIT="$ROOT/etc/systemd/system/$UNIT_NAME"
 readonly CADDYFILE="$ROOT/etc/caddy/Caddyfile"
@@ -471,8 +476,34 @@ write_settings_of_program() {
 	as_user touch "$USER_LOG"
 }
 
+# make_seal: the key is made once and stays, also when the program is removed
+# (uninstall): without it nobody can open the kept logins and the second step.
+# With the key of this server (/var/lib/systemd/credential.secret, only for
+# root), not with a TPM: that would refuse after a change of the firmware, and
+# then the service would not start.
+make_seal() {
+	if [[ -s "$SEAL" ]]; then
+		systemd-creds decrypt --name="$SEAL_NAME" "$SEAL" - >/dev/null 2>>"$LOG_FILE" && return 0
+		# Made on another server: systemd would not start the service with it.
+		warn "The key of the kept logins is of another server. A new one is made; add the logins again,"
+		warn "and sign in with a spare code if the second step is on. The old key: $SEAL.bak"
+		mv -f "$SEAL" "$SEAL.bak"
+	fi
+	install -d -m 0755 "$CONF_DIR"
+	if ! head -c 32 /dev/urandom | base64 | systemd-creds encrypt --with-key=host --name="$SEAL_NAME" - "$SEAL.new" >>"$LOG_FILE" 2>&1; then
+		rm -f "$SEAL.new"
+		warn "systemd-creds could not make a key: the program keeps one itself, in a file only $VC2_USER can read."
+		return 1
+	fi
+	chmod 0600 "$SEAL.new"
+	mv -f "$SEAL.new" "$SEAL"
+	ok "Logins and the second step are kept encrypted"
+}
+
 write_unit() {
 	step "Service"
+	local credential="# no key of systemd (systemd-creds failed)"
+	if make_seal; then credential="LoadCredentialEncrypted=$SEAL_NAME:$SEAL_PATH"; fi
 	cat >"$UNIT" <<EOF
 $MARKER
 # The program of $VC2_USER, started at boot and again after any end.
@@ -492,6 +523,7 @@ RestartSec=5
 KillMode=mixed
 TimeoutStopSec=60
 NoNewPrivileges=true
+$credential
 # Making films must not slow down what else the server does.
 Nice=5
 CPUWeight=50
@@ -964,7 +996,8 @@ uninstall() {
 	step "Uninstall"
 	info "Removes the service, the program, its Caddy site and its fail2ban rule."
 	info "Stays: your videos, and settings, logins and log of the program in the home of ${VC2_USER:-its user}"
-	info "(~/.config/videocatcher-v2, ~/.local/state/videocatcher-v2). Caddy and other programs run on."
+	info "(~/.config/videocatcher-v2, ~/.local/state/videocatcher-v2), and the key that opens the logins"
+	info "($SEAL_PATH). Caddy and other programs run on."
 	confirm "Uninstall VideoCatcher-v2?" n || exit 0
 	if [[ -z "$ROOT" ]]; then
 		systemctl disable --now "$HELPER_UNIT.path" "$PHONES_UNIT.path" >>"$LOG_FILE" 2>&1 || true
@@ -980,7 +1013,10 @@ uninstall() {
 		systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || true
 	fi
 	remove_caddy
-	rm -rf "$CONF_DIR"
+	if [[ -d "$CONF_DIR" ]]; then
+		find "$CONF_DIR" -mindepth 1 -maxdepth 1 ! -name "$SEAL_NAME.cred" -exec rm -rf {} +
+		rmdir "$CONF_DIR" 2>/dev/null || true # only when there was no key
+	fi
 	rm -f "$BIN" "$BIN.bak" "$MENU_ENTRY" "$MENU_ICON"
 	ok "VideoCatcher-v2 removed"
 	info "The ports 80 and 443 stay open in the firewall: other programs may need them."

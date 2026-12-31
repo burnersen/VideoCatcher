@@ -7,8 +7,8 @@ package main
 // The second step of the sign-in (signin.go), only when the user switches it
 // on: a code of six digits from an app on the phone (TOTP, RFC 6238, as
 // every authenticator app does it), or one of eight spare codes that each
-// work once. The secret of the app has to be kept readable, in signin.json
-// that only this user can open; the spare codes are kept as hashes.
+// work once. The secret of the app has to be read again at every sign-in, so
+// it is sealed (seal.go), never in plain text; the spare codes are hashes.
 //
 // Whoever has the server itself can always get in again: a new password at
 // its own page or with "videocatcher-v2 setup password" can switch the
@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math/big"
 	"net"
 	"net/http"
@@ -48,9 +49,9 @@ var (
 
 // secondStep is the part of signin.json for it; no secret: it is off.
 type secondStep struct {
-	Secret string   `json:"secret,omitempty"`
-	Last   int64    `json:"last,omitempty"`  // the step of the last code: each works once
-	Spare  []string `json:"spare,omitempty"` // hashes
+	Secret string   `json:"secret,omitempty"` // sealed; before beta 23 plain. An older program finds it on, and takes only spare codes
+	Last   int64    `json:"last,omitempty"`   // the step of the last code: each works once
+	Spare  []string `json:"spare,omitempty"`  // hashes
 }
 
 // totpCode is the code of one step of 30 seconds.
@@ -114,7 +115,8 @@ func (s *signIn) checkCode(code string) error {
 	if code = onlyDigits(code); code == "" {
 		return errNeedsCode
 	}
-	if step, ok := totpStepOf(second.Secret, code, s.now(), second.Last); ok {
+	secret, sealed := s.seal.open(second.Secret, secondWhat)
+	if step, ok := totpStepOf(string(secret), code, s.now(), second.Last); ok && sealed == nil {
 		second.Last = step
 		return s.saveLocked()
 	}
@@ -124,7 +126,37 @@ func (s *signIn) checkCode(code string) error {
 			return s.saveLocked()
 		}
 	}
-	return errWrongCode
+	// With another key (the server was moved) only the spare codes work.
+	return errors.Join(errWrongCode, sealed)
+}
+
+// secondWhat is what the sealed secret says it is.
+const secondWhat = "the key of the second step"
+
+// sealSecond seals a secret of before beta 23, or one that another holder of
+// the key sealed (a server that has its credential only now).
+func (s *signIn) sealSecond() (done bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.readLocked(); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			err = nil // no page for other devices
+		}
+		return false, err
+	}
+	if s.f.Second.Secret == "" {
+		return false, nil
+	}
+	secret, err := s.seal.open(s.f.Second.Secret, secondWhat)
+	if err != nil || s.seal.upToDate(s.f.Second.Secret) {
+		return false, err
+	}
+	sealed, err := s.seal.seal(secret, secondWhat)
+	if err != nil {
+		return false, err
+	}
+	s.f.Second.Secret = sealed
+	return true, s.saveLocked()
 }
 
 // secondState says whether it is on and how many spare codes are left.
@@ -201,7 +233,11 @@ func (s *signIn) switchOn(code string) (spare []string, err error) {
 	if !ok {
 		return nil, errWrongCode
 	}
-	s.f.Second, s.f.Sessions = secondStep{Secret: s.pending, Last: step, Spare: hashes}, map[string]int64{}
+	sealed, err := s.seal.seal([]byte(s.pending), secondWhat)
+	if err != nil {
+		return nil, err
+	}
+	s.f.Second, s.f.Sessions = secondStep{Secret: sealed, Last: step, Spare: hashes}, map[string]int64{}
 	s.pending = ""
 	return codes, s.saveLocked()
 }

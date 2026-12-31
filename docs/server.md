@@ -129,6 +129,18 @@ goes through the server, and while a phone is connected to it downloads take IPv
   *Transfer accounts* in Google Authenticator) or the text, at least 16 characters, only A to Z and 2 to 7. Handy for
   programs of your own; whoever knows it has the numbers of all of them, so never share it with your mail, bank or clouds.
 
+### What lies on the disk
+
+- **The password:** only as a hash (Argon2id), which nobody can turn back into the password. The spare codes too.
+- **The key of the second step and the kept logins of sites:** encrypted (since 1.0.0-beta.23). The setup makes a key once
+  and leaves it to systemd (`/etc/videocatcher-v2/seal.cred`, itself encrypted, only for root), which hands it to this
+  service alone. A copy of your home folder is of no use without it. What was kept before is encrypted at the first start.
+- **On another server** the key does not fit: sign in with a spare code (or set a new password with
+  `videocatcher-v2 setup password` and say that the app is gone), switch the second step on anew and add the logins again.
+- While a download waits or runs, the login it needs lies in a file of its own that only the user of the program can read,
+  because yt-dlp takes it only that way. It is deleted when the download ends.
+- Whoever is root on the server can read everything there, encrypted or not. That is so with every program.
+
 ### Forgotten the password, or the phone is gone
 
 Whoever can use the server itself gets in again. Videos and settings stay. The sign-in page says this too.

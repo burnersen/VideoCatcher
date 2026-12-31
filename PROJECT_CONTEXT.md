@@ -26,6 +26,7 @@ until this one has proved itself.
 - Updates of the program: a click on the page, or by itself with a tick (off at first); on a server through the setup.
 - The page looks and works like a download manager (table, tabs, toolbar; `list.js`, `settings.js`); what began first is always at the top, the newest finished one first below.
 - Own names, folders and extension IDs beside the first VideoCatcher.
+- Nothing secret in plain text on the disk (`seal.go`): the key of the second step and the kept logins are sealed.
 - A pre-release first, tested by the user on their machines, then 1.0.0.
 
 ## Must not change by accident
