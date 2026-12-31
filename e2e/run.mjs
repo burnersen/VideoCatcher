@@ -252,10 +252,13 @@ async function lostPage() {
   const link = `${site.A}/slow/movie.mp4`;
   await program.add(link);
   const mine = () => jobs().find((j) => j.url === link);
-  const until = async (ok, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (ok()) return true; return false; };
-  // "crowd" left films of this name: the page asks, and both are kept.
-  if (await until(() => mine() && (mine().status === "running" && mine().done > 0 || mine().there), 20000) && mine().there) await program.keepBoth(mine().id);
-  if (!await until(() => mine() && mine().status === "running", 20000)) return { name: "lost-page", ok: false, why: "does not start" };
+  const until = async (ok, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await ok()) return true; return false; };
+  // How far it is only the program knows: queue.json is written when a job
+  // changes its state, so there it stays at nothing loaded.
+  const now = async () => mine() && program.now(mine().id);
+  // "crowd" may have left films of this name: the page asks, and both are kept.
+  if (await until(async () => { const j = await now(); return j && (j.status === "running" && j.done > 0 || j.there); }, 20000) && (await now()).there) await program.keepBoth(mine().id);
+  if (!await until(async () => { const j = await now(); return j && j.status === "running"; }, 20000)) return { name: "lost-page", ok: false, why: "does not start" };
   await sleep(1500);
   await program.losePage();
   const went = mine().status === "running";
