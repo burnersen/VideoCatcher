@@ -189,7 +189,7 @@ async function one(c) {
       let how = "";
       if (tab && c.send === "record" && !j) {
         how = " " + JSON.stringify([await tab.recording().catch(String), await tab.inPage(`return { hidden: document.hidden, buttons: document.querySelectorAll("button").length,
-          videos: [...document.querySelectorAll("video")].map((v) => ({ at: v.currentTime, of: v.duration, paused: v.paused, ended: v.ended, rate: v.playbackRate, ready: v.readyState, error: v.error && v.error.message,
+          videos: [...document.querySelectorAll("video")].map((v) => ({ at: v.currentTime, of: v.duration, paused: v.paused, ended: v.ended, rate: v.playbackRate, ready: v.readyState, error: v.error && v.error.message, waits: v.dataset.waits,
             ranges: [...Array(v.buffered.length).keys()].map((i) => [v.buffered.start(i), v.buffered.end(i)]) })) };`).catch(String)]);
       }
       if (tab) await tab.close();
@@ -197,6 +197,8 @@ async function one(c) {
     }
     await sleep(300);
   }
+  // Where the picture waited, and how many seconds of film were loaded after it.
+  const waits = tab && c.send === "record" ? await tab.inPage("const v = document.querySelector('[data-waits]'); return v ? v.dataset.waits.trim() : '';").catch(() => "") : "";
   if (tab) await tab.close();
   if (c.live && j.status !== "done") console.log(program.logOf(j.id)); // what happened, seen without the files of the run
   if (j.status !== "done" || !j.files || j.files.length === 0) return fail(`${j.status}: ${(j.error || j.stage).split("\n")[0]} | ${(j.details || []).slice(-3).join(" | ").slice(0, 300)}`);
@@ -222,7 +224,7 @@ async function one(c) {
   if (c.within && took > c.within) wrong.push(`took ${took} s`);
   if (j.files.length > 1) wrong.push(j.files.length + " files");
   if (wrong.length) return fail(wrong.join(", ") + " " + path.basename(j.files[0]));
-  return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}` };
+  return { name: c.name, ok: true, why: `${f.seconds.toFixed(1)} s, ${f.height} lines${f.sound ? ", sound" : ""}, ${path.basename(j.files[0])}${waits ? ", waited at " + waits : ""}` };
 }
 
 // Every click in the extension starts the program once more, which hands its

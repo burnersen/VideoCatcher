@@ -253,7 +253,11 @@ export function cases(A, B) {
       html: () => player(`let last = 0; const v = video(); v.addEventListener("timeupdate", () => { if (!v.seeking) last = v.currentTime; });
         v.addEventListener("seeking", () => { if (Math.abs(v.currentTime - last) > 1) v.currentTime = last; }); go(() => follow(v, { count: 24, ahead: 30, quality: () => "high" }));`) },
     { name: "record-slow", what: "a slow site: the player gives up when the picture stops for want of parts", send: "record", sound: true, min: 95, max: 97, height: 360,
-      html: () => player(`let stopped = false; const v = video(); v.addEventListener("waiting", () => { stopped = stopped || (!v.seeking && v.currentTime > 9); });
+      // Firefox says "waiting" after a jump too, with seconds of film still
+      // loaded: only a picture with nothing after it has stopped for want of parts.
+      html: () => player(`let stopped = false; const v = video(); v.dataset.waits = "";
+        const left = () => { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.1 && v.buffered.end(i) >= v.currentTime) return v.buffered.end(i) - v.currentTime; return 0; };
+        v.addEventListener("waiting", () => { if (v.seeking || v.currentTime <= 9) return; v.dataset.waits += v.currentTime.toFixed(1) + "+" + left().toFixed(1) + " "; stopped = stopped || left() < 0.5; });
         go(() => follow(v, { count: 24, ahead: 30, quality: () => { if (stopped) throw new Error("no parts"); return "high"; }, slow: 1000 }));`) },
     // What happens in long recordings: the player hangs (at 48 s the first
     // time) and begins with a small picture after the page is loaded anew.
