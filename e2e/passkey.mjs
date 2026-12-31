@@ -51,7 +51,8 @@ try {
     await page.waitForTimeout(250);
   }
   const passkeys = async () => {
-    await page.waitForSelector("#link", { state: "attached" });
+    // The settings open only once the program has answered the page.
+    await page.waitForFunction(() => typeof ui !== "undefined" && ui.init && ui.remote);
     await page.evaluate(() => { ui.openSettings("account"); });
     await page.evaluate(() => { document.getElementById("passkey-box").open = true; });
     await page.waitForSelector("#passkey-form:not([hidden])");
