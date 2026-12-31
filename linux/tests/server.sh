@@ -81,6 +81,15 @@ for _ in $(seq 1 90); do
 done
 check "yt-dlp, FFmpeg and Deno are there" 3 "$(post call/Initial '[]' | jq '[.value.tools[] | select(.state == "ready")] | length')"
 
+echo "--- a kept login is never in plain text, and still there after a start"
+kept="$HOME/.local/state/videocatcher-v2/logins.json"
+post call/SaveLogins '["sid=very-private-value", "example.org"]' >/dev/null
+check "kept, sealed with the key of the service" "0 1" "$(grep -c very-private "$kept" || true) $(grep -c '"sealed":"sealed:service:' "$kept")"
+sudo systemctl restart videocatcher-v2
+for _ in $(seq 1 30); do [[ "$(post call/Logins '[]' | jq -r '.value[0].site')" == example.org ]] && break; sleep 1; done
+check "read again after a start" "example.org 1" "$(post call/Logins '[]' | jq -r '.value[0] | "\(.site) \(.cookies)"')"
+check "the key is only for root" "root 600" "$(sudo stat -c '%U %a' /etc/videocatcher-v2/seal.cred)"
+
 echo "--- a film only for somebody who is signed in, with the logins of Firefox"
 ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24:duration=5 -c:v libx264 -pix_fmt yuv420p "$work/film.mp4"
 profile="$HOME/.mozilla/firefox/abcd.default-release"
@@ -257,4 +266,5 @@ check "the program is gone" no "$(test -e /usr/local/bin/videocatcher-v2 && echo
 check "the other site still goes on" "the other program" "$(curl -sS "https://$other/")"
 check "the Caddyfile is as before" "$(cat "$work/Caddyfile")" "$(cat /etc/caddy/Caddyfile)"
 test -n "$(ls "$HOME/Filme von mir")"
+check "the key of the kept logins stays with them" seal.cred "$(sudo ls /etc/videocatcher-v2)"
 echo "all good"

@@ -120,14 +120,26 @@ goes through the server, and while a phone is connected to it downloads take IPv
 - **User name and password:** **Settings**, **Account and safety**, **Change user name and password**. Until you set a name there, every name is
   taken. The device in your hand stays signed in, every other one has to sign in again. A device stays signed in as
   long as you use it at least every 30 days.
-- **Second step (2FA), if you like:** **Settings**, **Account and safety**, **Second step when signing in (2FA)**, **Set up**. Scan the picture
-  with an authenticator app (Passwords on the iPhone, Google Authenticator, or any other for TOTP codes); on the phone
-  itself tap **Open in the app on this device**. Type the code it shows, and signing in asks for one from then on. Keep
-  the eight spare codes somewhere else than on the phone: each works once in place of a code.
-  **A key of your own:** to have one entry in the app for several of your programs, open **Choose the key myself** before
-  **Set up** and type one you made up, or the key (or its otpauth link) of the other program: at least 16 characters, only
-  A to Z and 2 to 7. Handy for programs of your own; whoever knows
-  the key has the codes of all of them, so never share it with your mail, bank or clouds.
+- **Second step (2FA), if you like:** **Settings**, **Account and safety**, **Second step when signing in (2FA)**, **Switch on**. Scan the
+  QR code with an authenticator app (Passwords on the iPhone, Google Authenticator, or any other for TOTP codes) or type
+  its text; on the phone itself tap **Open in the app on this device**. Confirm with the number the app shows, and signing
+  in asks for one from then on. Keep the eight spare codes somewhere else than on the phone: each works once in place of a code.
+  **A code of your own:** below the QR code, **Use my own QR code or text** takes the one you use in another program
+  already, so one entry in the app serves both: a picture of the QR code (a photo, a picture of the screen, or one entry of
+  *Transfer accounts* in Google Authenticator) or the text, at least 16 characters, only A to Z and 2 to 7. Handy for
+  programs of your own; whoever knows it has the numbers of all of them, so never share it with your mail, bank or clouds.
+
+### What lies on the disk
+
+- **The password:** only as a hash (Argon2id), which nobody can turn back into the password. The spare codes too.
+- **The key of the second step and the kept logins of sites:** encrypted (since 1.0.0-beta.23). The setup makes a key once
+  and leaves it to systemd (`/etc/videocatcher-v2/seal.cred`, itself encrypted, only for root), which hands it to this
+  service alone. A copy of your home folder is of no use without it. What was kept before is encrypted at the first start.
+- **On another server** the key does not fit: sign in with a spare code (or set a new password with
+  `videocatcher-v2 setup password` and say that the app is gone), switch the second step on anew and add the logins again.
+- While a download waits or runs, the login it needs lies in a file of its own that only the user of the program can read,
+  because yt-dlp takes it only that way. It is deleted when the download ends.
+- Whoever is root on the server can read everything there, encrypted or not. That is so with every program.
 
 ### Forgotten the password, or the phone is gone
 

@@ -7,7 +7,7 @@ package main
 // Logins of video sites for a computer without a browser of its own (a
 // server): the user hands over cookies on the page, in whatever form they
 // were copied (cookieformats.go). The cookies are
-// kept by site in the data folder, readable only by this user, never shown
+// kept by site in the data folder, sealed (seal.go), never shown
 // again and never logged. A download gets them in a file that goes with it,
 // unless it brings cookies of its own (the browser extension) or takes them
 // from a browser of this computer. yt-dlp sends each cookie only to the
@@ -33,7 +33,8 @@ import (
 
 const (
 	maxCookiesText = 2 << 20
-	loginsFormat   = 1
+	loginsFormat   = 2 // 1: before beta 23, in plain text
+	loginsWhat     = "the kept logins"
 	cookiesHead    = "# Netscape HTTP Cookie File\n# Written by " + displayName + " for one download. Like a password: keep it secret.\n"
 )
 
@@ -55,50 +56,102 @@ type LoginView struct {
 type loginStore struct {
 	mu   sync.Mutex
 	path string
+	seal sealer
 	dir  string // where the files for yt-dlp go
 }
 
 func newLoginStore(dataDir string) *loginStore {
-	return &loginStore{path: filepath.Join(dataDir, "logins.json"), dir: filepath.Join(dataDir, "cookies")}
+	return &loginStore{path: filepath.Join(dataDir, "logins.json"), seal: newSealer(dataDir), dir: filepath.Join(dataDir, "cookies")}
 }
 
 type loginsFile struct {
 	Format int              `json:"format"`
-	Sites  map[string]login `json:"sites"`
+	Sites  map[string]login `json:"sites,omitempty"`  // format 1
+	Sealed string           `json:"sealed,omitempty"` // format 2: the same map
 }
 
 func (s *loginStore) readLocked() (map[string]login, error) {
-	raw, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return map[string]login{}, nil
+	f, err := s.fileLocked()
+	if err != nil || f.Sealed == "" {
+		return f.Sites, err
 	}
+	raw, err := s.seal.open(f.Sealed, loginsWhat)
 	if err != nil {
 		return nil, err
 	}
-	var f loginsFile
-	if err := json.Unmarshal(raw, &f); err != nil {
+	sites := map[string]login{}
+	if err := json.Unmarshal(raw, &sites); err != nil {
 		return nil, fmt.Errorf("read %s: %w", s.path, err)
 	}
-	if f.Format != loginsFormat {
-		return nil, fmt.Errorf("%s has format %d", s.path, f.Format)
+	return sites, nil
+}
+
+func (s *loginStore) fileLocked() (f loginsFile, err error) {
+	none := loginsFile{Sites: map[string]login{}}
+	raw, err := os.ReadFile(s.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return none, nil
+	}
+	if err != nil {
+		return none, err
+	}
+	if err := json.Unmarshal(raw, &f); err != nil {
+		return none, fmt.Errorf("read %s: %w", s.path, err)
+	}
+	if f.Format != 1 && f.Format != loginsFormat {
+		return none, fmt.Errorf("%s has format %d", s.path, f.Format)
 	}
 	if f.Sites == nil {
 		f.Sites = map[string]login{}
 	}
-	return f.Sites, nil
+	return f, nil
+}
+
+// sealOld seals the logins of before beta 23, or those another holder of
+// the key sealed.
+func (s *loginStore) sealOld() (done bool, err error) {
+	s.mu.Lock()
+	f, err := s.fileLocked()
+	s.mu.Unlock()
+	if err != nil || len(f.Sites) == 0 && f.Sealed == "" {
+		return false, err
+	}
+	if _, err := s.seal.open(f.Sealed, loginsWhat); err != nil || s.seal.upToDate(f.Sealed) {
+		return false, err
+	}
+	return true, s.change(func(map[string]login) {})
 }
 
 func (s *loginStore) change(what func(map[string]login)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sites, err := s.readLocked()
+	lost := errors.Is(err, errSealed)
+	if lost {
+		sites, err = map[string]login{}, nil
+	}
 	if err != nil {
 		return err
 	}
 	what(sites)
-	raw, err := json.Marshal(loginsFile{loginsFormat, sites})
+	plain, err := json.Marshal(sites)
 	if err != nil {
 		return fmt.Errorf("encode logins: %w", err)
+	}
+	sealed, err := s.seal.seal(plain, loginsWhat)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(loginsFile{Format: loginsFormat, Sealed: sealed})
+	if err != nil {
+		return fmt.Errorf("encode logins: %w", err)
+	}
+	if lost {
+		// Nobody can read the old ones here. They stay beside, for the case
+		// that their key comes back.
+		if err := os.Rename(s.path, s.path+".bak"); err != nil {
+			return err
+		}
 	}
 	return writeFileAtomic(s.path, raw, 0o600)
 }
@@ -164,6 +217,10 @@ func (a *App) Logins() ([]LoginView, error) {
 	a.logins.mu.Lock()
 	sites, err := a.logins.readLocked()
 	a.logins.mu.Unlock()
+	if errors.Is(err, errSealed) { // of another computer or user: as if there were none
+		a.logger.Warn("the kept logins cannot be opened here", "err", err)
+		err = nil
+	}
 	if err != nil {
 		return nil, a.uiError(userError(err, "The logins could not be read", "The log file has the details."))
 	}

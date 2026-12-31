@@ -425,9 +425,10 @@
         <p id="second-text" class="hint-small"></p>
         <div id="second-scan">
           <img id="second-picture" class="qr" alt="" width="200" height="200">
-          <p><a id="second-link" class="as-button" data-i18n="second.link"></a></p>
-          <p class="hint-small"><span data-i18n="second.byHand"></span><br><code id="second-secret"></code>
+          <p class="second-key"><code id="second-secret"></code>
             <button id="second-copy" type="button" class="ghost small" data-i18n="second.copy"></button></p>
+          <p><a id="second-link" class="as-button" data-i18n="second.link"></a></p>
+          <p><button id="second-own-open" type="button" class="ghost"></button></p>
         </div>
         <div id="second-spare">
           <pre id="spare-list" class="spare"></pre>
@@ -437,20 +438,22 @@
           <label for="second-password" data-i18n="second.password"></label>
           <input id="second-password" type="password" autocomplete="current-password" maxlength="200">
         </div>
-        <details id="second-own-box">
-          <summary data-i18n="second.own"></summary>
-          <p class="hint-small" data-i18n="second.ownHint"></p>
+        <div id="second-own-box">
+          <p><button id="second-own-pick" type="button" class="ghost" data-i18n="second.ownPick"></button></p>
+          <input id="second-own-file" type="file" accept="image/*" hidden>
           <div class="opt">
-            <label for="second-own" data-i18n="second.ownKey"></label>
+            <label for="second-own" data-i18n="second.ownText"></label>
             <input id="second-own" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="600">
           </div>
+          <p class="hint-small" data-i18n="second.ownHint"></p>
           <p class="hint-small" data-i18n="second.ownMind"></p>
-        </details>
+        </div>
         <div id="second-code-box" class="opt">
-          <label for="second-code" data-i18n="second.code"></label>
+          <label id="second-code-label" for="second-code"></label>
           <input id="second-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="20">
         </div>
         <button id="second-go" type="submit"></button>
+        <button id="second-back" type="button" class="ghost" data-i18n="second.back"></button>
       </form>
       <p id="second-says" class="says" role="status"></p>
         </details>

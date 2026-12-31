@@ -903,30 +903,43 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     }
   }
 
-  // A key of one's own for the second step: sent only at the beginning, and
-  // the page then asks for its code.
+  // The second step: the QR code and its text at once, the user's own in its
+  // place if wanted, and both ways end with the number of the app.
   {
     const x = loadPage(backend());
     await x.docListeners.DOMContentLoaded();
     const asked = [];
     x.ui.askServer = async (_, what) => {
       asked.push(what);
-      if (what.what === "begin" && what.secret === "bad") return { ok: false, code: "badkey", why: "no key" };
-      return { ok: true, on: false, secret: "JBSWY3DPEHPK3PXP", link: "otpauth://x", picture: "<svg/>", codes: ["1"] };
+      if (what.secret === "bad") return { ok: false, code: "badkey", why: "no key" };
+      return { ok: true, on: false, secret: what.what === "own" && what.secret ? "MINE" : "MADE" + asked.length, link: "otpauth://x", picture: "<svg/>", codes: ["1"] };
     };
+    const go = () => x.ui.nextSecond({ preventDefault() {} });
+    const shown = (id) => !x.el(id).hidden;
     await x.ui.showSecond("off", {});
-    check("second step: a key of one's own can be given", !x.el("second-own-box").hidden);
+    check("second step: only the password at first", shown("second-password-box") && !shown("second-scan") && !shown("second-own-box") && !shown("second-back"));
+    await go();
+    check("second step: the QR code and its text at once", asked.at(-1).what === "begin" && shown("second-scan") && shown("second-code-box") && x.el("second-secret").textContent === "MADE 1" && x.el("second-own-open").textContent === x.t("second.own"));
+    x.el("second-own-open").click();
+    check("second step: a code of one's own can be given", shown("second-own-box") && !shown("second-scan") && !shown("second-code-box"));
     x.el("second-own").value = "bad";
-    await x.ui.nextSecond({ preventDefault() {} });
-    check("second step: a wrong key is said, and what was typed stays", x.el("second-says").textContent === "no key" && x.el("second-own").value === "bad");
-    x.el("second-own").value = " jbsw y3dp ehpk 3pxp ";
-    await x.ui.nextSecond({ preventDefault() {} });
-    check("second step: the key is sent, its code is asked for", asked.at(-1).secret === "jbsw y3dp ehpk 3pxp" && x.el("second-text").textContent === x.t("second.text.own") && x.el("second-own-box").hidden && x.el("second-own").value === "");
-    await x.ui.nextSecond({ preventDefault() {} });
-    check("second step: afterwards no key any more", asked.at(-1).what === "on" && asked.at(-1).secret === "");
-    await x.ui.showSecond("off", {});
-    await x.ui.nextSecond({ preventDefault() {} });
-    check("second step: without a key as before", asked.at(-1).secret === "" && x.el("second-text").textContent === x.t("second.text.scan", { n: undefined }));
+    await go();
+    check("second step: a wrong text is said, and what was typed stays", x.el("second-says").textContent === "no key" && x.el("second-own").value === "bad");
+    x.el("second-back").click();
+    check("second step: back to the one from before", shown("second-scan") && x.el("second-secret").textContent === "MADE 1");
+    x.el("second-own-open").click();
+    x.el("second-own").value = " my own ";
+    await go();
+    check("second step: the own one is taken, its number is asked for", asked.at(-1).secret === "my own" && asked.at(-1).was === "MADE1" && shown("second-scan") && shown("second-code-box") && x.el("second-text").textContent === x.t("second.text.taken") && x.el("second-secret").textContent === "MINE");
+    await x.el("second-own-open").click();
+    check("second step: a new one after all", asked.at(-1).what === "own" && asked.at(-1).was === "MINE" && !asked.at(-1).secret && x.el("second-text").textContent === x.t("second.text.scan"));
+    x.ui.smallPicture = async (f) => "small " + f;
+    x.el("second-own-file").files = ["photo"];
+    await x.ui.pickOwn();
+    check("second step: a picture is sent, too", asked.at(-1).picture === "small photo" && x.el("second-text").textContent === x.t("second.text.taken"));
+    x.el("second-code").value = "123456";
+    await go();
+    check("second step: on only with the number", asked.at(-1).what === "on" && asked.at(-1).code === "123456" && shown("second-spare"));
   }
 
   // A phone with the address of the server: made in the background, shown

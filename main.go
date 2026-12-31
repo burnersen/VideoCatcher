@@ -17,6 +17,7 @@
 //	signin.go    the page for other devices: password, sessions
 //	wireguard.go  phones with the address of the server, over WireGuard
 //	totp.go      its second step, a code from an app (only when switched on)
+//	ownkey.go    the user's own key for it, typed or from a QR code
 //	userscript.go  the button for Safari on an iPhone, made for this server
 //	extension.go  videos the extension of another device sends to this server
 //	watchdog.go  a service that does not answer any more starts again
@@ -27,6 +28,7 @@
 //	folders.go   choosing folders on the page
 //	filelinks.go finished videos on their way to the device with the page
 //	logins.go    cookies of sites, given by the user
+//	seal*.go     what the program must read again by itself is sealed on the disk
 //	cookieformats.go  the forms cookies are copied in
 //	joblogin.go  which login a run of yt-dlp gets, and the next one when the site wants another
 //	browserlogin.go  the logins of this computer's Firefox, for one run of yt-dlp
@@ -178,6 +180,13 @@ func serve(paths appPaths, logger *slog.Logger, args []string, service bool) err
 	key, err := randomKey()
 	if err != nil {
 		return err
+	}
+	for what, seal := range map[string]func() (bool, error){secondWhat: newSignIn(paths.DataDir).sealSecond, loginsWhat: app.logins.sealOld} {
+		if done, err := seal(); err != nil {
+			logger.Error("not sealed", "what", what, "err", err)
+		} else if done {
+			logger.Info("sealed now", "what", what)
+		}
 	}
 	if app.cfg.ServerAddress != "" {
 		app.signIn = newSignIn(paths.DataDir) // before the first page asks for it

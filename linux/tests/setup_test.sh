@@ -103,7 +103,26 @@ write_proxy_example apache >/dev/null
 check "Apache: the same" yes "$(yes_no grep -qF 'upgrade=websocket' "$PROXY_EXAMPLE_DIR/apache-$VC2_HOST.conf")"
 
 # --- the service -----------------------------------------------------------
+# The real one would make a key for this computer.
+systemd-creds() {
+	case "$1" in
+	encrypt) { echo "encrypted:"; cat; } >"${*: -1}" ;;
+	decrypt) grep -q '^encrypted:' "$3" ;;
+	esac
+}
 write_unit >/dev/null
+sealed="$(cat "$SEAL")"
+check "the key of the logins: 32 bytes, only for root" "32 600" "$(sed 1d "$SEAL" | base64 -d | wc -c) $(stat -c %a "$SEAL")"
+check "the service gets it" "LoadCredentialEncrypted=seal:/etc/videocatcher-v2/seal.cred" "$(grep ^LoadCredential "$UNIT")"
+write_unit >/dev/null
+check "it stays the same" yes "$(yes_no test "$sealed" = "$(cat "$SEAL")")"
+echo "of another server" >"$SEAL"
+write_unit >/dev/null 2>&1
+check "one of another server is kept beside, a new one made" "of another server yes" "$(cat "$SEAL.bak") $(yes_no grep -q '^encrypted:' "$SEAL")"
+systemd-creds() { return 1; }
+rm -f "$SEAL"
+write_unit >/dev/null 2>&1
+check "without systemd-creds the service starts too" "0 no" "$(grep -c ^LoadCredential "$UNIT") $(yes_no test -e "$SEAL")"
 check "the service runs as the user" "User=me" "$(grep ^User= "$UNIT")"
 check "the service starts as a service" "ExecStart=/usr/local/bin/videocatcher-v2 --service" "$(grep ^ExecStart= "$UNIT")"
 

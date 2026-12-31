@@ -12,6 +12,10 @@ Object.assign(ui, {
     on("password-form", "submit", (e) => this.changePassword(e));
     on("second-form", "submit", (e) => this.nextSecond(e));
     on("second-copy", "click", () => this.copyText(this.el("second-secret").textContent, this.el("second-copy")));
+    on("second-own-open", "click", () => (this.secondOffer.own ? this.takeOwn({}) : this.showSecond("own", this.secondOffer)));
+    on("second-back", "click", () => this.showSecond(this.secondStep === "own" ? "scan" : "", this.secondOffer));
+    on("second-own-pick", "click", () => this.el("second-own-file").click());
+    on("second-own-file", "change", () => this.pickOwn());
     on("spare-copy", "click", () => this.copyText(this.el("spare-list").textContent, this.el("spare-copy")));
     on("second-box", "toggle", () => { if (this.el("second-box").open && !this.secondStep) this.showSecond(); });
   },
@@ -30,6 +34,7 @@ Object.assign(ui, {
     for (const id of ["pw-old", "pw-new", "pw-again", "second-password", "second-code"]) this.el(id).value = "";
     for (const id of ["pw-says", "second-says"]) this.el(id).textContent = "";
     this.secondStep = "";
+    this.secondOffer = null;
     for (const id of ["password-box", "second-box"]) this.el(id).open = false;
   },
 
@@ -40,7 +45,7 @@ Object.assign(ui, {
       const r = await fetch(where, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) });
       const a = await r.json();
       if (r.ok) return Object.assign(a, { ok: true });
-      const key = { wrong: "pw.wrong", wait: "pw.wait", bad: "pw.bad", code: "second.needCode", badcode: "second.badCode", late: "second.late", badkey: "second.badKey" }[a.code];
+      const key = { wrong: "pw.wrong", wait: "pw.wait", bad: "pw.bad", code: "second.needCode", badcode: "second.badCode", late: "second.late", badkey: "second.badKey", noqr: "second.noQR", badqr: "second.badQR", manykeys: "second.manyKeys" }[a.code];
       return { ok: false, code: a.code, why: t(key || "pw.error", { n: a.seconds }) };
     } catch (_) {
       return { ok: false, why: t("pw.error") };
@@ -77,32 +82,41 @@ Object.assign(ui, {
     this.el("pw-go").disabled = false;
   },
 
-  // The second step goes: off, scan (picture and first code), codes (the
-  // spare ones, shown once); or on, and off again.
+  // The second step goes: off, scan (the QR code and its text, and the number
+  // of the app), codes (the spare ones, shown once); or on, and off again.
+  // From scan the user can put a QR code or text of their own in its place
+  // (own): one entry in the app then serves several programs.
   async showSecond(step, a) {
+    let why = "";
     if (!step) {
       a = await this.askServer("api/second", { what: "state" });
       step = a.ok ? (a.on ? "on" : "off") : "";
-      this.el("second-says").textContent = a.why || "";
+      why = a.why || "";
     }
+    this.el("second-says").textContent = why;
     this.secondStep = step;
+    this.secondOffer = step === "scan" || step === "own" ? a : null;
     const show = (id, on) => { this.el(id).hidden = !on; };
     show("second-form", !!step);
     show("second-scan", step === "scan");
     show("second-spare", step === "codes");
     show("second-password-box", step === "off" || step === "on");
     show("second-code-box", step === "scan" || step === "on");
-    show("second-own-box", step === "off");
+    show("second-own-box", step === "own");
+    show("second-back", step === "scan" || step === "own");
     this.el("second-password").required = step === "off" || step === "on";
     this.el("second-code").required = step === "scan" || step === "on";
+    this.el("second-own").required = step === "own";
     this.el("second-password").value = this.el("second-code").value = this.el("second-own").value = "";
-    this.el("second-text").textContent = step ? t("second.text." + (a.own ? "own" : step), { n: a.spare }) : "";
+    this.el("second-text").textContent = step ? t("second.text." + (step === "scan" && a.own ? "taken" : step), { n: a.spare }) : "";
     this.el("second-go").textContent = step ? t("second.go." + step) : "";
+    this.el("second-code-label").textContent = t(step === "scan" ? "second.number" : "second.code");
     if (step === "scan") {
       this.el("second-picture").src = "data:image/svg+xml," + encodeURIComponent(a.picture);
       this.el("second-picture").alt = t("second.picture");
       this.el("second-link").href = a.link;
       this.el("second-secret").textContent = a.secret.replace(/(.{4})(?=.)/g, "$1 ");
+      this.el("second-own-open").textContent = t(a.own ? "second.ownNot" : "second.own");
     }
     this.el("spare-list").textContent = step === "codes" ? a.codes.join("\n") : "";
   },
@@ -110,21 +124,62 @@ Object.assign(ui, {
   async nextSecond(e) {
     e.preventDefault();
     const step = this.secondStep;
-    const says = this.el("second-says");
-    says.textContent = "";
     if (step === "codes") return this.showSecond();
+    if (step === "own") return this.takeOwn({ secret: this.el("second-own").value.trim() });
     const what = { off: "begin", scan: "on", on: "off" }[step];
-    this.el("second-go").disabled = true;
-    // One key for several programs, so the app has one entry for all.
-    const own = what === "begin" ? this.el("second-own").value.trim() : "";
-    const a = await this.askServer("api/second", { what, password: this.el("second-password").value, code: this.el("second-code").value, secret: own });
-    if (own) a.own = true;
-    this.el("second-go").disabled = false;
-    if (a.code === "changed") return this.showSecond();
-    if (!a.ok) {
-      says.textContent = a.why;
-      return null;
+    const a = await this.askSecond({ what, password: this.el("second-password").value, code: this.el("second-code").value });
+    return a && this.showSecond({ begin: "scan", on: "codes", off: "off" }[what], a);
+  },
+
+  // askSecond sends one step; an answer that is no yes is said here.
+  async askSecond(what) {
+    const says = this.el("second-says");
+    const buttons = ["second-go", "second-own-open", "second-own-pick"].map((id) => this.el(id));
+    says.textContent = "";
+    for (const b of buttons) b.disabled = true;
+    const a = await this.askServer("api/second", what);
+    for (const b of buttons) b.disabled = false;
+    if (a.ok) return a;
+    if (a.code === "changed") this.showSecond();
+    else says.textContent = a.why;
+    return null;
+  },
+
+  // takeOwn puts the user's own text (secret) or QR code (picture) in the
+  // place of the one that is offered; nothing given has a new one made.
+  async takeOwn(own) {
+    const a = await this.askSecond({ what: "own", was: this.secondOffer.secret, ...own });
+    if (a) this.showSecond("scan", Object.assign(a, { own: !!(own.secret || own.picture) }));
+  },
+
+  async pickOwn() {
+    const input = this.el("second-own-file");
+    const file = input.files[0];
+    input.value = "";
+    if (!file) return;
+    let picture;
+    try {
+      picture = await this.smallPicture(file);
+    } catch (_) {
+      this.el("second-says").textContent = t("second.noPicture");
+      return;
     }
-    return this.showSecond({ begin: "scan", on: "codes", off: "off" }[what], a);
+    await this.takeOwn({ picture });
+  },
+
+  // smallPicture gives a picture as a JPEG of 1200 pixels at most, in base64.
+  async smallPicture(file) {
+    const img = new Image();
+    img.src = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+    await img.decode();
+    const by = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * by));
+    c.height = Math.max(1, Math.round(img.naturalHeight * by));
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff"; // where it is transparent
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
   },
 });

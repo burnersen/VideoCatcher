@@ -12,10 +12,12 @@ source code; the Go module cache (`go mod download`) has them all.
 | `github.com/burnersen/ShrinkForge/shrinkforge` (package `namen`) | GPL-3.0-only |
 | `github.com/coder/websocket` | ISC |
 | `github.com/godbus/dbus/v5` (Linux) | BSD-2-Clause |
+| `github.com/makiuchi-d/gozxing` | MIT |
 | `github.com/ulikunitz/xz` | BSD-3-Clause |
 | `golang.org/x/crypto` | BSD-3-Clause |
 | `golang.org/x/sys` | BSD-3-Clause |
 | `golang.org/x/term` | BSD-3-Clause |
+| `golang.org/x/text`, `golang.org/x/xerrors` | BSD-3-Clause |
 | `rsc.io/qr` | BSD-3-Clause |
 
 ## Programs VideoCatcher-v2 downloads

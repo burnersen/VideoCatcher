@@ -76,6 +76,7 @@ type signInFile struct {
 
 type signIn struct {
 	path   string
+	seal   sealer
 	mu     sync.Mutex
 	f      signInFile
 	stamp  time.Time // of the file as it was read, so a new password counts at once
@@ -92,7 +93,7 @@ type signIn struct {
 func signInPath(dataDir string) string { return filepath.Join(dataDir, "signin.json") }
 
 func newSignIn(dataDir string) *signIn {
-	s := &signIn{path: signInPath(dataDir), now: time.Now, brakes: map[string]*brake{}, all: newBrake(100), hash1: make(chan struct{}, 1)}
+	s := &signIn{path: signInPath(dataDir), seal: newSealer(dataDir), now: time.Now, brakes: map[string]*brake{}, all: newBrake(100), hash1: make(chan struct{}, 1)}
 	return s
 }
 
@@ -524,6 +525,9 @@ func (d *farDoor) knows(w http.ResponseWriter, r *http.Request, user, password s
 		writeJSON(w, status, map[string]string{"code": "code"})
 		return false
 	case errors.Is(err, errWrongCode):
+		if errors.Is(err, errSealed) {
+			d.a.logger.Error("the second step takes only spare codes", "err", err)
+		}
 		d.a.logger.Warn("sign-in refused client=" + client)
 		writeJSON(w, status, map[string]string{"code": "badcode"})
 		return false
