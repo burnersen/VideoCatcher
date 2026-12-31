@@ -127,4 +127,4 @@ Go through the checklists of `03` to `09` in the kit, at least: gofmt empty, vet
 
 ## The kit learns along
 
-If something comes up that helps other projects too (a bug that can come back, a good solution, a library with a good or bad result, a build trick, a better rule), add it to the kit right away, without asking, and tell the user afterwards in one sentence what went in. Append only, never reload whole files: `21-kit-learns.md` of the kit.
+If something comes up that helps other projects too (a bug that can come back, a good solution, a library with a good or bad result, a build trick, a better rule), add it to the kit right away, without asking, and tell the user afterwards in one sentence what went in. No pull request is merged and nothing released before that (kit `01`, A15): look back, search the kit, append what is missing. Append only, never reload whole files: `21-kit-learns.md` of the kit.
