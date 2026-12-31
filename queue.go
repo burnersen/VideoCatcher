@@ -131,6 +131,12 @@ type Job struct {
 	There     string `json:"there,omitempty"`
 	ThereSize int64  `json:"thereSize,omitempty"`
 	Over      string `json:"over,omitempty"`
+	// Own is set when There is another version of the film (versions.go):
+	// the file this job would write. The lines are those of the pictures,
+	// 0 when not known.
+	Own        string `json:"own,omitempty"`
+	OwnLines   int    `json:"ownLines,omitempty"`
+	ThereLines int    `json:"thereLines,omitempty"`
 	// ListMark is the checksum of a list built in memory (memlist.go). URL is
 	// then only the page of the player, the same for all of its videos.
 	ListMark string `json:"listMark,omitempty"`
@@ -678,6 +684,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	}
 	parts := partsWatch{skipping: j.SkipGaps}
 	placed, several := map[string]bool{}, j.Options.Playlist == "all" // place.go
+	videoID, film := "", filmFacts{}                                  // what the site says of the video that comes now
 	there := false                                                    // yt-dlp found the file finished and loaded nothing
 	runCtx, stopRun := context.WithCancel(ctx)                        // stopRun ends this run, not the job
 	defer stopRun()
@@ -706,9 +713,14 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 					placed[to] = true
 				}
 				return
+			case lineItem:
+				videoID = l.VideoID
+			case lineFilm:
+				film = l.Film
+				return
 			case lineName:
 				several = several || l.Count > 1
-				if !l.Unreadable && q.foundThere(id, l.Path, l.Count > 1) {
+				if !l.Unreadable && (q.foundThere(id, l.Path, l.Count > 1) || q.foundOther(runCtx, id, l.Path, videoID, l.Count > 1, film)) {
 					res.there = true
 					stopRun()
 					return
@@ -1367,7 +1379,7 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 	if r.there && ctx.Err() == nil {
 		// Its login stays, as with every job that waits.
 		j.Status, j.Stage, j.Resumable, j.Details = jobConfirm, "waiting for your OK", false, []string{}
-		q.logger.Info("the folder has a file of this name, asking", "id", id)
+		q.logger.Info("the video is there already, asking", "id", id, "otherVersion", j.Own != "")
 		q.saveLocked()
 		c := copyJob(j)
 		q.mu.Unlock()
@@ -1640,7 +1652,8 @@ func (q *queue) againLocked(j *Job) {
 	j.follow, j.before, j.RunName, j.Live, j.Missing = "", nil, "", false, 0
 	j.UseList, j.SkipGaps, j.CheckFormats, j.OtherBrowser, j.OtherAt, j.LoginAt = false, false, false, false, 0, 0
 	j.There, j.ThereSize, j.Over = "", 0, "" // asked anew
-	q.dropPartsLocked(j)                     // a new try starts clean
+	j.Own, j.OwnLines, j.ThereLines = "", 0, 0
+	q.dropPartsLocked(j) // a new try starts clean
 }
 
 // RetryFailed puts every failed job back into the line and says how many.

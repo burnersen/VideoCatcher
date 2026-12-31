@@ -318,7 +318,7 @@ func (c *checker) measure(ctx context.Context, j *Job, link, file string, oneFil
 	if len(res.Qualities) > 0 || !c.have("ffmpeg") {
 		return
 	}
-	if q, seconds := c.ffprobe(ctx, []string{"-i", file}); q.Height > 0 {
+	if q, seconds := measureFilm(ctx, c.r, c.ts, []string{"-i", file}); q.Height > 0 {
 		res.Qualities = []checkQuality{q}
 		if res.Duration == 0 && oneFile { // its start says how long all of it is
 			res.Duration = seconds
@@ -338,17 +338,18 @@ func (c *checker) measure(ctx context.Context, j *Job, link, file string, oneFil
 	if at.Referer != "" {
 		args = append(args, "-referer", at.Referer)
 	}
-	if q, seconds := c.ffprobe(ctx, append(args, "-i", link)); q.Height > 0 {
+	if q, seconds := measureFilm(ctx, c.r, c.ts, append(args, "-i", link)); q.Height > 0 {
 		res.Qualities = []checkQuality{q}
 		res.Duration = max(res.Duration, seconds)
 	}
 }
 
-func (c *checker) ffprobe(ctx context.Context, input []string) (checkQuality, float64) {
+// measureFilm says how large the picture is and how long the film.
+func measureFilm(ctx context.Context, r runner, ts toolSet, input []string) (checkQuality, float64) {
 	ctx, cancel := context.WithTimeout(ctx, checkMeasure)
 	defer cancel()
 	var text strings.Builder
-	err := c.r.Run(ctx, c.ts.FFprobe, append([]string{"-v", "quiet", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json"}, input...),
+	err := r.Run(ctx, ts.FFprobe, append([]string{"-v", "quiet", "-select_streams", "v:0", "-show_entries", "stream=width,height:format=duration", "-of", "json"}, input...),
 		func(isErr bool, line string) {
 			if !isErr {
 				text.WriteString(line)

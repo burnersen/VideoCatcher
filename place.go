@@ -116,6 +116,7 @@ func (q *queue) placeFilm(ctx context.Context, id, temp string, f readyFilm, sev
 	if to != "" {
 		j.writes = to // nobody else takes it meanwhile
 	}
+	c := copyJob(j)
 	q.mu.Unlock()
 	if to == "" {
 		return "", nil // the name is taken; takeFromTemp finds another
@@ -124,7 +125,13 @@ func (q *queue) placeFilm(ctx context.Context, id, temp string, f readyFilm, sev
 	if old != "" {
 		return to, placeOver(ctx, f.File, to, old)
 	}
-	return to, placeFile(ctx, f.File, to)
+	if err := placeFile(ctx, f.File, to); err != nil {
+		return to, err
+	}
+	if !several {
+		q.dropOther(c)
+	}
+	return to, nil
 }
 
 // freeForLocked is the path for a film nobody has yet, or "". A tidy name

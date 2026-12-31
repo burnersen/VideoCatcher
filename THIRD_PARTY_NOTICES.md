@@ -9,6 +9,7 @@ source code; the Go module cache (`go mod download`) has them all.
 | Library | License |
 |---|---|
 | `fyne.io/systray` (Linux) | Apache-2.0 |
+| `github.com/burnersen/ShrinkForge/shrinkforge` (package `namen`) | GPL-3.0-only |
 | `github.com/coder/websocket` | ISC |
 | `github.com/godbus/dbus/v5` (Linux) | BSD-2-Clause |
 | `github.com/ulikunitz/xz` | BSD-3-Clause |

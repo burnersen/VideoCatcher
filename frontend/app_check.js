@@ -760,6 +760,8 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     const html = x.ui.jobRow(asks);
     check("there already: the file and its size", html.includes("Film &lt;1&gt;.mp4</b> · 3") && !html.includes('data-action="confirm"'), html);
     check("there already: three answers", ["leave", "replace", "both"].every((a) => html.includes('data-action="there-' + a + '"')) && html.includes("Vorhandene behalten"));
+    const other = x.ui.jobRow(job({ id: "t2", status: "confirm", own: "/v/Film.mp4", there: "/v/Alt/Film.720p.mp4", thereSize: 1048576, thereLines: 720, ownLines: 1080 }));
+    check("another version: which one, where, and what the new one has", other.includes("anderen Fassung: <b>Alt/Film.720p.mp4</b> · 720p · 1") && other.includes("Die neue hat 1080p.") && other.includes('data-action="there-replace"'), other);
     x.ui.upsertJob(asks);
     const press = (action) => x.ui.onJobsClick({ target: { closest: (s) => (s.includes("data-action") ? { dataset: { action, id: "t1" }, closest: () => null } : null) } });
     await press("there-both");

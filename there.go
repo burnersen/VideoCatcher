@@ -64,13 +64,18 @@ func sameNamed(dir, base string, sound bool) (string, int64) {
 	return "", 0
 }
 
+// askable: not a live stream, not one of many, and not answered yet.
+func (j *Job) askable(several bool) bool {
+	return !several && !j.Live && j.Over == "" && j.Options.Playlist != "all"
+}
+
 // foundThere is asked before every video, with the file yt-dlp will write.
 // It says true when the user has to be asked first.
 func (q *queue) foundThere(id, file string, several bool) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	j := q.findLocked(id)
-	if j == nil || several || j.Live || j.Over != "" || j.Options.Playlist == "all" {
+	if j == nil || !j.askable(several) {
 		return false
 	}
 	dir, base, _ := splitName(file)
@@ -78,7 +83,7 @@ func (q *queue) foundThere(id, file string, several bool) bool {
 	if at == "" {
 		return false
 	}
-	j.There, j.ThereSize = at, size
+	j.There, j.ThereSize, j.ThereLines, j.Own, j.OwnLines = at, size, 0, "", 0
 	return true
 }
 
@@ -104,7 +109,11 @@ func (q *queue) AnswerThere(id, answer string) error {
 		}
 		// Until it is whole it has a name of its own in both cases, so
 		// yt-dlp never touches the file that is there.
-		dir, base, _ := splitName(j.There)
+		at := j.There
+		if j.Own != "" { // another version: the new film has a name of its own
+			at = j.Own
+		}
+		dir, base, _ := splitName(at)
 		j.Over, j.RunName = answer, q.numberedLocked(j, dir, base)
 		j.Status, j.Stage = jobWaiting, "waiting"
 		return true
@@ -114,7 +123,7 @@ func (q *queue) AnswerThere(id, answer string) error {
 // overwrites is where a film that replaces another one goes: its name with
 // the film's own ending. "" when it replaces none.
 func (j *Job) overwrites(dir, ext string) string {
-	if j.Over != overReplace || j.There == "" || filepath.Clean(filepath.Dir(j.There)) != filepath.Clean(dir) {
+	if j.Over != overReplace || j.There == "" || j.Own != "" || filepath.Clean(filepath.Dir(j.There)) != filepath.Clean(dir) {
 		return ""
 	}
 	_, base, _ := splitName(j.There)

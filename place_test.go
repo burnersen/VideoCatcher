@@ -285,6 +285,11 @@ func TestPlaceWithRealYtDlp(t *testing.T) {
 			t.Fatal(err)
 		}
 		for end := time.Now().Add(time.Minute); !isFinished(jobByID(q, j.ID).Status) && time.Now().Before(end); {
+			if jobByID(q, j.ID).There != "" && jobByID(q, j.ID).Over == "" { // the second one: the folder has its name
+				if err := q.AnswerThere(j.ID, overKeep); err != nil {
+					t.Fatal(err)
+				}
+			}
 			time.Sleep(50 * time.Millisecond)
 		}
 		got := jobByID(q, j.ID)

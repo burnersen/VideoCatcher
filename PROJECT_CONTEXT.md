@@ -9,7 +9,7 @@ until this one has proved itself.
 
 | | |
 |---|---|
-| Version | 1.0.0-beta.19 (for testing) |
+| Version | 1.0.0-beta.20 (for testing) |
 | Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
 | Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
 
