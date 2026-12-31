@@ -26,6 +26,7 @@ const (
 	progressTemplate = "VCPROG %(progress.status)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s|%(progress.eta)s|%(progress.fragment_index)s|%(progress.fragment_count)s|%(info.format_id)s"
 	postTemplate     = "VCPOST %(progress.status)s|%(progress.postprocessor)s"
 	itemTemplate     = "VCITEM %(playlist_index)s|%(n_entries)s|%(id)s|%(live_status)s|%(title)s"
+	filmTemplate     = "VCFILM %(duration)s|%(height)s"
 	nameTemplate     = "VCNAME %(n_entries)s|%(filename)s"
 	fileTemplate     = "VCFILE %(filepath)s"
 )
@@ -35,6 +36,7 @@ const (
 	lineProgress = "progress"
 	linePost     = "post"
 	lineItem     = "item"
+	lineFilm     = "film"
 	lineName     = "name"
 	lineFile     = "file"
 	lineReady    = "ready"
@@ -63,9 +65,10 @@ type ytdlpLine struct {
 	VideoID    string
 	Live       bool // item: a live stream, which ends when it ends
 	Title      string
-	Path       string // file; name: where the video will be, before it is loaded
-	Text       string // error, warning, other: the message without its prefix
-	Unreadable bool   // a marker line that did not have the expected fields
+	Film       filmFacts // film: before its name
+	Path       string    // file; name: where the video will be, before it is loaded
+	Text       string    // error, warning, other: the message without its prefix
+	Unreadable bool      // a marker line that did not have the expected fields
 }
 
 func parseLine(line string) ytdlpLine {
@@ -95,6 +98,9 @@ func parseLine(line string) ytdlpLine {
 			return ytdlpLine{Kind: lineItem, Unreadable: true, Text: line}
 		}
 		return ytdlpLine{Kind: lineItem, Index: num(f[0]), Count: num(f[1]), VideoID: na(f[2]), Live: f[3] == "is_live", Title: na(f[4])}
+	case "VCFILM":
+		seconds, lines, ok := strings.Cut(rest, "|")
+		return ytdlpLine{Kind: lineFilm, Film: filmFacts{Seconds: flt(seconds), Lines: int(num(lines))}, Unreadable: !ok, Text: line}
 	case "VCNAME":
 		n, file, ok := strings.Cut(rest, "|")
 		return ytdlpLine{Kind: lineName, Count: num(n), Path: file, Unreadable: !ok, Text: line}

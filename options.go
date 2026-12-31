@@ -342,7 +342,8 @@ func buildArgs(o DownloadOptions, link string, ts toolSet, have func(tool string
 		"--progress-template", "download:" + progressTemplate,
 		"--progress-template", "postprocess:" + postTemplate,
 		"--print", "before_dl:" + itemTemplate,
-		"--print", "before_dl:" + nameTemplate, // it can end the run (nameTaken, foundThere); by then a live stream is known
+		"--print", "before_dl:" + filmTemplate,
+		"--print", "before_dl:" + nameTemplate, // it can end the run (nameTaken, foundThere, foundOther); by then a live stream is known
 		"--print", "after_move:" + fileTemplate,
 		"--no-overwrites", // README promise: an existing file is never overwritten
 		"-P", o.OutputDir,

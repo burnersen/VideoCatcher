@@ -44,6 +44,8 @@
 //	check.go     can this video be loaded, and in which quality (asked by the extension)
 //	keep.go      a finished file from parts that were left behind (live streams)
 //	mend.go      repairs downloads with a fault of their own (package repair)
+//	there.go     a video the folder has already: the user is asked first
+//	versions.go  the same for a film that is there in another version
 //	place.go     a finished film goes into the download folder once, whole and named
 //	repairs.go   the dialog "Repair videos": the same for videos on the disk
 //	plugin.go    VideoCatcher-v2's own part of yt-dlp (plugin/)
