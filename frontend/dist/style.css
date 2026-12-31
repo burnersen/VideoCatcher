@@ -621,4 +621,8 @@ h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .phones .muted { flex: 1; }
 .phones:empty { display: none; }
 .spare { width: max-content; max-width: 100%; margin: 8px 0; padding: 10px 14px; border-radius: 6px; background: var(--soft); font-size: 16px; line-height: 1.6; }
+.second p { margin: 10px 0; }
+.second button { white-space: normal; text-align: left; }
+.second .as-button { color: inherit; text-decoration: none; }
+.second-key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 #second-secret { overflow-wrap: anywhere; user-select: all; }

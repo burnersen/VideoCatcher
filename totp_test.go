@@ -5,6 +5,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -76,13 +77,29 @@ func TestSecondStep(t *testing.T) {
 	if a, _ := ask(t, h, second, map[string]string{"what": "on", "code": "123456"}, 403); a.Code != "late" {
 		t.Errorf("a code before the secret: %+v", a)
 	}
-	// A key of one's own, however it is typed; a wrong one is refused.
+	// The user's own in the place of the one offered, typed or as a picture of
+	// its QR code; a wrong one, or from a page that does not show the one of
+	// now, changes nothing.
 	const own = "JBSWY3DPEHPK3PXP" // the one of every example, no secret
-	if a, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw, "secret": "123456"}, 400); a.Code != "badkey" {
-		t.Errorf("a wrong key of one's own: %+v", a)
+	was, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw}, 200)
+	picture := base64.StdEncoding.EncodeToString(photo(t, "otpauth://totp/Other:me?secret="+own+"&issuer=Other", 9, false))
+	other64 := base64.StdEncoding.EncodeToString(photo(t, "https://example.org", 9, false))
+	for _, c := range []struct{ was, secret, picture, says string }{
+		{was.Secret, "123456", "", "badkey"}, {was.Secret, "", "bm8gcGljdHVyZQ==", "noqr"}, {was.Secret, "", other64, "badqr"},
+		{"", own, "", "late"}, {own, own, "", "late"},
+	} {
+		if a, _ := ask(t, h, second, map[string]string{"what": "own", "was": c.was, "secret": c.secret, "picture": c.picture}, 400); a.Code != c.says {
+			t.Errorf("own key %+v: %+v", c, a)
+		}
 	}
-	if a, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw, "secret": "jbsw y3dp ehpk 3pxp"}, 200); a.Secret != own || !strings.Contains(a.Link, own) {
-		t.Errorf("a key of one's own: %+v", a)
+	for _, c := range []struct{ secret, picture string }{{"jbsw y3dp ehpk 3pxp", ""}, {"", picture}} {
+		if a, _ := ask(t, h, second, map[string]string{"what": "own", "was": was.Secret, "secret": c.secret, "picture": c.picture}, 200); a.Secret != own || !strings.Contains(a.Link, own) {
+			t.Fatalf("a key of one's own: %+v", a)
+		}
+		// And back to one the program makes.
+		if was, _ = ask(t, h, second, map[string]string{"what": "own", "was": own}, 200); len(was.Secret) != 32 {
+			t.Fatalf("a new one instead: %+v", was)
+		}
 	}
 	begun, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw}, 200)
 	if !strings.HasPrefix(begun.Link, "otpauth://totp/VideoCatcher-v2:videos.example.org?") || !strings.Contains(begun.Link, "secret="+begun.Secret) || !strings.HasPrefix(begun.Picture, "<svg") {

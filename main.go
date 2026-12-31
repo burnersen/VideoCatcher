@@ -17,6 +17,7 @@
 //	signin.go    the page for other devices: password, sessions
 //	wireguard.go  phones with the address of the server, over WireGuard
 //	totp.go      its second step, a code from an app (only when switched on)
+//	ownkey.go    the user's own key for it, typed or from a QR code
 //	userscript.go  the button for Safari on an iPhone, made for this server
 //	extension.go  videos the extension of another device sends to this server
 //	watchdog.go  a service that does not answer any more starts again
