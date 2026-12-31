@@ -76,6 +76,14 @@ func TestSecondStep(t *testing.T) {
 	if a, _ := ask(t, h, second, map[string]string{"what": "on", "code": "123456"}, 403); a.Code != "late" {
 		t.Errorf("a code before the secret: %+v", a)
 	}
+	// A key of one's own, however it is typed; a wrong one is refused.
+	const own = "JBSWY3DPEHPK3PXP" // the one of every example, no secret
+	if a, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw, "secret": "123456"}, 400); a.Code != "badkey" {
+		t.Errorf("a wrong key of one's own: %+v", a)
+	}
+	if a, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw, "secret": "jbsw y3dp ehpk 3pxp"}, 200); a.Secret != own || !strings.Contains(a.Link, own) {
+		t.Errorf("a key of one's own: %+v", a)
+	}
 	begun, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw}, 200)
 	if !strings.HasPrefix(begun.Link, "otpauth://totp/VideoCatcher-v2:videos.example.org?") || !strings.Contains(begun.Link, "secret="+begun.Secret) || !strings.HasPrefix(begun.Picture, "<svg") {
 		t.Errorf("%+v", begun)
@@ -243,5 +251,35 @@ func TestUserName(t *testing.T) {
 	// A new password in the terminal leaves the name.
 	if err := setPassword(a.paths.DataDir, "ein neues Wort", false); err != nil || newSignIn(a.paths.DataDir).userName() != "Jörg" {
 		t.Errorf("the name after a new password: %q %v", newSignIn(a.paths.DataDir).userName(), err)
+	}
+}
+
+// A key the user brings along: however it is written, the codes are those
+// of the other program; what gives other codes is refused.
+func TestOwnSecret(t *testing.T) {
+	const key = "JBSWY3DPEHPK3PXP"
+	for _, typed := range []string{key, " jbsw y3dp-ehpk 3pxp ", key + "====",
+		"otpauth://totp/Other:me?secret=" + key + "&issuer=Other",
+		"otpauth://totp/x?secret=" + strings.ToLower(key) + "&algorithm=SHA1&digits=6&period=30"} {
+		got, err := ownSecret(typed)
+		if err != nil || got != key {
+			t.Errorf("%q: %q %v", typed, got, err)
+		}
+	}
+	for _, typed := range []string{"", "123456", "JBSWY3DP", "JBSWY3DPEHPK3PX1", key + "A", "my own secret", strings.Repeat(key, 9),
+		"otpauth://hotp/x?secret=" + key, "otpauth://totp/x?secret=" + key + "&digits=8", "otpauth://totp/x?secret=" + key + "&period=60",
+		"otpauth://totp/x?secret=" + key + "&algorithm=SHA256", "otpauth://totp/x"} {
+		if got, err := ownSecret(typed); err != errBadSecret {
+			t.Errorf("%q was taken: %q %v", typed, got, err)
+		}
+	}
+	// 16 characters are enough for the whole way.
+	now := time.Unix(1_800_000_000, 0)
+	raw, err := totpSecrets.DecodeString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := totpStepOf(key, totpCode(raw, now.Unix()/totpStep), now, 0); !ok {
+		t.Fatal("its code is not taken")
 	}
 }

@@ -903,6 +903,32 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     }
   }
 
+  // A key of one's own for the second step: sent only at the beginning, and
+  // the page then asks for its code.
+  {
+    const x = loadPage(backend());
+    await x.docListeners.DOMContentLoaded();
+    const asked = [];
+    x.ui.askServer = async (_, what) => {
+      asked.push(what);
+      if (what.what === "begin" && what.secret === "bad") return { ok: false, code: "badkey", why: "no key" };
+      return { ok: true, on: false, secret: "JBSWY3DPEHPK3PXP", link: "otpauth://x", picture: "<svg/>", codes: ["1"] };
+    };
+    await x.ui.showSecond("off", {});
+    check("second step: a key of one's own can be given", !x.el("second-own-box").hidden);
+    x.el("second-own").value = "bad";
+    await x.ui.nextSecond({ preventDefault() {} });
+    check("second step: a wrong key is said, and what was typed stays", x.el("second-says").textContent === "no key" && x.el("second-own").value === "bad");
+    x.el("second-own").value = " jbsw y3dp ehpk 3pxp ";
+    await x.ui.nextSecond({ preventDefault() {} });
+    check("second step: the key is sent, its code is asked for", asked.at(-1).secret === "jbsw y3dp ehpk 3pxp" && x.el("second-text").textContent === x.t("second.text.own") && x.el("second-own-box").hidden && x.el("second-own").value === "");
+    await x.ui.nextSecond({ preventDefault() {} });
+    check("second step: afterwards no key any more", asked.at(-1).what === "on" && asked.at(-1).secret === "");
+    await x.ui.showSecond("off", {});
+    await x.ui.nextSecond({ preventDefault() {} });
+    check("second step: without a key as before", asked.at(-1).secret === "" && x.el("second-text").textContent === x.t("second.text.scan", { n: undefined }));
+  }
+
   // A phone with the address of the server: made in the background, shown
   // once, and forgotten by the page when it is closed.
   {

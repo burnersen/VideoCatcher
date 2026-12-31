@@ -124,6 +124,10 @@ goes through the server, and while a phone is connected to it downloads take IPv
   with an authenticator app (Passwords on the iPhone, Google Authenticator, or any other for TOTP codes); on the phone
   itself tap **Open in the app on this device**. Type the code it shows, and signing in asks for one from then on. Keep
   the eight spare codes somewhere else than on the phone: each works once in place of a code.
+  **A key of your own:** to have one entry in the app for several of your programs, open **Choose the key myself** before
+  **Set up** and type one you made up, or the key (or its otpauth link) of the other program: at least 16 characters, only
+  A to Z and 2 to 7. Handy for programs of your own; whoever knows
+  the key has the codes of all of them, so never share it with your mail, bank or clouds.
 
 ### Forgotten the password, or the phone is gone
 
