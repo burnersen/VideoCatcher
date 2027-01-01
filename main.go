@@ -16,6 +16,7 @@
 //	guard.go     who may use the page at this computer
 //	signin.go    the page for other devices: password, sessions
 //	gate.go      how wrong tries there are slowed down, and why nobody is shut out
+//	tally.go     what was tried at the sign-in, for a notice on the page
 //	wireguard.go  phones with the address of the server, over WireGuard
 //	passkeydoor.go  its passkeys (Face ID, Windows Hello); passkey.go checks them
 //	totp.go      its second step, a code from an app (only when switched on)

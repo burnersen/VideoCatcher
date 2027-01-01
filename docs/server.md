@@ -193,6 +193,9 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
 - Someone with a lot of patience gets about 2,900 tries a day for each connection. So choose a good password and switch
   2FA on. Whoever knows your password and guesses codes only makes the codes of the app slower for new devices, five
   minutes at most; spare codes, known devices and passkeys go on working. A code works only once.
+- The page tells you when somebody had the right password but not the code, signed in after many wrong tries, or tried
+  20 wrong passwords and more. It only tells, nobody is blocked. What was counted is in `signin-tries.json` in the data
+  folder (numbers and addresses, never a password), a month at most.
 - The secret of the second step is encrypted, the spare codes are kept as hashes.
 - A passkey counts only at this address, over HTTPS, once per try, and only when the device has seen its owner. Making one asks for the password, and with 2FA on for a code.
 - A download link for a device is made when you tap, is good for that one file, and for a limited time.

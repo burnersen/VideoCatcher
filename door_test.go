@@ -796,3 +796,49 @@ func TestAddList(t *testing.T) {
 		t.Errorf("outside: %+v", r)
 	}
 }
+
+// The page hears of tries to get in, from afar and at the server itself.
+func TestTriesOnThePage(t *testing.T) {
+	a, d, in := farTest(t)
+	now := time.Now()
+	d.in.now = func() time.Time { return now }
+	a.signIn = d.in
+	h := d.handler()
+	ask := in
+	ask.path, ask.body = "/api/tries", "{}"
+	if w := ask.to(h); w.Code != 401 {
+		t.Fatalf("without a sign-in: %d", w.Code)
+	}
+	wrong := in
+	wrong.body = `{"password":"falsch falsch"}`
+	wrong.header = map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "198.51.100.4"}
+	for range tallyShow {
+		if w := wrong.to(h); w.Code != 401 {
+			t.Fatalf("a wrong password: %d %s", w.Code, w.Body)
+		}
+		now = now.Add(gateMost)
+	}
+	ask.cookie = cookieOf(t, in.to(h))
+	var got struct {
+		Notice *TallyNotice `json:"notice"`
+		Second bool         `json:"second"`
+	}
+	read := func(w *httptest.ResponseRecorder) {
+		t.Helper()
+		got.Notice = nil
+		if err := json.Unmarshal(w.Body.Bytes(), &got); w.Code != 200 || err != nil {
+			t.Fatalf("%d %s: %v", w.Code, w.Body, err)
+		}
+	}
+	read(ask.to(h))
+	if got.Notice == nil || got.Notice.Wrong != tallyShow || got.Notice.Places != 1 || got.Notice.Own || got.Second {
+		t.Fatalf("the notice: %+v", got.Notice)
+	}
+	ask.body = fmt.Sprintf(`{"until":%d}`, got.Notice.Until)
+	if read(ask.to(h)); got.Notice != nil {
+		t.Errorf("closed, and still there: %+v", got.Notice)
+	}
+	if _, err := os.Stat(filepath.Join(a.paths.DataDir, "signin-tries.json")); err != nil {
+		t.Errorf("not kept: %v", err)
+	}
+}

@@ -24,6 +24,10 @@ const door = await openDoor(run);
 fs.writeFileSync(path.join(home, "VideoCatcher-v2.ini"), `downloadFolder = ${path.join(run, "videos")}\nlanguage = de\nbrowser = none\n${door.settings}`);
 const env = { ...process.env, HOME: run, VIDEOCATCHER_V2_HOME: home, VIDEOCATCHER_E2E: "1", DISPLAY: "", WAYLAND_DISPLAY: "", LC_ALL: "C.UTF-8", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
 door.setPassword(program, { env });
+// What strangers tried yesterday (tally.go): many passwords, and one of them was right.
+const tried = Math.floor(Date.now() / 1000) - 86400, tries = path.join(home, "data", "signin-tries.json");
+fs.writeFileSync(tries, JSON.stringify({ owner: { since: tried, last: tried + 600, tries: [
+  { line: "198.51.100.4", who: "owner", wrong: 40 }, { line: "192.0.2.77", who: "owner", wrong: 3, coded: 3, first: tried, last: tried + 600 }] } }));
 const child = spawn(program, ["--service"], { env, stdio: ["ignore", "ignore", "inherit"] });
 const browser = await chromium.launch();
 
@@ -61,6 +65,20 @@ try {
   await page.fill("#username", "ich");
   await page.fill("#password", password);
   await page.click("#go");
+
+  // The page says what was tried, and leads to the password; closed it stays closed.
+  await page.waitForSelector("#tries-banner.bad:not([hidden])");
+  assert.match(await page.textContent("#tries-banner"), /Jemand hatte das richtige Passwort, aber nicht den Code\. Zuletzt am .*20\d\d/);
+  await fits(page, "0-tries");
+  await page.click("#tries-account");
+  await page.waitForSelector("#settings[open] #password-box", { state: "attached" });
+  await page.evaluate(() => document.getElementById("settings").close());
+  await page.click("#tries-close");
+  await page.waitForSelector("#tries-banner", { state: "hidden" });
+  await page.reload();
+  await page.waitForFunction(() => typeof ui !== "undefined" && ui.init && ui.remote);
+  await page.waitForTimeout(500);
+  assert.ok(await page.isHidden("#tries-banner"), "the notice came back");
 
   // One is made: the password once more, then the face.
   await passkeys();

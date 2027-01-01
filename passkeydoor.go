@@ -187,6 +187,7 @@ func (d *farDoor) signInPasskey(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
+	d.in.tally.Right(LineOf(client), TallyOwner, true)
 	d.a.logger.Info("signed in with a passkey", "name", name, "client", client)
 	writeJSON(w, http.StatusOK, map[string]any{})
 }
