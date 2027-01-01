@@ -56,7 +56,7 @@
 - It never overwrites a file that is already in your download folder unless you choose **Replace**, and never writes outside the folder you chose.
 - It never leaves half downloads in your folder: unfinished parts live in VideoCatcher-v2's own folder. They are kept while a download is paused and removed when it ends, however it ends.
 - A link from a web page never starts a download by itself. It waits in the list until you click **Download**.
-- Your browser's logins (cookies, and logins a site keeps in request headers) are never saved in the list, the log or a command line. The files made with them for one download are deleted when that download ends.
+- Your browser's logins (cookies, and logins a site keeps in request headers) are never saved in the list, the log or a command line. The files made with them for one download are encrypted while it waits and deleted when it ends.
 - Nobody else on your network can open the page, unless you set up a server; then only with your password.
 - No telemetry, no account with us, no advertising.
 

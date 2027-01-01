@@ -29,7 +29,7 @@ curl -fLo videocatcher-v2 https://github.com/burnersen/videocatcher-v2/releases/
 
 It asks for the user, the folder for the videos, the host name and a password (at least 10 characters).
 Then it installs Caddy (HTTPS, with a free certificate of Let's Encrypt), a service that starts with the
-server and again after a crash, the firewall rules, and fail2ban against password guessing. What it did
+server and again after a crash, the firewall rules, and fail2ban for the SSH sign-in of the server. What it did
 is in `/var/log/videocatcher-v2-setup.log`.
 
 **Beside other programs:** Caddy tells the programs apart by their host names. VideoCatcher-v2 has a site
@@ -185,14 +185,21 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
 ## How it is protected
 
 - The program itself listens on `127.0.0.1` only. From outside there is only Caddy with HTTPS.
-- The password is kept as an Argon2id hash. Wrong ones slow down per address, and after 8 in 10 minutes
-  fail2ban blocks the address for an hour. Wrong codes of the second step count the same, and a code works only once.
+- The password is kept as an Argon2id hash. Nobody is ever shut out: wrong tries only cost time. The first few are
+  free, then each connection waits longer, half a minute at most, and the page goes on by itself. Whoever has the right
+  password gets in, however many wrong ones came before, and strangers elsewhere do not hold you up.
+- A device you signed in on before, and a passkey, have a way in of their own: wrong tries of others do not slow them
+  down, not even from the same Wi-Fi. A new password makes the devices of before strangers again, until they sign in.
+- Someone with a lot of patience gets about 2,900 tries a day for each connection. So choose a good password and switch
+  2FA on. Whoever knows your password and guesses codes only makes the codes of the app slower for new devices, five
+  minutes at most; spare codes, known devices and passkeys go on working. A code works only once.
 - The secret of the second step is encrypted, the spare codes are kept as hashes.
 - A passkey counts only at this address, over HTTPS, once per try, and only when the device has seen its owner. Making one asks for the password, and with 2FA on for a code.
 - A download link for a device is made when you tap, is good for that one file, and for a limited time.
 - The key of a phone for WireGuard is made when you connect it, shown once and written nowhere on the server. Making one
   needs the password again. The program itself asks root only for: look, add or remove the public key of a phone.
-- Logins of sites are files only the program's user can read. They never go back to a page.
+- Logins of sites are encrypted on the disk, also while a download waits. yt-dlp needs them in plain text: that file is
+  in the memory of the server only, for the time of the download. They never go back to a page.
 
 ## When something does not work
 

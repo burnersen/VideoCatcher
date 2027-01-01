@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -104,13 +106,26 @@ func (v visit) to(h http.Handler) *httptest.ResponseRecorder {
 	return w
 }
 
+// cookieOf is the cookie an answer brought; a device that signed in gets one
+// more, by which it is known later (knownOf).
 func cookieOf(t *testing.T, w *httptest.ResponseRecorder) string {
 	t.Helper()
-	c := w.Result().Cookies()
+	c := slices.DeleteFunc(w.Result().Cookies(), func(c *http.Cookie) bool { return c.Name == knownCookie })
 	if len(c) != 1 || !c[0].HttpOnly {
 		t.Fatalf("cookies: %v", c)
 	}
 	return c[0].Name + "=" + c[0].Value
+}
+
+func knownOf(t *testing.T, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	for _, c := range w.Result().Cookies() {
+		if c.Name == knownCookie && c.HttpOnly && c.Secure {
+			return c.Name + "=" + c.Value
+		}
+	}
+	t.Fatalf("no cookie of a known device: %v", w.Result().Cookies())
+	return ""
 }
 
 func TestLocalDoor(t *testing.T) {
@@ -341,30 +356,117 @@ func TestSignOutAndIdle(t *testing.T) {
 	}
 }
 
-// Guessing: four wrong tries are free, then one waits; others are not
-// locked out by it, and the log has the line fail2ban looks for.
-func TestSignInBrake(t *testing.T) {
+// What the user asked for: whoever has the right password gets in, however
+// many wrong ones came before, and nobody else can keep them out.
+func TestRightPasswordAlwaysGetsIn(t *testing.T) {
 	a, d, in := farTest(t)
 	var log bytes.Buffer
 	a.logger = slog.New(slog.NewTextHandler(&log, nil))
+	now := time.Now()
+	d.in.now = func() time.Time { return now }
 	h := d.handler()
-	wrong := in
-	wrong.body = `{"password":"geraten geraten"}`
-	for i := range 5 {
-		if w := wrong.to(h); w.Code != 401 {
-			t.Fatalf("try %d: %d", i+1, w.Code)
+	from := func(ip, cookie, body string) visit {
+		v := in
+		v.cookie, v.body = cookie, body
+		v.header = map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.77, " + ip} // the first is made up by the visitor
+		return v
+	}
+	const wrong, right, home = `{"password":"geraten geraten"}`, `{"password":"ein gutes Wort"}`, "203.0.113.9"
+	// send waits as the page does, and says how long.
+	send := func(v visit, code int) (w *httptest.ResponseRecorder, waited time.Duration) {
+		t.Helper()
+		for {
+			if w = v.to(h); w.Code != 429 {
+				break
+			}
+			var a struct{ Seconds int }
+			if err := json.Unmarshal(w.Body.Bytes(), &a); err != nil || a.Seconds < 1 {
+				t.Fatalf("%v %s", err, w.Body)
+			}
+			waited += time.Duration(a.Seconds) * time.Second
+			now = now.Add(time.Duration(a.Seconds) * time.Second)
+		}
+		if w.Code != code {
+			t.Fatalf("%d %s, want %d", w.Code, w.Body, code)
+		}
+		return w, waited
+	}
+
+	w, _ := send(from(home, "", right), 200)
+	known := knownOf(t, w)
+
+	// A hundred wrong ones from the same connection: then the right one is in.
+	for i := range 100 {
+		if _, waited := send(from(home, "", wrong), 401); i < 4 && waited > 0 || waited > 31*time.Second {
+			t.Fatalf("try %d waited %s", i+1, waited)
 		}
 	}
-	if w := in.to(h); w.Code != 429 || !strings.Contains(w.Body.String(), "seconds") {
-		t.Errorf("the sixth try: %d", w.Code)
+	if _, waited := send(from(home, known, right), 200); waited > 0 {
+		t.Errorf("a known device waited %s for others at its connection", waited)
 	}
-	if !strings.Contains(log.String(), `sign-in refused client=203.0.113.9`) {
-		t.Errorf("log: %s", log.String())
+	if _, waited := send(from("198.51.100.7", "", right), 200); waited > 0 {
+		t.Errorf("another connection waited %s", waited)
 	}
-	other := in
-	other.header = map[string]string{"X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.9, 198.51.100.7"} // the first is made up by the visitor
-	if w := other.to(h); w.Code != 200 {
-		t.Errorf("another device: %d", w.Code)
+	if _, waited := send(from(home, "", right), 200); waited > 31*time.Second {
+		t.Errorf("the right password waited %s", waited)
+	}
+	if _, waited := send(from(home, "", right), 200); waited > 0 {
+		t.Errorf("and once more %s", waited)
+	}
+
+	// An attack from many addresses keeps nobody out. (The hundred above count
+	// for it, so each of these takes a second.)
+	for i := range 4 {
+		send(from(fmt.Sprintf("10.1.0.%d", i), "", wrong), 401)
+	}
+	for what, v := range map[string]visit{"new": from("198.51.100.8", "", right), "known": from("198.51.100.9", known, right)} {
+		if _, waited := send(v, 200); waited > 0 {
+			t.Errorf("a %s device waited %s during the attack", what, waited)
+		}
+	}
+
+	// The rule for fail2ban of before beta 26 finds nothing here any more, in
+	// case the setup of the server is still the old one.
+	if text := log.String(); strings.Contains(text, "sign-in refused client=") || !strings.Contains(text, "wrong password at the sign-in") || !strings.Contains(text, "client="+home) {
+		t.Errorf("log: %.500s", text)
+	}
+	// A new password: the cookie of before is one of a stranger, and still in.
+	if err := setPassword(a.paths.DataDir, "ein anderes Wort", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(signInPath(a.paths.DataDir), now, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "/", nil)
+	r.Header.Set("Cookie", known)
+	if d.in.line(r, home).known {
+		t.Error("known by the old password")
+	}
+	send(from(home, known, `{"password":"ein anderes Wort"}`), 200)
+}
+
+// A device that signed in before there was the cookie gets it with the page,
+// once.
+func TestSignedInDeviceBecomesKnown(t *testing.T) {
+	_, d, in := farTest(t)
+	h := d.handler()
+	page := in
+	page.method, page.path, page.body, page.origin = "GET", "/", "", ""
+	if w := page.to(h); len(w.Result().Cookies()) != 0 {
+		t.Errorf("a stranger gets %v", w.Result().Cookies())
+	}
+	page.cookie = cookieOf(t, in.to(h))
+	known := knownOf(t, page.to(h))
+	page.cookie += "; " + known
+	if w := page.to(h); len(w.Result().Cookies()) != 0 {
+		t.Errorf("again: %v", w.Result().Cookies())
+	}
+	page.cookie = known
+	if w := page.to(h); w.Code != 401 {
+		t.Errorf("the cookie opens the page: %d", w.Code)
+	}
+	if raw, err := os.ReadFile(d.in.path); err != nil || !strings.Contains(string(raw), `"known":"sealed:`) {
+		t.Errorf("the key: %v %s", err, raw)
 	}
 }
 

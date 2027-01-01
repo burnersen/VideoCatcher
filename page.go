@@ -152,7 +152,7 @@ func (a *App) Probe(link, playlist, cookies string) (MediaInfo, error) {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 3*time.Minute)
 	defer cancel()
-	login := openBrowserLogin(cookies, filepath.Join(a.paths.DataDir, "cookies"), a.logger)
+	login := openBrowserLogin(cookies, a.queue.plain, a.logger)
 	defer login.close()
 	ask := ps
 	ask.Cookies = login.Spec

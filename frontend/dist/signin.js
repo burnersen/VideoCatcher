@@ -7,7 +7,7 @@
 
 const german = String(navigator.language || "").toLowerCase().startsWith("de");
 const words = german ? {
-  label0: "Benutzername", label: "Passwort", go: "Anmelden", wrong: "Benutzername oder Passwort stimmt nicht.", wait: "Zu viele Versuche. Bitte warte noch {n} Sekunden.",
+  label0: "Benutzername", label: "Passwort", go: "Anmelden", wrong: "Benutzername oder Passwort stimmt nicht.", wait: "Zu viele falsche Versuche. In {n} Sekunden geht es von selbst weiter.",
   none: "Auf dem Server ist noch kein Passwort gesetzt. Dort im Terminal: videocatcher-v2 password", error: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
   sent: "Nach dem Anmelden geht es mit deinem Video weiter.",
   label2: "Code aus der App oder ein Ersatzcode", code: "Noch der Code aus deiner Authenticator-App.", badcode: "Der Code stimmt nicht oder war schon benutzt. Warte auf den nächsten.",
@@ -18,7 +18,7 @@ const words = german ? {
     "Geh auf Einstellungen, dann auf „Benutzername und Passwort ändern“. Das alte Passwort brauchst du dort nicht, und der Name steht da.", "Ist auch das Handy mit den Codes weg, setz dort noch den Haken für den zweiten Schritt."],
   terminal: "Ohne Bildschirm geht es im Terminal des Servers: sudo videocatcher-v2 setup password",
 } : {
-  label0: "User name", label: "Password", go: "Sign in", wrong: "The user name or the password is not right.", wait: "Too many tries. Please wait {n} more seconds.",
+  label0: "User name", label: "Password", go: "Sign in", wrong: "The user name or the password is not right.", wait: "Too many wrong tries. It goes on by itself in {n} seconds.",
   none: "No password is set on the server yet. There, in a terminal: videocatcher-v2 password", error: "That did not work. Please try again in a moment.",
   sent: "After signing in it goes on with your video.",
   label2: "Code from the app, or a spare code", code: "Now the code from your authenticator app.", badcode: "The code is not right, or it was used already. Wait for the next one.",
@@ -48,7 +48,7 @@ async function wirePasskey(el) {
         location.reload(); // what stands behind the "#" stays
         return;
       }
-      if (!q.ok || a) why = (words[(a || q).code] || words.error).replace("{n}", String((a || q).seconds));
+      if (!q.ok || a) why = words[(a || q).code] || words.error;
     } catch (err) {
       why = words[err.message] || words.error;
     }
@@ -80,10 +80,40 @@ document.addEventListener("DOMContentLoaded", () => {
   el("passkey-hint").textContent = words.passkeyHint;
   wirePasskey(el);
   if (location.hash.length > 1) el("note").textContent = words.sent;
-  el("form").addEventListener("submit", async (e) => {
-    e.preventDefault();
+  // After wrong tries the program asks to wait, half a minute at most; then
+  // the page sends the same again by itself, until somebody types.
+  let timer = 0;
+  const stopWaiting = () => { clearInterval(timer); timer = 0; };
+  const wait = (seconds) => {
+    const until = Date.now() + seconds * 1000;
+    const typed = el("code").value;
+    const show = () => {
+      const left = Math.ceil((until - Date.now()) / 1000);
+      if (left > 0) {
+        el("error").textContent = words.wait.replace("{n}", String(left));
+        return;
+      }
+      stopWaiting();
+      if (typed && seconds > 15) { // a code of before is not good any more
+        el("code").value = "";
+        el("error").textContent = words.code;
+        el("error").className = "ask";
+        el("code").focus();
+        return;
+      }
+      send();
+    };
+    timer = setInterval(show, 250);
+    show();
+  };
+  for (const id of ["username", "password", "code"]) el(id).addEventListener("input", () => {
+    if (timer) el("error").textContent = "";
+    stopWaiting();
+  });
+  const send = async () => {
+    stopWaiting();
     el("go").disabled = true;
-    el("error").textContent = "";
+    el("error").textContent = el("error").className = "";
     let code = "error";
     let seconds = 0;
     try {
@@ -98,8 +128,12 @@ document.addEventListener("DOMContentLoaded", () => {
     } catch (_) {
       // stays "error"
     }
-    el("error").textContent = (words[code] || words.error).replace("{n}", String(seconds));
     el("go").disabled = false;
+    if (code === "wait") {
+      wait(seconds);
+      return;
+    }
+    el("error").textContent = words[code] || words.error;
     // The second step (totp.go) shows only after the right password.
     el("error").className = code === "code" ? "ask" : "";
     if (code === "code" || code === "badcode") {
@@ -110,5 +144,9 @@ document.addEventListener("DOMContentLoaded", () => {
     } else {
       el("password").select();
     }
+  };
+  el("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    send();
   });
 });

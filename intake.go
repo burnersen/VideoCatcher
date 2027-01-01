@@ -127,6 +127,7 @@ type intake struct {
 	cookies string                                      // cookie and header files for yt-dlp, one of each per job
 	keep    func(cookies string) (sites int, err error) // keeps a login (loginStore.save); nil for a check
 	logger  *slog.Logger
+	seal    *sealer // for the logins of downloads; nil: they are used at once (a check)
 	// peek reads the start of a part of a list (peekPart); nil: no look.
 	peek func(link, referer, userAgent string) []byte
 
@@ -280,7 +281,7 @@ func (in *intake) unpack(req *intakeRequest) {
 	ua, lang, headers := splitHeaders(req.Headers)
 	req.Headers, req.UserAgent, req.Language = nil, ua, lang
 	if len(headers) > 0 {
-		if req.HeaderFile, err = in.writeSecret("h-*.conf", headerConfig(headers)); err != nil {
+		if req.HeaderFile, err = in.writeLogin("h-*.conf", headerConfig(headers)); err != nil {
 			in.logger.Warn("request headers not used", "err", err) // the link still goes, only without them
 		}
 	}
@@ -363,7 +364,7 @@ func (in *intake) unpackLink(v videoLink) (otherLink, bool) {
 	}
 	var headers []header
 	if o.UserAgent, o.Language, headers = splitHeaders(v.Headers); len(headers) > 0 {
-		if o.headerFile, err = in.writeSecret("h-*.conf", headerConfig(headers)); err != nil {
+		if o.headerFile, err = in.writeLogin("h-*.conf", headerConfig(headers)); err != nil {
 			in.logger.Warn("request headers not used", "err", err) // the link still goes, only without them
 		}
 	}
@@ -382,11 +383,24 @@ func (in *intake) writeCookies(text string) (string, error) {
 	if !strings.HasPrefix(text, "# Netscape HTTP Cookie File") && !strings.HasPrefix(text, "# HTTP Cookie File") {
 		return "", errors.New("cookies are not in the Netscape format")
 	}
-	return in.writeSecret("c-*.txt", text)
+	return in.writeLogin("c-*.txt", text)
 }
 
-// writeSecret stores a login of one request (cookies, request headers) in
-// a new file of the cookie folder.
+// writeLogin stores cookies or request headers, sealed when they are for a
+// download: it may wait for days (secretfile.go).
+func (in *intake) writeLogin(pattern, text string) (string, error) {
+	if in.seal != nil {
+		sealed, err := in.seal.seal([]byte(text), loginFileWhat)
+		if err == nil {
+			text = sealed
+		} else {
+			in.logger.Error("a login is not sealed", "err", err) // the download still works
+		}
+	}
+	return in.writeSecret(pattern, text)
+}
+
+// writeSecret stores what a request brings in a new file of the cookie folder.
 func (in *intake) writeSecret(pattern, text string) (string, error) {
 	if err := os.MkdirAll(in.cookies, 0o700); err != nil {
 		return "", fmt.Errorf("create cookie folder: %w", err)

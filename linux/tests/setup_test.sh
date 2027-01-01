@@ -8,8 +8,7 @@
 #
 #   bash linux/tests/setup_test.sh
 #
-# With caddy and fail2ban installed it also checks the Caddyfile with Caddy
-# and the fail2ban filter against a log line of the program. The whole setup
+# With caddy installed it also checks the Caddyfile with Caddy. The whole setup
 # runs in linux/tests/server.sh, on a computer to throw away.
 
 set -uo pipefail
@@ -111,6 +110,7 @@ systemd-creds() {
 	esac
 }
 write_unit >/dev/null
+check "the service has a folder in memory for logins" "RuntimeDirectory=videocatcher-v2 RuntimeDirectoryMode=0700" "$(grep ^RuntimeDirectory "$UNIT" | paste -sd' ')"
 sealed="$(cat "$SEAL")"
 check "the key of the logins: 32 bytes, only for root" "32 600" "$(sed 1d "$SEAL" | base64 -d | wc -c) $(stat -c %a "$SEAL")"
 check "the service gets it" "LoadCredentialEncrypted=seal:/etc/videocatcher-v2/seal.cred" "$(grep ^LoadCredential "$UNIT")"
@@ -213,13 +213,13 @@ check "phones: watches the request of the program" "PathExists=/var/lib/videocat
 failures=$?
 
 # --- fail2ban --------------------------------------------------------------
-setup_fail2ban >/dev/null
-check "fail2ban reads the log of the program" "logpath  = /home/me/.local/state/videocatcher-v2/videocatcher-v2.log" "$(grep ^logpath "$F2B_JAIL")"
-if command -v fail2ban-regex >/dev/null; then
-	now="$(date -u +%Y-%m-%dT%H:%M:%S)"
-	printf 'time=%s.123Z level=WARN msg="sign-in refused client=203.0.113.9"\ntime=%s.123Z level=INFO msg="signed in" client=203.0.113.9\ntime=%s.5Z level=WARN msg="sign-in refused client=2001:db8::1"\n' "$now" "$now" "$now" >"$ROOT/log"
-	check "fail2ban counts wrong passwords only" 2 "$(fail2ban-regex "$ROOT/log" "$F2B_FILTER" 2>/dev/null | sed -n 's/^Failregex: \([0-9]*\) total/\1/p')"
-fi
+# The rule of before beta 26 shut out who knew the password: an update takes
+# it away, and nothing of others.
+touch "$F2B_JAIL" "$F2B_FILTER" "$(dirname "$F2B_JAIL")/defaults-debian.conf"
+drop_fail2ban_rule >/dev/null
+check "fail2ban: our rule is gone" "defaults-debian.conf" "$(ls "$(dirname "$F2B_JAIL")" "$(dirname "$F2B_FILTER")" | grep conf)"
+drop_fail2ban_rule >/dev/null
+check "fail2ban: an update and a setup do it" "2" "$(declare -f finish_update protect_ssh | grep -c drop_fail2ban_rule)"
 
 if ((failures)); then
 	printf '\n%d checks failed\n' "$failures"

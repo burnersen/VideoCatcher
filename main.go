@@ -15,6 +15,7 @@
 //	server.go    the local page: which methods it may call, its files
 //	guard.go     who may use the page at this computer
 //	signin.go    the page for other devices: password, sessions
+//	gate.go      how wrong tries there are slowed down, and why nobody is shut out
 //	wireguard.go  phones with the address of the server, over WireGuard
 //	passkeydoor.go  its passkeys (Face ID, Windows Hello); passkey.go checks them
 //	totp.go      its second step, a code from an app (only when switched on)
@@ -30,6 +31,8 @@
 //	filelinks.go finished videos on their way to the device with the page
 //	logins.go    cookies of sites, given by the user
 //	seal*.go     what the program must read again by itself is sealed on the disk
+//	secretfile.go  the logins of one download: sealed while it waits, plain while it runs
+//	ramdir.go    a folder in memory for these plain copies
 //	cookieformats.go  the forms cookies are copied in
 //	joblogin.go  which login a run of yt-dlp gets, and the next one when the site wants another
 //	browserlogin.go  the logins of this computer's Firefox, for one run of yt-dlp

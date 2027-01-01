@@ -520,7 +520,12 @@ func runNativeHost(paths appPaths, stdin io.Reader, stdout io.Writer) int {
 		logger.Warn("checks run without the plugin", "err", err)
 	}
 	checks := newChecker(execRunner{}, ts, func(tool string) bool { return fileExists(filepath.Join(ts.Dir, exeName(tool))) }, paths.DataDir, logger)
-	checks.logins = newLoginStore(paths.DataDir).fileFor
+	logins := newLoginStore(paths.DataDir)
+	if ram := RamFolder(appID, paths.DataDir); ram != "" {
+		checks.ram = filepath.Join(ram, "check")
+		logins.dirs = append(plainDirs{checks.ram}, logins.dirs...)
+	}
+	checks.logins = logins.fileFor
 	h := &nativeHost{
 		checks: checks,
 		config: func() DownloadOptions { return peekConfig(paths.ConfigFile).Defaults },

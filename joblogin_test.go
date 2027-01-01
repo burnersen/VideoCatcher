@@ -38,7 +38,7 @@ func TestEveryLoginIsTried(t *testing.T) {
 	var got []string
 	for {
 		jp := jobPaths{Cookies: own}
-		l, _ := j.openLogin(&jp, "", a.logins.fileFor, a.queue.cookieDir, slog.New(slog.DiscardHandler))
+		l, _ := j.openLogin(&jp, "", a.logins.fileFor, plainDirs{a.queue.cookieDir}, slog.New(slog.DiscardHandler))
 		switch {
 		case jp.Browser != "":
 			got = append(got, "browser")

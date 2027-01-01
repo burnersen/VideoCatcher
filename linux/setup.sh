@@ -471,7 +471,6 @@ write_settings_of_program() {
 		downloadFolder="$VC2_FOLDER" serverFolder="$VC2_FOLDER" >>"$LOG_FILE" 2>&1 || die "The settings could not be written. Details: $LOG_FILE"
 	# The service starts by itself: not a second time with the desktop.
 	rm -f "$USER_AUTOSTART"
-	# fail2ban wants the log to be there.
 	as_user mkdir -p "$(dirname "$USER_LOG")"
 	as_user touch "$USER_LOG"
 }
@@ -524,6 +523,10 @@ KillMode=mixed
 TimeoutStopSec=60
 NoNewPrivileges=true
 $credential
+# A folder in memory only (/run): logins yt-dlp has to read as a file never
+# reach the disk (ramdir.go).
+RuntimeDirectory=${UNIT_NAME%.service}
+RuntimeDirectoryMode=0700
 # Making films must not slow down what else the server does.
 Nice=5
 CPUWeight=50
@@ -766,35 +769,27 @@ setup_firewall() {
 	ok "Firewall active"
 }
 
-write_fail2ban_filter() {
-	cat >"$F2B_FILTER" <<'EOF'
-# Managed by VideoCatcher-v2
-# Counts wrong passwords in the log of the program (signin.go).
-[Definition]
-failregex = level=WARN msg="sign-in refused client=<HOST>"
-datepattern = ^time=%%Y-%%m-%%dT%%H:%%M:%%S
-EOF
+# Up to beta 25 fail2ban shut an address out after 8 wrong passwords, and with
+# it everybody behind that router who knew the right one. The program slows
+# wrong tries down itself (gate.go). fail2ban stays for SSH.
+drop_fail2ban_rule() {
+	[[ -e "$F2B_JAIL" || -e "$F2B_FILTER" ]] || return 0
+	rm -f "$F2B_JAIL" "$F2B_FILTER"
+	[[ -n "$ROOT" ]] && return 0
+	# The restart takes the jail and its blocks away at once.
+	systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || warn "fail2ban did not start again. See: journalctl -u fail2ban"
+	ok "Wrong passwords at the page no longer block an address; the program slows them down itself"
 }
 
-setup_fail2ban() {
-	step "Protection against password guessing (fail2ban)"
-	write_fail2ban_filter
-	cat >"$F2B_JAIL" <<EOF
-$MARKER
-[videocatcher-v2]
-enabled  = true
-port     = http,https
-filter   = videocatcher-v2
-backend  = auto
-logpath  = ${USER_LOG#"$ROOT"}
-maxretry = 8
-findtime = 10m
-bantime  = 1h
-EOF
+protect_ssh() {
+	step "Protection of SSH (fail2ban)"
+	drop_fail2ban_rule
 	[[ -n "$ROOT" ]] && return
-	systemctl enable fail2ban >>"$LOG_FILE" 2>&1
-	systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || die "fail2ban did not accept the rules. See: journalctl -u fail2ban"
-	ok "8 refused sign-ins within 10 minutes block an address for 1 hour"
+	if systemctl enable --now fail2ban >>"$LOG_FILE" 2>&1 && fail2ban-client status sshd >>"$LOG_FILE" 2>&1; then
+		ok "fail2ban watches the SSH sign-in of this server"
+	else
+		info "fail2ban does not watch SSH here. The page of the program does not need it."
+	fi
 }
 
 # ==========================================================================
@@ -850,7 +845,7 @@ setup() {
 	install_program
 	choose_password
 	write_settings_of_program
-	setup_fail2ban
+	protect_ssh
 	install_update_helper
 	install_phones_helper
 	write_unit
@@ -893,6 +888,7 @@ update() {
 
 finish_update() {
 	need_setup
+	drop_fail2ban_rule
 	install_update_helper
 	install_phones_helper
 	write_unit
@@ -987,7 +983,6 @@ status() {
 	printf 'Videos:    %s\n' "$VC2_FOLDER"
 	printf 'Address:   https://%s/ (%s)\n' "$VC2_HOST" "$VC2_WEB"
 	if [[ "$VC2_WEB" == caddy ]]; then printf 'Caddy:     %s\n' "$(systemctl is-active caddy 2>/dev/null || true)"; fi
-	printf 'fail2ban:  %s\n' "$(fail2ban-client status videocatcher-v2 2>/dev/null | awk -F: '/Currently banned/ {gsub(/[ \t]/, "", $2); print $2 " blocked"}' || true)"
 	if [[ -f "$PHONES_CONF" ]]; then printf 'Phones:    %s, WireGuard %s\n' "$(phones_list | wc -l)" "$(systemctl is-active "wg-quick@$PHONES_IF" 2>/dev/null || true)"; fi
 	printf 'Log:       %s\n' "$USER_LOG"
 }
@@ -995,7 +990,7 @@ status() {
 uninstall() {
 	load_settings
 	step "Uninstall"
-	info "Removes the service, the program, its Caddy site and its fail2ban rule."
+	info "Removes the service, the program and its Caddy site."
 	info "Stays: your videos, and settings, logins and log of the program in the home of ${VC2_USER:-its user}"
 	info "(~/.config/videocatcher-v2, ~/.local/state/videocatcher-v2), and the key that opens the logins"
 	info "($SEAL_PATH). Caddy and other programs run on."
@@ -1008,10 +1003,10 @@ uninstall() {
 		"$(dirname "$UNIT")/$PHONES_UNIT.path" "$(dirname "$UNIT")/$PHONES_UNIT.service"
 	phones_off >>"$LOG_FILE" 2>&1
 	rm -rf "$HELPER_DIR"
-	rm -f "$UNIT" "$F2B_FILTER" "$F2B_JAIL"
+	rm -f "$UNIT"
+	drop_fail2ban_rule
 	if [[ -z "$ROOT" ]]; then
 		systemctl daemon-reload || true
-		systemctl reload-or-restart fail2ban >>"$LOG_FILE" 2>&1 || true
 	fi
 	remove_caddy
 	if [[ -d "$CONF_DIR" ]]; then

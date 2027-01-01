@@ -160,7 +160,9 @@ The file holds, in version 1:
 
 **Cookies** are logins. VideoCatcher-v2 writes them into a file of its own for
 exactly one download (`%LOCALAPPDATA%\VideoCatcher-v2\cookies\`, a folder only
-your user can read), passes the file to yt-dlp and deletes it when the
+your user can read), encrypted since 1.0.0-beta.26. While yt-dlp runs it gets a
+plain copy, in memory where the system has a folder for that (a Linux server,
+most Linux desktops). Both are deleted when the
 download ends, however it ends. They never go into the log, the download list
 or a command line. Leftover files from a crash are deleted after a day.
 

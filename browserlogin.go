@@ -41,8 +41,8 @@ type browserLogin struct {
 }
 
 // openBrowserLogin makes the logins of the chosen browser ready for one run
-// of yt-dlp; the copy goes below dir. close removes it.
-func openBrowserLogin(choice, dir string, logger *slog.Logger) browserLogin {
+// of yt-dlp; the copy goes below one of dirs. close removes it.
+func openBrowserLogin(choice string, dirs plainDirs, logger *slog.Logger) browserLogin {
 	plain := browserLogin{Spec: choice}
 	if choice != "firefox" {
 		return plain
@@ -51,9 +51,14 @@ func openBrowserLogin(choice, dir string, logger *slog.Logger) browserLogin {
 	if profile == "" {
 		return plain // yt-dlp says so, in its own words (ytdlp_errors.go)
 	}
-	l, err := copyFirefoxLogin(profile, dir)
+	var l browserLogin
+	err := dirs.make(logger, func(dir string) (err error) {
+		if l, err = copyFirefoxLogin(profile, dir); err != nil {
+			l.close()
+		}
+		return err
+	})
 	if err != nil {
-		l.close()
 		logger.Warn("Firefox's logins not copied, yt-dlp reads them itself", "err", err)
 		return plain
 	}

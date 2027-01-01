@@ -37,7 +37,7 @@ func (l *runLogin) close() {
 
 // openLogin puts the login of the next run into jp, whose Cookies are those
 // the job brought itself, or "". It returns the User-Agent to use.
-func (j *Job) openLogin(jp *jobPaths, userAgent string, kept keptLogin, dir string, logger *slog.Logger) (l runLogin, agent string) {
+func (j *Job) openLogin(jp *jobPaths, userAgent string, kept keptLogin, dirs plainDirs, logger *slog.Logger) (l runLogin, agent string) {
 	var ways []string
 	if jp.Cookies != "" {
 		ways = append(ways, "own")
@@ -61,7 +61,7 @@ func (j *Job) openLogin(jp *jobPaths, userAgent string, kept keptLogin, dir stri
 	}
 	switch ways[min(max(j.LoginAt, 0), len(ways)-1)] {
 	case "browser":
-		login := openBrowserLogin(j.Options.Cookies, dir, logger)
+		login := openBrowserLogin(j.Options.Cookies, dirs, logger)
 		l.drop = append(l.drop, login.close)
 		jp.Cookies, jp.Browser = login.File, login.Spec
 	case "kept":

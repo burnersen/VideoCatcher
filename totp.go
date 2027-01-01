@@ -38,6 +38,7 @@ import (
 const (
 	totpStep    = 30 // seconds a code is valid
 	spareCodes  = 8
+	spareDigits = 12
 	pendingTime = 15 * time.Minute // to scan the picture and type the first code
 )
 
@@ -237,7 +238,7 @@ func (s *signIn) switchOn(code string) (spare []string, err error) {
 	if err != nil {
 		return nil, err
 	}
-	s.f.Second, s.f.Sessions = secondStep{Secret: sealed, Last: step, Spare: hashes}, map[string]int64{}
+	s.f.Second, s.f.Sessions, s.f.Known = secondStep{Secret: sealed, Last: step, Spare: hashes}, map[string]int64{}, ""
 	s.pending = ""
 	return codes, s.saveLocked()
 }
