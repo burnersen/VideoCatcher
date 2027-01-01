@@ -229,7 +229,9 @@ type queue struct {
 	tempRoot  string // parts of unfinished downloads
 	recRoot   string // recordings from the browser (nativehost.go writes them)
 	cookieDir string // cookie files from the extension (intake.go writes them)
-	file      string // queue.json
+	seal      sealer
+	plain     plainDirs // for the plain copies of logins while yt-dlp runs (secretfile.go)
+	file      string    // queue.json
 	logger    *slog.Logger
 	onChange  func(Job)     // the window; may be nil
 	proxy     func() string // the relay for the speed limit (speed.go); may be nil
@@ -255,6 +257,7 @@ type queue struct {
 
 func newQueue(r runner, ts toolSet, have func(string) bool, dataDir string, logger *slog.Logger) *queue {
 	return &queue{r: r, ts: ts, have: have, logger: logger, parallel: 2, delays: retryDelays,
+		seal: newSealer(dataDir), plain: plainDirs{filepath.Join(dataDir, "cookies")},
 		tempRoot: filepath.Join(dataDir, "partial"), recRoot: recordingsDir(dataDir), cookieDir: filepath.Join(dataDir, "cookies"),
 		file: filepath.Join(dataDir, "queue.json"), cancel: map[string]context.CancelFunc{},
 		lastSent: map[string]time.Time{}, pausing: map[string]bool{}}
@@ -301,13 +304,13 @@ func (q *queue) load() error {
 		j.RetryAt = time.Time{} // the wait belonged to the last session; a new start tries at once
 
 		if !isFinished(j.Status) {
-			j.cookieFile, j.headerFile = q.loginFile(j.CookieName), q.loginFile(j.HeaderName)
+			j.cookieFile, j.headerFile = q.sealedFile(j.CookieName), q.sealedFile(j.HeaderName)
 			for _, n := range j.ListNames {
 				j.listFiles = append(j.listFiles, q.loginFile(n))
 			}
 			for i := range j.Others {
 				o := &j.Others[i]
-				o.headerFile = q.loginFile(o.HeaderName)
+				o.headerFile = q.sealedFile(o.HeaderName)
 				for _, n := range o.ListNames {
 					o.listFiles = append(o.listFiles, q.loginFile(n))
 				}
@@ -431,6 +434,17 @@ func (q *queue) AddWith(link string, o DownloadOptions, source, referer, title, 
 	q.notify(c)
 	q.Schedule()
 	return c, nil
+}
+
+// sealedFile is loginFile; a file of before beta 26 is sealed now.
+func (q *queue) sealedFile(name string) string {
+	file := q.loginFile(name)
+	if file != "" {
+		if err := sealFile(q.seal, file); err != nil {
+			q.logger.Error("a login is not sealed", "err", err) // the download tells whether it can be used
+		}
+	}
+	return file
 }
 
 // secretName is the name a job keeps for a file in the cookie folder, or "".
@@ -663,11 +677,12 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	jp := jobPaths{Temp: temp, Place: true}
 	var list string
 	jp.Cookies, jp.Headers, list = q.loginFilesOf(id)
+	closeLogins := q.openLogins(id, &jp)
 	if q.proxy != nil {
 		jp.Proxy = q.proxy()
 	}
 	link, referer, userAgent, jp := j.plan(jp, list)
-	login, userAgent := j.openLogin(&jp, userAgent, q.logins, q.cookieDir, q.logger)
+	login, userAgent := j.openLogin(&jp, userAgent, q.logins, q.plain, q.logger)
 	defer login.close()
 	if j.RunName != "" {
 		j.Options.FileName = j.RunName
@@ -748,6 +763,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 	} else {
 		err = fileError(err, "create the folder for unfinished parts", temp)
 	}
+	closeLogins()
 
 	if ctx.Err() == nil {
 		q.takeFromTemp(id, temp)
@@ -1266,6 +1282,29 @@ func (q *queue) loginFilesOf(id string) (cookies, headers, list string) {
 		return j.cookieFile, headers, list
 	}
 	return "", "", ""
+}
+
+// openLogins puts plain copies of the job's own logins into jp; the function
+// it gives removes them after the run.
+func (q *queue) openLogins(id string, jp *jobPaths) (closeAll func()) {
+	var open []plainCopy
+	for _, file := range []*string{&jp.Cookies, &jp.Headers} {
+		o, err := openSealed(q.seal, *file, q.plain, q.logger)
+		if err != nil {
+			q.logger.Error("the download goes on without its login", "id", id, "err", err)
+			o = plainCopy{}
+		}
+		*file, open = o.plain, append(open, o)
+	}
+	return func() {
+		q.mu.Lock() // the job may be removed now, and its files with it
+		defer q.mu.Unlock()
+		for _, o := range open {
+			if err := o.close(q.seal); err != nil {
+				q.logger.Warn("a login was not put away", "id", id, "err", err)
+			}
+		}
+	}
 }
 
 func (q *queue) findLocked(id string) *Job {

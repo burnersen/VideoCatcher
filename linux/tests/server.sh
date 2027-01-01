@@ -70,7 +70,17 @@ echo "--- the page of another device"
 check "without a password" 401 "$(curl -s -o /dev/null -w '%{http_code}' "$url/")"
 post() { curl -sS -b "$work/jar" -c "$work/jar" -H "Origin: $url" -H 'Content-Type: application/json' -d "$2" "$url/api/$1"; }
 check "a wrong password" '{"code":"wrong"}' "$(post signin '{"password":"geraten geraten"}')"
-check "the right one" '{}' "$(post signin '{"password":"drei kleine Worte"}')"
+# Whoever has the right password gets in, however many wrong ones came before.
+for _ in $(seq 1 12); do post signin '{"password":"geraten geraten"}' >/dev/null; done
+check "then it waits, half a minute at most" yes "$(post signin '{"password":"geraten geraten"}' | jq -r 'if .code == "wait" and .seconds <= 30 then "yes" else tostring end')"
+for _ in $(seq 1 40); do
+	answer="$(post signin '{"password":"drei kleine Worte"}')"
+	[[ "$answer" == '{}' ]] && break
+	sleep 1
+done
+check "the right one" '{}' "$answer"
+check "no rule of fail2ban for the page" 0 "$(sudo fail2ban-client status 2>/dev/null | grep -c videocatcher || true)"
+check "logins for yt-dlp go into memory" "tmpfs 700 $USER" "$(stat -f -c %T /run/videocatcher-v2) $(stat -c '%a %U' /run/videocatcher-v2)"
 check "the page" 200 "$(curl -s -b "$work/jar" -o /dev/null -w '%{http_code}' "$url/")"
 check "the line for its events, through Caddy" "101" "$(curl -s --http1.1 -m 3 -b "$work/jar" -o "$work/events" -w '%{http_code}' -H "Origin: $url" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 	-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$url/api/events" || true)"
@@ -247,7 +257,10 @@ check "phones: removed is out" no "$(on_phone curl -4 -s -m 6 -o /dev/null https
 check "phones: nothing is left with the last one" "no 0 0" "$(sudo test -e /etc/wireguard/wg-catcher.conf && echo yes || echo no) $(sudo iptables-save | grep -c wg-catcher || true) $(sudo ufw status | grep -c "$port/udp" || true)"
 sudo videocatcher-v2 setup back
 check "back" "VideoCatcher-v2 0.0.1" "$(videocatcher-v2 -version)"
+# The rule of before beta 26 goes with an update.
+sudo touch /etc/fail2ban/jail.d/videocatcher-v2.conf /etc/fail2ban/filter.d/videocatcher-v2.conf
 sudo videocatcher-v2 setup update
+check "the old rule of fail2ban is gone" "" "$(ls /etc/fail2ban/*/videocatcher-v2.conf 2>/dev/null || true)"
 check "the update in the terminal" "VideoCatcher-v2 0.0.2" "$(videocatcher-v2 -version)"
 sudo videocatcher-v2 setup update | grep -q "is the newest"
 kill "$releases"
@@ -256,7 +269,6 @@ printf 'ein neues Passwort\nein neues Passwort\n' >&9
 sudo VC2_TTY="$answers" videocatcher-v2 setup password
 check "after a new password" 401 "$(curl -s -b "$work/jar" -o /dev/null -w '%{http_code}' "$url/")"
 videocatcher-v2 setup status
-sudo fail2ban-client status videocatcher-v2
 
 echo "--- uninstall"
 printf 'y\n' >&9

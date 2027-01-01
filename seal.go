@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 )
 
 const (
@@ -45,6 +46,8 @@ const (
 
 // errSealed: the key that opens it is not here (another computer or user).
 var errSealed = errors.New("sealed with a key that is not here")
+
+var keyFileMu sync.Mutex
 
 type sealer struct {
 	keyFile  string
@@ -89,6 +92,8 @@ func decodeKey(raw []byte) ([]byte, error) {
 
 // fileKey reads the key file; with create it makes one when there is none.
 func (s sealer) fileKey(create bool) ([]byte, error) {
+	keyFileMu.Lock() // two that make one at the same moment: the first would be lost
+	defer keyFileMu.Unlock()
 	raw, err := os.ReadFile(s.keyFile)
 	if err == nil {
 		return decodeKey(raw)

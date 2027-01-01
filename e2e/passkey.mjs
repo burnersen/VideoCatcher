@@ -105,6 +105,25 @@ try {
   await page.evaluate(() => { document.getElementById("passkey").hidden = false; });
   await page.click("#passkey");
   await page.waitForFunction(() => /kennt das Programm nicht/.test(document.getElementById("error").textContent));
+
+  // Wrong again and again: the page counts down, and the right password goes
+  // in by itself as soon as the wait is over (gate.go).
+  await page.reload();
+  const says = () => page.textContent("#error");
+  const counts = () => /In \d+ Sekunden geht es von selbst weiter/.test(document.getElementById("error").textContent);
+  await page.fill("#username", "ich");
+  for (let i = 0; !(await page.evaluate(counts)); i++) {
+    assert.ok(i < 9, "nothing slows wrong passwords down: " + await says());
+    await page.fill("#password", "wrong wrong " + i);
+    await page.click("#go");
+    await page.waitForFunction(() => !document.getElementById("go").disabled && document.getElementById("error").textContent);
+  }
+  await fits(page, "6-wait");
+  await page.fill("#password", password);
+  assert.equal(await says(), "", "goes on counting for the password of before");
+  await page.click("#go");
+  await page.waitForFunction(counts);
+  await page.waitForFunction(() => typeof ui !== "undefined" && ui.init && ui.remote); // nobody pressed anything
   console.log("passkey: ok");
 } finally {
   await browser.close();

@@ -442,22 +442,28 @@ func TestPausedJobKeepsItsCookiesOverARestart(t *testing.T) {
 		t.Fatalf("queue.json: %v %s", err, b)
 	}
 
-	r := &fakeRunner{}
+	var used string // what yt-dlp gets: a plain copy of the sealed file
+	r := &fakeRunner{lines: func(args []string) []string {
+		if raw, err := os.ReadFile(argAfter(args, "--cookies")); err == nil {
+			used = string(raw)
+		}
+		return nil
+	}}
 	q2 := newQueue(r, newToolSet(data), allTools, data, slog.New(slog.DiscardHandler))
 	t.Cleanup(q2.Close)
 	if err := q2.load(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(cookies); err != nil {
-		t.Fatalf("cookie file removed at start: %v", err)
+	if b, err := os.ReadFile(cookies); err != nil || strings.Contains(string(b), "secretvalue") {
+		t.Fatalf("cookie file removed at start, or still plain: %v %s", err, b)
 	}
 	q2.Resume(j.ID)
 	waitFor(t, "done", func() bool { return jobByID(q2, j.ID).Status == jobDone })
-	if !pair(r.calls[0], "--cookies", cookies) {
-		t.Fatalf("cookies not used after the restart: %v", r.calls[0])
+	if !strings.Contains(used, "secretvalue") {
+		t.Fatalf("cookies not used after the restart: %q %v", used, r.calls[0])
 	}
-	if _, err := os.Stat(cookies); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("cookie file still there after the job: %v", err)
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 0 {
+		t.Fatalf("cookie files still there after the job: %v %v", left, err)
 	}
 }
 

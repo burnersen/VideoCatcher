@@ -14,7 +14,6 @@ package main
 // and only for some minutes.
 
 import (
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -25,18 +24,16 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
-	"time"
 )
 
-const maxChallenges = 1000
+// What a challenge was given out for (Challenges in gate.go).
+const (
+	toSignIn  = "sign in"
+	toMakeOne = "new passkey"
+)
 
 // ErrName: passkey.go says it for a name that cannot be used.
 var ErrName = errors.New("the name of the passkey is empty or too long")
-
-type passkeyChallenge struct {
-	signIn bool // or for a new one
-	since  time.Time
-}
 
 // passkeyInfo is what the page may know about one.
 type passkeyInfo struct {
@@ -45,34 +42,6 @@ type passkeyInfo struct {
 	Host    string `json:"host"`
 	Created int64  `json:"created"`
 	Used    int64  `json:"used"` // 0: never
-}
-
-func (s *signIn) challenge(signIn bool) (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", fmt.Errorf("make a challenge: %w", err)
-	}
-	text := base64.RawURLEncoding.EncodeToString(raw)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.challenges == nil || len(s.challenges) >= maxChallenges { // never grows without end
-		fresh := map[string]passkeyChallenge{}
-		for k, c := range s.challenges {
-			if s.now().Sub(c.since) < PasskeyTime && len(fresh) < maxChallenges/2 {
-				fresh[k] = c
-			}
-		}
-		s.challenges = fresh
-	}
-	s.challenges[text] = passkeyChallenge{signIn: signIn, since: s.now()}
-	return text, nil
-}
-
-// takeLocked uses a challenge up; ok: it was given out for the same thing.
-func (s *signIn) takeLocked(text string, signIn bool) (ok bool) {
-	c, have := s.challenges[text]
-	delete(s.challenges, text)
-	return have && c.signIn == signIn && s.now().Sub(c.since) < PasskeyTime
 }
 
 func (s *signIn) passkeys() ([]passkeyInfo, error) {
@@ -92,7 +61,7 @@ func (s *signIn) addPasskey(a PasskeyAnswer, name, challenge, origin, host strin
 	if err := s.readLocked(); err != nil {
 		return err
 	}
-	if !s.takeLocked(challenge, false) {
+	if !s.challenges.Good(challenge, toMakeOne) || !s.challenges.Use(challenge) {
 		return errNeedsCode
 	}
 	p, err := NewPasskey(s.f.Passkeys, a, name, challenge, origin, host, s.now())
@@ -123,13 +92,16 @@ func (s *signIn) checkPasskey(a PasskeyAnswer, challenge, origin, host string) (
 	if err := s.readLocked(); err != nil {
 		return "", err
 	}
-	if !s.takeLocked(challenge, true) {
+	if !s.challenges.Good(challenge, toSignIn) {
 		return "", fmt.Errorf("%w: its challenge is not one of now", ErrPasskey)
 	}
 	for i := range s.f.Passkeys {
 		if p := &s.f.Passkeys[i]; p.ID == a.ID {
 			if err := p.SignIn(a, challenge, origin, host, s.now()); err != nil {
 				return "", err
+			}
+			if !s.challenges.Use(challenge) {
+				return "", fmt.Errorf("%w: its challenge was used", ErrPasskey)
 			}
 			return p.Name, s.saveLocked()
 		}
@@ -191,7 +163,7 @@ func (d *farDoor) signInPasskey(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]bool{"have": host != "" && slices.ContainsFunc(list, func(p passkeyInfo) bool { return p.Host == host })})
 		return
 	case "begin":
-		c, err := d.in.challenge(true)
+		c, err := d.in.challenges.Give(toSignIn)
 		if err != nil {
 			fail(err)
 			return
@@ -200,15 +172,10 @@ func (d *farDoor) signInPasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	client := d.client(r)
-	mine := d.in.brakeFor("passkey:" + client)
-	if wait := mine.take(); wait > 0 {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "wait", "seconds": int(wait.Seconds()) + 1})
-		return
-	}
 	name, err := d.in.checkPasskey(ask.Answer, ask.Challenge, "https://"+r.Host, host)
 	if errors.Is(err, ErrPasskey) {
-		// Nobody can guess one, and a device goes on offering a deleted one:
-		// not the line fail2ban counts, or it shuts the user's home out.
+		// Nobody can guess one, so nobody waits; a device goes on offering a
+		// deleted one.
 		d.a.logger.Info("a passkey was not taken", "client", client, "err", err)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"code": "nopasskey"})
 		return
@@ -220,7 +187,6 @@ func (d *farDoor) signInPasskey(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	mine.right()
 	d.a.logger.Info("signed in with a passkey", "name", name, "client", client)
 	writeJSON(w, http.StatusOK, map[string]any{})
 }
@@ -251,7 +217,7 @@ func (d *farDoor) passkeys(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var c string
-		if c, err = d.in.challenge(false); err == nil {
+		if c, err = d.in.challenges.Give(toMakeOne); err == nil {
 			// The same person again: a device then replaces its passkey.
 			user := sha256.Sum256([]byte(displayName + " " + host))
 			out = passkeyAsk(c, host)

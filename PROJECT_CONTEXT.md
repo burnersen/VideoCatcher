@@ -9,7 +9,7 @@ until this one has proved itself.
 
 | | |
 |---|---|
-| Version | 1.0.0-beta.25 (for testing) |
+| Version | 1.0.0-beta.26 (for testing) |
 | Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
 | Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
 
@@ -26,7 +26,8 @@ until this one has proved itself.
 - Updates of the program: a click on the page, or by itself with a tick (off at first); on a server through the setup.
 - The page looks and works like a download manager (table, tabs, toolbar; `list.js`, `settings.js`); what began first is always at the top, the newest finished one first below.
 - Own names, folders and extension IDs beside the first VideoCatcher.
-- Nothing secret in plain text on the disk (`seal.go`): the key of the second step and the kept logins are sealed.
+- Nothing secret in plain text on the disk (`seal.go`): the key of the second step, the kept logins and those of waiting downloads are sealed; yt-dlp's plain copy is in memory where possible.
+- The right login always gets in, and nobody can shut the user out (`gate.go`): wrong tries cost time, never the way in. No fail2ban at the sign-in.
 - Passkeys beside password and codes, never instead of them (`passkeydoor.go`); one opens the door alone, making one needs password and code.
 - A pre-release first, tested by the user on their machines, then 1.0.0.
 
@@ -38,6 +39,7 @@ until this one has proved itself.
 
 ## Open
 
+- Ideas the user has not decided on: a list of the signed-in devices, a message about a new one, yt-dlp and FFmpeg in a sandbox.
 - To be tried by the user: Windows, Ubuntu desktop, the server, a real iPhone (WireGuard, button in Safari, bookmark, saving to Files).
 - Seen once on GitHub: the case `record-asks` hung in Firefox (no job after 143 s); the test now writes down the state.
 - The extension does not update itself; Firefox could, with an `update_url` in its manifest.

@@ -161,7 +161,7 @@ func TestFirefoxLoginIsCopied(t *testing.T) {
 	if got := newestFirefoxProfile(firefoxRoots()); got != profile {
 		t.Fatalf("profile %q, want %q", got, profile)
 	}
-	l := openBrowserLogin("firefox", dir, slog.New(slog.DiscardHandler))
+	l := openBrowserLogin("firefox", plainDirs{dir}, slog.New(slog.DiscardHandler))
 	copied := strings.TrimPrefix(l.Spec, "firefox:")
 	if filepath.Dir(copied) != dir || !fileExists(filepath.Join(copied, "cookies.sqlite")) {
 		t.Fatalf("%+v", l)
@@ -182,14 +182,14 @@ func TestFirefoxLoginIsCopied(t *testing.T) {
 func TestFirefoxLoginOtherwise(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	profile := fakeFirefox(t)
-	if l := openBrowserLogin("chrome", t.TempDir(), log); l != (browserLogin{Spec: "chrome"}) {
+	if l := openBrowserLogin("chrome", plainDirs{t.TempDir()}, log); l != (browserLogin{Spec: "chrome"}) {
 		t.Errorf("chrome: %+v", l)
 	}
 	if err := os.WriteFile(filepath.Join(profile, "cookies.sqlite"), []byte("damaged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	if l := openBrowserLogin("firefox", dir, log); l != (browserLogin{Spec: "firefox"}) {
+	if l := openBrowserLogin("firefox", plainDirs{dir}, log); l != (browserLogin{Spec: "firefox"}) {
 		t.Errorf("a damaged file: %+v", l)
 	}
 	if left, err := os.ReadDir(dir); err != nil || len(left) > 0 {

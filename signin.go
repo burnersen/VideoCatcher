@@ -13,9 +13,9 @@ package main
 //   - The request comes from this computer's web server and says that the
 //     device used HTTPS. The password never goes over an open line.
 //   - The Host is one of the names in serverHosts.
-//   - One password, kept as Argon2id hash. Wrong tries are slowed down, per
-//     device and in all, and written to the log for fail2ban
-//     ("sign-in refused client=...").
+//   - One password, kept as Argon2id hash. Wrong tries cost time, per
+//     connection and never more than half a minute (gate.go). Nobody is ever
+//     shut out: not here, and not by fail2ban.
 //   - Or a passkey in the place of password and second step (passkeydoor.go).
 //   - A session: a random cookie (HttpOnly, Secure, SameSite=Lax: the
 //     bookmark of a phone comes from another site and only opens the page,
@@ -27,6 +27,7 @@ package main
 //     the downloads (folders.go).
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -52,6 +53,8 @@ import (
 
 const (
 	sessionCookie  = "vc2_session"
+	knownCookie    = "vc2_known"
+	knownWhat      = "the key of known devices"
 	sessionIdle    = 30 * 24 * time.Hour
 	maxSessions    = 100
 	minPassword    = 10
@@ -74,30 +77,32 @@ type signInFile struct {
 	Sessions map[string]int64 `json:"sessions"`
 	Second   secondStep       `json:"second"`             // totp.go
 	Passkeys []Passkey        `json:"passkeys,omitempty"` // passkeydoor.go; public keys, no secrets
+	Known    string           `json:"known,omitempty"`    // signs the cookie of known devices, sealed; new with every password and second step
 }
 
 type signIn struct {
-	path   string
-	seal   sealer
-	mu     sync.Mutex
-	f      signInFile
-	stamp  time.Time // of the file as it was read, so a new password counts at once
-	saved  time.Time
-	now    func() time.Time
-	brakes map[string]*brake
-	all    *brake
-	hash1  chan struct{} // one Argon2 at a time: each takes 64 MB
+	path  string
+	seal  sealer
+	mu    sync.Mutex
+	f     signInFile
+	stamp time.Time // of the file as it was read, so a new password counts at once
+	saved time.Time
+	now   func() time.Time
+	gate  *Gate         // gate.go
+	hash1 chan struct{} // one new password at a time: each takes 64 MB
 
 	pending      string // the secret of a second step that is being set up (totp.go)
 	pendingSince time.Time
 
-	challenges map[string]passkeyChallenge // passkeydoor.go
+	challenges *Challenges // passkeydoor.go
 }
 
 func signInPath(dataDir string) string { return filepath.Join(dataDir, "signin.json") }
 
 func newSignIn(dataDir string) *signIn {
-	s := &signIn{path: signInPath(dataDir), seal: newSealer(dataDir), now: time.Now, brakes: map[string]*brake{}, all: newBrake(100), hash1: make(chan struct{}, 1)}
+	s := &signIn{path: signInPath(dataDir), seal: newSealer(dataDir), now: time.Now, hash1: make(chan struct{}, 1)}
+	clock := func() time.Time { return s.now() }
+	s.gate, s.challenges = NewGate(clock), NewChallenges(clock)
 	return s
 }
 
@@ -193,9 +198,7 @@ func (s *signIn) check(user, password string) error {
 	if err = errors.Join(err, err1, err2); err != nil || len(want) != 32 || len(salt) < 8 {
 		return errors.Join(errNoPassword, err)
 	}
-	s.hash1 <- struct{}{}
 	got := hashPassword(password, salt)
-	<-s.hash1
 	if subtle.ConstantTimeCompare(got, want) != 1 || !known {
 		return errWrongPassword
 	}
@@ -268,7 +271,94 @@ func (s *signIn) start(w http.ResponseWriter) error {
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: int(sessionIdle / time.Second)})
+	s.setKnownLocked(w)
 	return nil
+}
+
+// knownMacLocked signs the cookies of known devices, or is nil when that is
+// not possible. The key goes with the password and with switching the second
+// step on: who was let in with the old login is a stranger to the new one.
+func (s *signIn) knownMacLocked(create bool) func(parts ...string) string {
+	key, err := s.seal.open(s.f.Known, knownWhat)
+	if s.f.Known == "" || err != nil {
+		if !create {
+			return nil
+		}
+		text, err := randomKey()
+		if err != nil {
+			return nil
+		}
+		sealed, err := s.seal.seal([]byte(text), knownWhat)
+		if err != nil {
+			return nil
+		}
+		s.f.Known, key = sealed, []byte(text)
+		if s.saveLocked() != nil {
+			return nil
+		}
+	}
+	return func(parts ...string) string {
+		m := hmac.New(sha256.New, key)
+		for _, p := range parts {
+			fmt.Fprintf(m, "%d:%s,", len(p), p)
+		}
+		return hex.EncodeToString(m.Sum(nil))
+	}
+}
+
+// setKnownLocked gives the device its cookie. Without it everything works,
+// the device only waits in the line of its connection.
+func (s *signIn) setKnownLocked(w http.ResponseWriter) {
+	mac := s.knownMacLocked(true)
+	if mac == nil {
+		return
+	}
+	if c, err := NewKnown("", s.now(), mac); err == nil {
+		http.SetCookie(w, &http.Cookie{Name: knownCookie, Value: c, Path: "/", HttpOnly: true, Secure: true,
+			SameSite: http.SameSiteLaxMode, MaxAge: int(KnownTime / time.Second)})
+	}
+}
+
+// greet makes a device known that signed in before there was such a cookie.
+func (s *signIn) greet(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.knownLine(r); ok {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.readLocked() == nil {
+		s.setKnownLocked(w)
+	}
+}
+
+func (s *signIn) knownLine(r *http.Request) (GateLine, bool) {
+	c, err := r.Cookie(knownCookie)
+	if err != nil {
+		return GateLine{}, false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.readLocked() != nil {
+		return GateLine{}, false
+	}
+	mac := s.knownMacLocked(false)
+	if mac == nil {
+		return GateLine{}, false
+	}
+	return KnownLine(c.Value, "", s.now(), mac)
+}
+
+// line is where the device of a request waits (gate.go).
+func (s *signIn) line(r *http.Request, client string) GateLine {
+	if s.valid(r) {
+		if c, err := r.Cookie(sessionCookie); err == nil {
+			return SessionLine(hashToken(c.Value))
+		}
+	}
+	if l, ok := s.knownLine(r); ok {
+		return l
+	}
+	return LineOf(client)
 }
 
 func (s *signIn) valid(r *http.Request) bool {
@@ -306,61 +396,6 @@ func (s *signIn) end(w http.ResponseWriter, r *http.Request) error {
 	}
 	delete(s.f.Sessions, hashToken(c.Value))
 	return s.saveLocked()
-}
-
-// brakeFor is the brake of one device.
-func (s *signIn) brakeFor(client string) *brake {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.brakes) > 10000 { // never grows without end
-		s.brakes = map[string]*brake{}
-	}
-	b := s.brakes[client]
-	if b == nil {
-		b = newBrake(4)
-		s.brakes[client] = b
-	}
-	return b
-}
-
-// brake slows down guessing: after some free tries each wrong one doubles
-// the wait, up to five minutes. A try counts as wrong until it proved right
-// (take), so many at the same moment get no further than one after the other.
-type brake struct {
-	mu    sync.Mutex
-	free  int
-	fails int
-	until time.Time
-	now   func() time.Time
-}
-
-func newBrake(free int) *brake { return &brake{free: free, now: time.Now} }
-
-// take is one try; wait > 0: not yet.
-func (b *brake) take() (wait time.Duration) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if d := b.until.Sub(b.now()); d > 0 {
-		return d
-	}
-	b.fails++
-	if over := b.fails - b.free; over > 0 {
-		b.until = b.now().Add(min(5*time.Minute, time.Duration(1<<min(over, 10))*time.Second))
-	}
-	return 0
-}
-
-// undo takes one try back that was not wrong.
-func (b *brake) undo() {
-	b.mu.Lock()
-	b.fails, b.until = max(0, b.fails-1), time.Time{}
-	b.mu.Unlock()
-}
-
-func (b *brake) right() {
-	b.mu.Lock()
-	b.fails, b.until = 0, time.Time{}
-	b.mu.Unlock()
 }
 
 // farDoor is the page for other devices.
@@ -422,6 +457,9 @@ func (d *farDoor) handler() http.Handler {
 			}
 			serveFileOfPage(w, r, "signin.html", http.StatusUnauthorized)
 			return
+		}
+		if r.URL.Path == "/" {
+			d.in.greet(w, r)
 		}
 		serveAsset(w, r)
 	})
@@ -506,49 +544,60 @@ func (d *farDoor) newPassword(w http.ResponseWriter, r *http.Request) {
 }
 
 // knows checks the name and the password a device gives and, unless code is nil, the
-// second step (totp.go), slowed down after wrong tries; if something is not
-// right, the answer is written, with status for a wrong one.
+// second step (totp.go), slowed down after wrong tries (gate.go); if something
+// is not right, the answer is written, with status for a wrong one.
+//
+// The log lines are on purpose not the ones of before beta 26: the rule for
+// fail2ban of an older setup reads those, and it shut people out who knew the
+// password.
 func (d *farDoor) knows(w http.ResponseWriter, r *http.Request, user, password string, code *string, status int) bool {
 	client := d.client(r)
-	mine := d.in.brakeFor(client)
-	wait := mine.take()
-	if wait == 0 {
-		wait = d.in.all.take()
-	}
-	if wait > 0 {
-		writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "wait", "seconds": int(wait.Seconds()) + 1})
+	later := func(wait time.Duration) bool {
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "wait", "seconds": int(math.Ceil(wait.Seconds()))})
 		return false
 	}
-	err := d.in.check(user, password)
+	pass, wait := d.in.gate.Enter(d.in.line(r, client), "")
+	if wait > 0 {
+		return later(wait)
+	}
+	var err error
+	if busy := pass.Check(r.Context(), func() { err = d.in.check(user, password) }); busy != nil {
+		return later(2 * time.Second)
+	}
 	if err == nil && code != nil {
-		err = d.in.checkCode(*code)
+		spare := len(onlyDigits(*code)) == spareDigits
+		if wait := pass.Code(spare, func() bool { err = d.in.checkCode(*code); return !errors.Is(err, errWrongCode) }); wait > 0 {
+			pass.Undo()
+			return later(wait)
+		}
 	}
 	switch {
 	case errors.Is(err, errNeedsCode):
 		// Not a wrong try, but none that proves anything either.
-		mine.undo()
-		d.in.all.undo()
+		pass.Undo()
 		writeJSON(w, status, map[string]string{"code": "code"})
 		return false
 	case errors.Is(err, errWrongCode):
 		if errors.Is(err, errSealed) {
 			d.a.logger.Error("the second step takes only spare codes", "err", err)
 		}
-		d.a.logger.Warn("sign-in refused client=" + client)
+		pass.Wrong()
+		d.a.logger.Warn("wrong code at the sign-in, after the right password", "client", client)
 		writeJSON(w, status, map[string]string{"code": "badcode"})
 		return false
 	case errors.Is(err, errWrongPassword):
-		d.a.logger.Warn("sign-in refused client=" + client)
+		pass.Wrong()
+		d.a.logger.Warn("wrong password at the sign-in", "client", client)
 		writeJSON(w, status, map[string]string{"code": "wrong"})
 		return false
 	case err != nil:
+		pass.Undo()
 		if !errors.Is(err, fs.ErrNotExist) {
 			d.a.logger.Error("sign-in", "err", err)
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "none"})
 		return false
 	}
-	mine.right()
-	d.in.all.right()
+	pass.Right()
 	return true
 }

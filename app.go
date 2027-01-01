@@ -111,6 +111,7 @@ func NewApp(paths appPaths, logger *slog.Logger) *App {
 	a.queue = newQueue(a.run, ts, a.tools.Ready, paths.DataDir, logger)
 	a.intake = newIntake(paths.DataDir, logger)
 	a.checks = newChecker(a.run, ts, func(tool string) bool { return fileExists(filepath.Join(ts.Dir, exeName(tool))) }, paths.DataDir, logger)
+	a.intake.seal = &a.queue.seal
 	a.cfg = defaultConfig()
 	a.after = newFinishWatch(a.afterAllDone)
 	a.films = newRepairs(filmTools(a.run, ts), logger, func(f RepairItem) { a.emit("repair", f); a.workChanged() })
@@ -123,6 +124,15 @@ func (a *App) startup(ctx context.Context) {
 	a.queue.onChange = a.jobChanged
 	a.queue.logins, a.checks.logins = a.logins.fileFor, a.logins.fileFor
 	a.intake.keep = a.logins.save
+	if ram := RamFolder(appID, a.paths.DataDir); ram != "" {
+		// Only one program runs with this data folder (single.go); the checks
+		// of the browser's helper are beside it.
+		run := filepath.Join(ram, "run")
+		EmptyFolder(run)
+		a.queue.plain, a.logins.dirs = append(plainDirs{run}, a.queue.plain...), append(plainDirs{run}, a.logins.dirs...)
+		a.checks.ram = filepath.Join(ram, "check")
+		a.logger.Info("logins for yt-dlp go into memory")
+	}
 	a.after.onChange = a.afterAllChanged
 	a.tools.report = func(s []ToolStatus) {
 		a.emit("tools", s)

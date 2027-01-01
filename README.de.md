@@ -81,7 +81,7 @@
 - Es überschreibt nie eine Datei, die schon in deinem Download-Ordner liegt, und schreibt nie außerhalb des Ordners, den du gewählt hast.
 - Es lässt nie halbe Downloads in deinem Ordner liegen: Unfertige Teile liegen im eigenen Ordner von VideoCatcher-v2. Sie bleiben, solange ein Download pausiert, und verschwinden, wenn er endet, egal wie.
 - Ein Link von einer Webseite startet nie von selbst einen Download. Er wartet in der Liste, bis du auf **Herunterladen** klickst.
-- Die Anmeldungen deines Browsers (Cookies und Anmeldungen, die eine Seite in den Kopfzeilen der Anfragen mitschickt) landen nie in der Liste, im Protokoll oder in einer Befehlszeile. Dateien, die daraus für einen Download entstehen, werden gelöscht, wenn dieser Download endet.
+- Die Anmeldungen deines Browsers (Cookies und Anmeldungen, die eine Seite in den Kopfzeilen der Anfragen mitschickt) landen nie in der Liste, im Protokoll oder in einer Befehlszeile. Dateien, die daraus für einen Download entstehen, sind verschlüsselt, solange er wartet, und werden gelöscht, wenn er endet.
 - Niemand sonst in deinem Netzwerk kann die Seite öffnen, außer du richtest einen Server ein, und dann nur mit deinem Passwort.
 - Keine Telemetrie, kein Konto bei uns, keine Werbung.
 

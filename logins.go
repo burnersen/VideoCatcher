@@ -57,11 +57,11 @@ type loginStore struct {
 	mu   sync.Mutex
 	path string
 	seal sealer
-	dir  string // where the files for yt-dlp go
+	dirs plainDirs // where the files for yt-dlp go
 }
 
 func newLoginStore(dataDir string) *loginStore {
-	return &loginStore{path: filepath.Join(dataDir, "logins.json"), seal: newSealer(dataDir), dir: filepath.Join(dataDir, "cookies")}
+	return &loginStore{path: filepath.Join(dataDir, "logins.json"), seal: newSealer(dataDir), dirs: plainDirs{filepath.Join(dataDir, "cookies")}}
 }
 
 type loginsFile struct {
@@ -194,22 +194,11 @@ func (s *loginStore) fileFor(links ...string) (file, agent string, err error) {
 	for _, l := range sites {
 		b.WriteString(l.Cookies + "\n")
 	}
-	if err := os.MkdirAll(s.dir, 0o700); err != nil {
-		return "", "", err
-	}
-	f, err := os.CreateTemp(s.dir, "l-*.txt") // 0600
-	if err != nil {
-		return "", "", err
-	}
-	_, err = f.WriteString(b.String())
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		os.Remove(f.Name()) // ignore: cleanup after the error that is returned
-		return "", "", err
-	}
-	return f.Name(), own.Agent, nil
+	err = s.dirs.make(nil, func(dir string) (err error) {
+		file, err = writeNew(dir, "l-*.txt", b.String())
+		return err
+	})
+	return file, own.Agent, err
 }
 
 // Logins lists the sites with kept cookies.

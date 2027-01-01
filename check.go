@@ -71,6 +71,7 @@ type checker struct {
 	ts     toolSet
 	have   func(tool string) bool
 	root   string // folder for what the checks write, each in one of its own
+	ram    string // the same in memory, for logins; "" when there is none
 	logger *slog.Logger
 	limit  time.Duration
 	logins keptLogin // the kept logins (logins.go); may be nil
@@ -103,7 +104,15 @@ func (c *checker) check(ctx context.Context, req intakeRequest, o DownloadOption
 			c.logger.Warn("cannot remove what a check wrote", "err", err) // removeOld tries again
 		}
 	}()
-	in := &intake{cookies: filepath.Join(dir, "login"), logger: c.logger, peek: peekPart}
+	logins := plainDirs{filepath.Join(dir, "login")}
+	if c.ram != "" {
+		ram := filepath.Join(c.ram, filepath.Base(dir))
+		if err := os.MkdirAll(ram, 0o700); err == nil {
+			defer os.RemoveAll(ram) // ignore: removeOld tries again
+			logins = append(plainDirs{ram}, logins...)
+		}
+	}
+	in := &intake{cookies: logins[0], logger: c.logger, peek: peekPart}
 	in.unpack(&req)
 	if req.Problem != nil {
 		return c.no(req.Problem)
@@ -121,7 +130,7 @@ func (c *checker) check(ctx context.Context, req intakeRequest, o DownloadOption
 	defer cancel()
 	var res checkResult
 	for {
-		run := c.once(ctx, j, dir, &res)
+		run := c.once(ctx, j, dir, logins, &res)
 		if run.err == nil {
 			res.State, res.By = "yes", "link"
 			switch {
@@ -162,7 +171,7 @@ func checkOptions(o DownloadOptions, dir string, height int) DownloadOptions {
 
 // once is one run of yt-dlp, until enough of the video is there or it fails.
 // What it learns about the video goes into res.
-func (c *checker) once(ctx context.Context, j *Job, dir string, res *checkResult) runResult {
+func (c *checker) once(ctx context.Context, j *Job, dir string, logins plainDirs, res *checkResult) runResult {
 	out, temp := j.Options.OutputDir, filepath.Join(dir, "temp")
 	for _, d := range []string{out, temp} {
 		if err := os.RemoveAll(d); err != nil {
@@ -177,7 +186,7 @@ func (c *checker) once(ctx context.Context, j *Job, dir string, res *checkResult
 		list = j.listFiles[0]
 	}
 	link, referer, userAgent, jp := j.plan(jobPaths{Temp: temp, Cookies: j.cookieFile, Headers: j.headerFile}, list)
-	login, userAgent := j.openLogin(&jp, userAgent, c.logins, filepath.Join(dir, "login"), c.logger)
+	login, userAgent := j.openLogin(&jp, userAgent, c.logins, logins, c.logger)
 	defer login.close()
 	args := buildArgs(j.Options, link, c.ts, c.have, jp, referer, userAgent)
 	// The picture alone: joining it with its sound would need both whole.
@@ -401,13 +410,15 @@ func whyOf(msg string) string {
 
 // removeOld deletes what a check left that was ended from outside.
 func (c *checker) removeOld() {
-	entries, err := os.ReadDir(c.root)
-	if err != nil {
-		return // no folder yet
-	}
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
-			os.RemoveAll(filepath.Join(c.root, e.Name())) // ignore: tried again with the next check
+	for _, root := range []string{c.root, c.ram} {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			continue // no folder yet, or none in memory
+		}
+		for _, e := range entries {
+			if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
+				os.RemoveAll(filepath.Join(root, e.Name())) // ignore: tried again with the next check
+			}
 		}
 	}
 }

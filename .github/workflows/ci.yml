@@ -117,7 +117,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/packages
         with:
-          packages: shellcheck caddy fail2ban
+          packages: shellcheck caddy
       - run: shellcheck -x -S warning build.sh linux/setup.sh linux/wireguard.sh linux/tests/*.sh repair/compare.sh
       - run: bash linux/tests/setup_test.sh
 
