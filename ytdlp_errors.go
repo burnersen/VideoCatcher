@@ -32,6 +32,9 @@ const loginHint = "Log in to the site in your browser, then choose it at \"Login
 // The first matching rule wins, so the specific ones come first. The texts
 // are taken from yt-dlp's source and from real error reports.
 var errorRules = []errorRule{
+	{why: "disk", any: []string{"failed to extract entry:", "decompression resulted in return code", "create temporary directory"}, // yt-dlp unpacks itself at every start (unpack.go)
+		msg:  "yt-dlp could not start: there is no room to unpack it",
+		hint: "It needs about 100 MB on the disk VideoCatcher-v2 keeps its data on. Free some space there and try again."},
 	{why: "cookies", any: []string{"could not find firefox cookies"},
 		msg: noFirefoxMsg,
 		hint: "Open Firefox there (on a server: on its desktop, as the user the program runs as), sign in to the site and try again. " +
@@ -88,7 +91,7 @@ var errorRules = []errorRule{
 	{why: "parts", any: []string{"not found, unable to continue"},
 		msg:  gapsMsg,
 		hint: "Try again later. If the video plays in your browser, send it once more with the browser extension."},
-	{why: "disk", any: []string{"no space left", "errno 28", "disk full"},
+	{why: "disk", any: []string{"no space left", "errno 28", "disk full", "disk quota exceeded", "errno 122"},
 		msg:  "The disk is full",
 		hint: "Free some space or choose another download folder."},
 	{why: "disk", any: []string{"permission denied", "errno 13", "access is denied"},

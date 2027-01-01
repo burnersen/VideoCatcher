@@ -112,6 +112,8 @@ func parseLine(line string) ytdlpLine {
 	switch {
 	case strings.HasPrefix(line, "ERROR: "):
 		return ytdlpLine{Kind: lineError, Text: strings.TrimPrefix(line, "ERROR: ")}
+	case strings.HasPrefix(line, "[PYI-") && strings.Contains(line, ":ERROR]"):
+		return ytdlpLine{Kind: lineError, Text: line} // yt-dlp could not even unpack itself (unpack.go)
 	case strings.HasPrefix(line, "WARNING: "):
 		return ytdlpLine{Kind: lineWarning, Text: strings.TrimPrefix(line, "WARNING: ")}
 	}

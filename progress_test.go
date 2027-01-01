@@ -45,6 +45,9 @@ func TestParseProgressLines(t *testing.T) {
 	if l := parseLine("ERROR: [youtube] x: Video unavailable"); l.Kind != lineError || l.Text != "[youtube] x: Video unavailable" {
 		t.Errorf("%+v", l)
 	}
+	if l := parseLine("[PYI-1216:ERROR] Failed to extract entry: curl_cffi/_wrapper.abi3.so."); l.Kind != lineError {
+		t.Errorf("%+v", l)
+	}
 	if l := parseLine("WARNING: something"); l.Kind != lineWarning {
 		t.Errorf("%+v", l)
 	}
@@ -55,6 +58,9 @@ func TestParseProgressLines(t *testing.T) {
 
 func TestYtDlpErrorsAreExplained(t *testing.T) {
 	cases := map[string]string{
+		"[PYI-1216:ERROR] Failed to extract entry: curl_cffi/_wrapper.abi3.so.":                   "no room to unpack",
+		"[youtube] abc: Failed to extract any player response":                                    "could not download",
+		"unable to write data: [Errno 122] Disk quota exceeded":                                   "disk is full",
 		"[youtube] abc: Sign in to confirm you're not a bot. Use --cookies-from-browser":          "logged-in users",
 		"[generic] Unsupported URL: https://example.org/":                                         "does not know this site",
 		"[youtube] abc: Video unavailable":                                                        "not available",
