@@ -51,6 +51,7 @@
         <button id="lookup" type="button" class="ghost" data-i18n="link.lookup"></button>
       </div>
       <button id="options-toggle" type="button" class="ghost options-toggle" aria-expanded="false" aria-controls="options-box" data-icon="down"><span data-i18n="opt.title"></span> <span id="options-line" class="muted"></span></button>
+      <button id="open-links" type="button" class="ghost open-links" data-icon="menu" data-i18n-label="ll.title"><span data-i18n="ll.title"></span></button>
       <p id="add-status" class="muted" aria-live="polite"></p>
 
       <section id="error" class="notice error" role="alert" hidden>
@@ -156,7 +157,7 @@
             </div>
           </div>
         </details>
-        <p class="opt wide keep"><button id="opt-keep" type="button" class="ghost" data-i18n="opt.keep"></button> <span id="opt-says" class="muted" role="status"></span></p>
+        <p class="opt wide keep"><button id="opt-keep" type="button" class="ghost" data-icon="check"><span data-i18n="opt.keep"></span></button> <span id="opt-says" class="muted" role="status"></span></p>
       </div>
       </div>
     </section>
@@ -550,6 +551,28 @@
     </div>
   </dialog>
 
+  <dialog id="links" class="settings links" aria-labelledby="ll-title">
+    <h2 id="ll-title"></h2>
+    <p id="ll-hint" class="muted"></p>
+    <div class="ll-from">
+      <button id="ll-paste" type="button" class="ghost" data-i18n="ll.paste"></button>
+      <input id="ll-file" type="file" accept=".txt,.url,text/plain" class="file-input" aria-labelledby="ll-pick">
+      <label id="ll-pick" for="ll-file" class="as-button" data-i18n="ll.file"></label>
+    </div>
+    <textarea id="ll-text" rows="5" spellcheck="false" autocomplete="off" data-i18n-ph="ll.text" data-i18n-label="ll.text"></textarea>
+    <p id="ll-says" class="hint-small" role="status"></p>
+    <ul id="ll-list" class="ll-list" hidden></ul>
+    <p id="ll-usual" class="ll-usual"></p>
+    <section id="ll-error" class="notice error" role="alert" hidden>
+      <p id="ll-error-msg" class="msg"></p>
+      <p id="ll-error-hint" class="hint"></p>
+    </section>
+    <div class="dialog-actions">
+      <button id="ll-cancel" type="button" class="ghost" data-i18n="set.cancel"></button>
+      <button id="ll-go" type="button" class="primary" data-icon="save"><span id="ll-go-text"></span></button>
+    </div>
+  </dialog>
+
   <dialog id="play" class="settings play">
     <div class="play-head">
       <h2 id="play-title"></h2>
@@ -592,6 +615,7 @@
   <script src="settings.js"></script>
   <script src="repair.js"></script>
   <script src="picker.js"></script>
+  <script src="links.js"></script>
   <script src="device.js"></script>
   <script src="passkey.js"></script>
   <script src="account.js"></script>

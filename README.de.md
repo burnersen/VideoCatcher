@@ -40,7 +40,7 @@
      ```
    - **Linux-Server,** erreichbar von jedem Gerät: [docs/server.md](docs/server.md) (Englisch).
 2. Die Seite öffnet sich in deinem Browser. Beim ersten Start holt VideoCatcher-v2 yt-dlp, FFmpeg und Deno (100 bis 330 MB, einmalig).
-3. Link einfügen und auf **Herunterladen** klicken. **Vorschau** zeigt vorher, was es gibt. Das Video landet in `VideoCatcher-v2` in deinem Download-Ordner.
+3. Link einfügen, VideoCatcher-v2 sieht von selbst nach, was es gibt. Dann auf **Herunterladen** klicken. Das Video landet in `VideoCatcher-v2` in deinem Download-Ordner.
 
 ## ✨ Was es kann
 
@@ -68,7 +68,7 @@
 - **Anmeldungen bei Webseiten:** Gib VideoCatcher-v2 einmal die Cookies einer Seite (eingefügt oder als Datei), und es benutzt sie nur für Downloads von dieser Seite.
 - **Wenn alles fertig ist:** VideoCatcher-v2 beenden, den Computer in den Standby oder Ruhezustand schicken oder herunterfahren, nach einem Countdown von 60 Sekunden, den du abbrechen kannst. Das gilt nur für dieses eine Mal.
 - **Ordentliche Dateinamen:** Buchstaben und Ziffern bleiben, alles andere wird zum Punkt, nie zwei hintereinander: Aus `Holiday 2026 (Part #2) - Sea.mp4` wird `Holiday.2026.Part.Nr2.Sea.mp4`. Buchstaben jeder Schrift bleiben. Untertitel und Titelbilder neben dem Video werden mit umbenannt. Von Haus aus an, mit einem Haken abschaltbar.
-- **Hineinziehen oder Strg+V:** Zieh einen Link auf die Seite oder drück irgendwo darin Strg+V. Ein einzelner Link wird nachgeschlagen, mehrere kommen direkt in die Liste. Hineingezogene `.txt`-Dateien mit Links und Internetverknüpfungen (`.url`) gehen auch. Steht ein Link schon in der Liste, sagt es dir das, bevor er ein zweites Mal dazukommt.
+- **Hineinziehen oder Strg+V:** Zieh einen Link auf die Seite oder drück irgendwo darin Strg+V. Ein einzelner Link wird nachgeschlagen, mehrere erscheinen als Liste zum Abhaken, bis zu 200 auf einmal (auch über den Knopf **Linkliste**), und laden mit deinem gespeicherten Standard. Hineingezogene `.txt`-Dateien mit Links und Internetverknüpfungen (`.url`) gehen auch. Steht ein Link schon in der Liste, sagt es dir das, bevor er ein zweites Mal dazukommt.
 - **yt-dlp hält sich selbst aktuell,** und zwar sicher: Ein neues yt-dlp wird nur benutzt, wenn sein Release mit dem Schlüssel von yt-dlp signiert ist, der in VideoCatcher-v2 eingebaut ist.
 - **VideoCatcher-v2 selbst auch, mit einem Klick:** Gibt es eine neuere Version, sagt die Seite es oben, mit **Jetzt aktualisieren**. Die Datei wird gegen die Prüfsummen des Releases geprüft und einmal gestartet, bevor sie die alte ersetzt, die als `.bak` daneben liegen bleibt. Auf einem Server ist es derselbe Knopf. Mit dem Haken **Neue Versionen selbst installieren** braucht es keinen Klick: Dann aktualisiert es sich, wenn nichts lädt und keine Seite im Vordergrund ist. Die Browser-Erweiterung gehört nicht dazu, das Release sagt, wann es eine neue braucht.
 - **Fehler in klaren Worten:** „Die Seite zeigt dieses Video nur angemeldeten Benutzern“ statt einer Python-Fehlermeldung, und dazu, was du tun kannst. Was yt-dlp gesagt hat, ist einen Klick entfernt, und **Details kopieren** legt alles, was ein Fehlerbericht braucht, in die Zwischenablage.

@@ -4,7 +4,7 @@
 //
 // The logic of the page. Plain JavaScript: no framework, no npm, no build
 // step. More parts of "ui" are in jobs.js, list.js, settings.js, repair.js,
-// picker.js, device.js and send.js. Go does the work (page.go); this file asks Go (bridge.js) and
+// picker.js, links.js, device.js and send.js. Go does the work (page.go); this file asks Go (bridge.js) and
 // shows what Go reports. Texts come from i18n.js. Checked without a browser by
 // ../app_check.js.
 //
@@ -61,7 +61,7 @@ function clipLong(text) {
 
 // linksIn finds the web links in dropped text (a link, a list of links, a
 // .txt file, an Internet shortcut "URL=..."). Each link once, in order.
-const maxDroppedLinks = 200;
+const maxDroppedLinks = 201; // one more than a list takes (links.js)
 function linksIn(text) {
   const seen = new Set();
   for (const m of String(text || "").matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
@@ -98,6 +98,7 @@ const ui = {
   init: null, // what Initial() returned
   info: null, // what is behind the last looked-up link
   infoLink: "", // the link as it was typed when it was looked up
+  linkLength: 0, // how long the text in the link field was, to tell pasting from typing
   looking: 0, // the number of the newest look at a link; an older one that ends late counts for nothing
   tools: [],
   formatId: "", // a format chosen by hand, or ""
@@ -239,18 +240,38 @@ const ui = {
   },
 
   async paste() {
-    let link = "";
+    let links = [];
     try {
-      link = linksIn(await navigator.clipboard.readText())[0] || "";
+      links = linksIn(await navigator.clipboard.readText());
     } catch (_) {
       // Firefox and a page that may not read it: the user pastes.
       this.el("link").focus();
       this.el("add-status").textContent = t("link.pasteSelf");
       return null;
     }
-    if (!link) return null;
-    this.el("link").value = link;
-    return this.lookup();
+    this.clearError();
+    if (links.length === 0) {
+      this.el("add-status").textContent = t("ll.none");
+      return null;
+    }
+    return this.takeLinks(links);
+  },
+
+  // onLink: the field changed. A whole link in it is looked up by itself: at
+  // once when it came in one piece (a phone pastes without the page seeing
+  // the event, a keyboard puts in a link it remembers), after a pause when
+  // somebody types it.
+  onLink() {
+    this.endLook();
+    this.clearError();
+    const field = this.el("link");
+    const link = field.value.trim();
+    const piece = link.length - this.linkLength > 7;
+    this.linkLength = link.length;
+    if (!/^https?:\/\/[^\s/]+\.[^\s/.]{2,}(\/\S*)?$/i.test(link)) return;
+    if (this.info && (link === this.infoLink || link === this.info.url)) return;
+    const mine = this.looking;
+    setTimeout(() => (mine === this.looking && field.value.trim() === link ? this.lookup() : null), piece ? 60 : 1100);
   },
 
   async lookup() {
@@ -258,6 +279,7 @@ const ui = {
     if (!app) return this.showError(t("err.noBackend"));
     this.clearError();
     const mine = ++this.looking;
+    this.linkLength = this.el("link").value.length;
     const button = this.el("lookup");
     button.disabled = true;
     button.textContent = t("link.looking");
@@ -436,7 +458,9 @@ const ui = {
       const waits = job.status === "waiting" && running >= this.init.settings.parallel;
       this.el("add-status").textContent = t(waits ? "add.addedWaits" : "add.added", { t: job.title || hostOf(job.url), n: running });
       this.el("link").value = "";
+      this.linkLength = 0;
       this.showInfo(null);
+      this.showOptions(false); // the list is what counts now
     } catch (err) {
       this.showError(err);
     } finally {
@@ -598,7 +622,7 @@ const ui = {
   // --- links dropped on the window ---
 
   // One link goes into the field and is looked up, like a pasted one.
-  // Several are added straight away with the options in the form.
+  // Several are shown as a list first (links.js).
   async onDrop(dt) {
     if (!dt) return;
     let text = [dt.getData ? dt.getData("text/uri-list") : "", dt.getData ? dt.getData("text/plain") : ""].join("\n");
@@ -612,37 +636,27 @@ const ui = {
   },
 
   // takeLinks: links that were dropped or pasted. One goes into the field
-  // and is looked up; several are added straight away with the options in
-  // the form.
+  // and is looked up; several are shown as a list first (links.js).
   async takeLinks(links) {
     if (links.length === 1) {
       this.el("link").value = links[0];
       return this.lookup();
     }
-    const app = this.backend();
-    if (!app) return this.showError(t("err.noBackend"));
-    let n = 0;
-    for (const link of links) {
-      try {
-        this.upsertJob(await app.Add(link, Object.assign(this.options(), { fileName: "" }), ""));
-        n++;
-      } catch (err) {
-        this.showError(err);
-      }
-    }
-    this.el("add-status").textContent = t("drop.added", { n });
+    return this.openLinks(links);
   },
 
   // onPaste: Ctrl+V anywhere in the window takes the links in the
   // clipboard like dropped ones. Typing into another field (a file name,
   // the search) stays what it is, and so does pasting text without a link.
   onPaste(e) {
+    const data = e && e.clipboardData;
+    const text = data && data.getData ? data.getData("text/plain") || data.getData("text/uri-list") : "";
+    if (this.el("links").open) return this.linksPasted(e, text);
     const target = (e && e.target) || {};
     const tag = String(target.tagName || "").toLowerCase();
     const typing = tag === "input" || tag === "textarea" || tag === "select" || !!target.isContentEditable;
     if ((typing && target.id !== "link") || ["settings", "repair", "picker", "play", "send"].some((id) => this.el(id).open)) return;
-    const data = e && e.clipboardData;
-    const links = linksIn(data && data.getData ? data.getData("text/plain") : "");
+    const links = linksIn(text);
     if (links.length === 0) return;
     if (e.preventDefault) e.preventDefault();
     this.clearError();
@@ -738,7 +752,7 @@ const ui = {
     on("paste", "click", () => this.paste());
     on("lookup", "click", () => this.lookup());
     on("link", "keydown", (e) => { if (e.key === "Enter") this.lookup(); });
-    on("link", "input", () => this.endLook());
+    on("link", "input", () => this.onLink());
     on("add", "click", () => this.add());
     on("choose-folder", "click", () => this.chooseFolder());
     on("options-toggle", "click", () => this.showOptions(this.el("options-box").hidden));
@@ -778,6 +792,7 @@ const ui = {
     this.wireSettings(on); // settings.js
     this.wireRepair(on); // repair.js
     this.wirePicker(on); // picker.js
+    this.wireLinks(on); // links.js
     this.wireDevice(on); // device.js
     this.wireAccount(on); // account.js
     this.wirePhones(on); // wireguard.js

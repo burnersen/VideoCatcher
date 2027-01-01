@@ -42,7 +42,7 @@ const maxCallBytes = 6 << 20 // the largest is a cookies.txt (logins.go)
 // pageMethods is every method a page may call; true: also the page of
 // another device. A method that is not here cannot be reached at all.
 var pageMethods = map[string]bool{
-	"Initial": true, "Probe": true, "Preview": true, "Add": true, "Known": true, "Jobs": true,
+	"Initial": true, "Probe": true, "Preview": true, "Add": true, "AddList": true, "Known": true, "Jobs": true,
 	"StartNext": true, "RetryFailed": true, "Cancel": true, "Pause": true, "Resume": true, "PauseAll": true, "ResumeAll": true,
 	"Retry": true, "Confirm": true, "AnswerThere": true, "Remove": true, "ClearFinished": true, "JobReport": true,
 	"SaveSettings": true, "SetSpeed": true, "CheckUpdates": true, "SetAfterAll": true, "AbortAfterAll": true,

@@ -211,12 +211,14 @@ Object.assign(ui, {
 
   renderJobs() {
     const groups = this.inOrder([...this.jobs.values()].filter((j) => this.matches(j)));
+    // Where there is no toolbar, what is finished has its button right there.
+    const tidy = `<button type="button" class="ghost small" data-action="tidy">${globalThis.vcIcon("tidy")}${esc(t("jobs.clear"))}</button>`;
     this.order = groups.flatMap(([, jobs]) => jobs.map((j) => j.id));
     this.shown = new Set(this.order);
     // What is not in view must not be paused or removed with the others.
     this.marked = new Set([...this.marked].filter((id) => this.shown.has(id)));
     this.jobShapes = new Map();
-    this.el("jobs").innerHTML = groups.map(([head, jobs]) => `<li class="group">${esc(head)}</li>` + jobs.map((j) => {
+    this.el("jobs").innerHTML = groups.map(([head, jobs]) => `<li class="group">${esc(head)}${placeOf(jobs[0]) === 0 ? tidy : ""}</li>` + jobs.map((j) => {
       const parts = this.jobParts(j);
       this.jobShapes.set(j.id, parts.shape);
       return parts.html;
@@ -304,6 +306,7 @@ Object.assign(ui, {
     try {
       switch (target.dataset.action) {
         case "cancel": await app.Cancel(id); break;
+        case "tidy": await this.tidyShown(); break;
         case "login": this.openLogins(); break;
         case "pause": await app.Pause(id); break;
         case "resume": await app.Resume(id); break;
@@ -360,6 +363,19 @@ Object.assign(ui, {
     } catch (err) {
       this.showError(err);
     }
+  },
+
+  // tidyShown: the button beside what is finished. In a tab or with a search
+  // it takes only what one sees there.
+  async tidyShown() {
+    const ended = [...this.jobs.values()].filter((j) => placeOf(j) === 0);
+    const seen = ended.filter((j) => this.matches(j));
+    if (seen.length === ended.length) return this.clearFinished();
+    for (const j of seen) {
+      await this.backend().Remove(j.id);
+      this.jobs.delete(j.id);
+    }
+    return this.renderJobs();
   },
 
   async clearFinished() {
