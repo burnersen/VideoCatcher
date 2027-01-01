@@ -56,6 +56,16 @@ func (p remotePage) Add(link string, o DownloadOptions, title string) (Job, erro
 	return p.App.Add(link, o, title)
 }
 
+// AddList: every link by way of Add, so the folder of the usual options has
+// to be inside as well.
+func (p remotePage) AddList(links []string) ListAdded {
+	p.mu.Lock()
+	o := p.cfg.Defaults
+	o.OutputDir = p.downloadDirLocked()
+	p.mu.Unlock()
+	return addAll(links, o, p.Add)
+}
+
 func (p remotePage) SetAfterAll(action string) (AfterAllState, error) {
 	if action != "none" {
 		return p.after.State(), p.uiError(errOnlyHere)

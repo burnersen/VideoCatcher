@@ -119,6 +119,11 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
       const cut = await page.evaluate(() => [...document.querySelectorAll(".catch, .table")].filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.className)
         .concat(document.documentElement.scrollWidth > innerWidth ? ["wider than the screen"] : [])
         .concat(document.querySelector(".tempo").getBoundingClientRect().bottom > innerHeight + 1 ? ["the bar with the speed is out of view"] : []));
+      // The list of links, longer than any of these screens: its button stays in view.
+      await page.evaluate(() => window.kitUI.openLinks(Array.from({ length: 40 }, (_, i) => "https://example.org/" + i + ".mp4")));
+      const go = await page.locator("#ll-go").boundingBox();
+      if (!go || go.y + go.height > height || go.x < 0 || go.x + go.width > width) cut.push("the button of the list of links is out of view");
+      await page.click("#ll-cancel");
       if (cut.length > 0) throw new Error(`the page at ${width} x ${height}: ${cut.join(", ")}`);
     }
     await page.setViewportSize({ width: 1280, height: 860 });

@@ -271,6 +271,36 @@ func (a *App) Add(link string, o DownloadOptions, title string) (Job, error) {
 	return j, nil
 }
 
+// ListAdded is what became of a list of links.
+type ListAdded struct {
+	Added  int    `json:"added"`
+	Failed int    `json:"failed"`
+	Error  string `json:"error"` // why, of the first that failed: message and hint
+}
+
+// AddList puts many links into the list at once, each with the options the
+// user keeps as the usual ones. One call: a phone that goes to sleep in the
+// middle does not leave half of them behind.
+func (a *App) AddList(links []string) ListAdded {
+	a.mu.Lock()
+	o := a.cfg.Defaults
+	o.OutputDir = a.downloadDirLocked()
+	a.mu.Unlock()
+	return addAll(links, o, a.Add)
+}
+
+func addAll(links []string, o DownloadOptions, add func(string, DownloadOptions, string) (Job, error)) ListAdded {
+	var r ListAdded
+	for _, link := range links {
+		if _, err := add(link, o, ""); err == nil {
+			r.Added++
+		} else if r.Failed++; r.Error == "" {
+			r.Error = err.Error()
+		}
+	}
+	return r
+}
+
 // Known says whether a link is in the list already, and how: "" (no), or
 // the state of its job (waiting, running, paused, confirm, done). The
 // window asks before it adds a link a second time.

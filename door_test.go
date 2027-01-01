@@ -672,3 +672,25 @@ func TestChosenFolderCountsForEveryWay(t *testing.T) {
 		t.Errorf("after the next start: %q %v", res.Config.DownloadDir, err)
 	}
 }
+
+// A list of links: each takes the options kept as the standard, what is no
+// link is counted, and from afar the folder has to be inside as well.
+func TestAddList(t *testing.T) {
+	a := pageApp(t)
+	a.cfg.Defaults.Quality, a.cfg.Defaults.Container = "720", "mkv"
+	links := []string{"https://example.org/1.mp4", "ftp://example.org/2.mp4", "https://example.org/3.mp4"}
+	for name, add := range map[string]func([]string) ListAdded{"here": a.AddList, "from afar": remotePage{a}.AddList} {
+		r := add(links)
+		if r.Added != 2 || r.Failed != 1 || r.Error == "" {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+	jobs := a.queue.List()
+	if len(jobs) != 4 || jobs[0].Options.Quality != "720" || jobs[3].Options.Container != "mkv" || jobs[0].Options.OutputDir != a.cfg.DownloadDir {
+		t.Errorf("jobs: %+v", jobs)
+	}
+	a.cfg.ServerFolder = t.TempDir() // the folder of the downloads is outside now
+	if r := (remotePage{a}).AddList(links[:1]); r.Added != 0 || r.Failed != 1 {
+		t.Errorf("outside: %+v", r)
+	}
+}

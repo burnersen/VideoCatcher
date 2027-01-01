@@ -12,7 +12,7 @@
      ```
    - **Linux server,** used from every device: [docs/server.md](docs/server.md).
 2. The page opens in your browser. On the first start VideoCatcher-v2 fetches yt-dlp, FFmpeg and Deno (100 to 330 MB, once).
-3. Paste a link and click **Download**. **Preview** shows first what is there. The video lands in `VideoCatcher-v2` in your folder for downloads.
+3. Paste a link: what is there is looked up by itself and the options open. Click **Download**, and they fold again. The video lands in `VideoCatcher-v2` in your folder for downloads.
 
 ## ✨ What it does
 
@@ -20,7 +20,7 @@
 - **See before you download:** title, length, every format with its size, subtitles in all languages, the entries of a playlist, and the exact file name it will get.
 - **The settings that matter, in plain words:** quality (best, 4K to 360p, audio only), file format, audio format and quality, subtitles (in the video, as a file, or both), playlists (all or only some entries), file name patterns or a name of your own for one video, cover picture, chapters, YouTube sponsor segments, speed limit.
 - **A real download manager:** a table with size, progress, speed and time left, several downloads at the same time, stop and try again (one, or all failed ones together), put a waiting download in front with **Next**, and the list survives a restart. The title of the browser tab shows how far the downloads are.
-- **The list in the order you think in:** the download that began first is always at the very top, what waits comes below it, and of the finished ones the newest is first. Click a column (on a phone **Sort**) to sort by name, size, site or state instead; what is loading stays on top. The tabs show only what is loading, waiting, finished or failed, and the search finds the rest.
+- **The list in the order you think in:** the download that began first is always at the very top, what waits comes below it, and of the finished ones the newest is first. Click a column (on a phone **Sort**) to sort by name, size, site or state instead; what is loading stays on top. The tabs show only what is loading, waiting, finished or failed, and the search finds the rest. **Clear up** takes what is finished out of the list, the videos stay; on a phone the button is right beside the finished ones.
 - **Several at once:** tick downloads and pause, continue, save or remove them together with the buttons above the list.
 - **What you downloaded, one click away:** a finished download shows its size, how long it took and when it ended. **Play** opens it, **Show in folder** finds it, a playlist lists all its files, and a click on the site's name copies the link.
 - **Reads pages yt-dlp does not know:** for a site yt-dlp has no reader of its own for, VideoCatcher-v2 looks closer at the page: links in its scripts and settings (also packed ones), its embedded players, and what those load.
@@ -42,7 +42,8 @@
 - **Logins of sites:** give VideoCatcher-v2 the cookies of a site once (pasted, or as a file), and it uses them for downloads from that site only.
 - **When all are done:** quit VideoCatcher-v2, put the computer to sleep, hibernate or shut it down, after a 60 second countdown you can cancel. It holds for this run only.
 - **Tidy file names:** letters and digits stay, everything else becomes a dot, never two in a row: `Holiday 2026 (Part #2) - Sea.mp4` becomes `Holiday.2026.Part.Nr2.Sea.mp4`. Letters of every script stay. Subtitles and cover pictures next to the video are renamed with it. On by default, one tick to turn it off.
-- **Drag and drop, or Ctrl+V:** drag a link onto the page, or press Ctrl+V anywhere in it. One link is looked up, several are added straight away; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
+- **Drag and drop, or Ctrl+V:** drag a link onto the page, or press Ctrl+V anywhere in it. One link is looked up, several open as a **list of links**; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
+- **A whole list of links:** **List of links** beside the options takes up to 200 at once, from the clipboard, pasted, or from a text file. It shows what it found, without a tick what is in your list already, and one click downloads the rest with your standard (the options you saved with **Save as standard**), whatever the options beside the link say at the moment.
 - **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into VideoCatcher-v2. 
 - **VideoCatcher-v2 itself too, with one click:** when a newer version is out, the page says so at the top, with **Update now**. The file is checked against the checksums of the release and started once before it takes the place of the old one, which stays beside it as `.bak`. On a server it is the same button. With the tick **Install new versions of VideoCatcher-v2 by itself** it needs no click: it then updates when nothing is loading and no page is in front. The browser extension is not part of this; the release says when it needs a new one.
 - **Errors in plain words:** "The site only shows this video to logged-in users" instead of a Python traceback, with what to do about it. What yt-dlp said is one click away, and **Copy details** puts everything a bug report needs into the clipboard.
@@ -130,7 +131,7 @@ Only what is proved is ticked by itself. "Probably" stands where the video itsel
 
 <img src="docs/settings.png" alt="The settings of VideoCatcher-v2: on the left what they are about, on the right the page Downloads with their number, the folder and the usual options" width="860">
 
-Everything can be set on the page: under **Settings**, where every change counts at once, and under **Options** beside the link, where **Always begin with these options** keeps them for new downloads. The same settings live in a text file you can edit too: `VideoCatcher-v2.ini` ([where it is](#-where-its-files-live)). Your own comments in that file stay when the page saves. In a terminal: `videocatcher-v2 set parallelDownloads=3`.
+Everything can be set on the page: under **Settings**, where every change counts at once, and under **Options** beside the link, where **Save as standard** keeps them for new downloads. The same settings live in a text file you can edit too: `VideoCatcher-v2.ini` ([where it is](#-where-its-files-live)). Your own comments in that file stay when the page saves. In a terminal: `videocatcher-v2 set parallelDownloads=3`.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -160,7 +161,7 @@ Everything can be set on the page: under **Settings**, where every change counts
 
 An invalid value is reported in the activity log, and its default is used instead.
 
-**Logins from the browser:** for videos you only see when logged in, log in to the site in your browser and choose that browser under **More options**. This is off until you choose it. VideoCatcher-v2 then reads the cookies of that browser anew for each download, also from an open Firefox and also logins without "stay signed in"; yt-dlp gets them in a copy that is deleted afterwards, and each site is sent only its own. To use it for everything, also for videos sent from a phone, press **Always begin with these options**. Firefox works best; Chrome and Edge often lock their cookies on Windows, then close the browser completely and try again.
+**Logins from the browser:** for videos you only see when logged in, log in to the site in your browser and choose that browser under **More options**. This is off until you choose it. VideoCatcher-v2 then reads the cookies of that browser anew for each download, also from an open Firefox and also logins without "stay signed in"; yt-dlp gets them in a copy that is deleted afterwards, and each site is sent only its own. To use it for everything, also for videos sent from a phone, press **Save as standard**. Firefox works best; Chrome and Edge often lock their cookies on Windows, then close the browser completely and try again.
 
 **Logins as text or from a file:** under **Settings**, **Logins of sites**, paste the cookies of a site you are signed in to or add them as a file. Any form an extension of your browser gives them will do: Netscape (`cookies.txt`), JSON, header string or a copied cURL command; on an iPhone an app such as Cookie Editor copies them. When the text does not say which site it is from, the page asks. It is used for that site only, kept encrypted, never shown again, and deleted with one click. It is as good as a password: do not leave the file or the text lying around. Some sites tie a login to an internet address; then sign in from the computer VideoCatcher-v2 runs on.
 

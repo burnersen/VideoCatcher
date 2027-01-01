@@ -44,7 +44,7 @@
      ```
    - **Linux server,** used from every device: [docs/server.md](docs/server.md).
 2. The page opens in your browser. On the first start VideoCatcher-v2 fetches yt-dlp, FFmpeg and Deno (100 to 330 MB, once).
-3. Paste a link and click **Download**. **Preview** shows first what is there. The video lands in `VideoCatcher-v2` in your folder for downloads.
+3. Paste a link, VideoCatcher-v2 looks by itself what is there. Then click **Download**. The video lands in `VideoCatcher-v2` in your folder for downloads.
 
 ## ✨ What it does
 
@@ -72,7 +72,7 @@
 - **Logins of sites:** give VideoCatcher-v2 the cookies of a site once (pasted, or as a file), and it uses them for downloads from that site only.
 - **When all are done:** quit VideoCatcher-v2, put the computer to sleep, hibernate or shut it down, after a 60 second countdown you can cancel. It holds for this run only.
 - **Tidy file names:** letters and digits stay, everything else becomes a dot, never two in a row: `Holiday 2026 (Part #2) - Sea.mp4` becomes `Holiday.2026.Part.Nr2.Sea.mp4`. Letters of every script stay. Subtitles and cover pictures next to the video are renamed with it. On by default, one tick to turn it off.
-- **Drag and drop, or Ctrl+V:** drag a link onto the page, or press Ctrl+V anywhere in it. One link is looked up, several are added straight away; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
+- **Drag and drop, or Ctrl+V:** drag a link onto the page, or press Ctrl+V anywhere in it. One link is looked up, several open as a list with ticks, up to 200 at once (also with the button **List of links**), and load with your saved standard; dropped `.txt` files with links and Internet shortcuts (`.url`) work too. A link that is already in the list is named before it is added a second time.
 - **yt-dlp stays up to date by itself,** and safely: a new yt-dlp is only used if its release is signed by the yt-dlp release key built into VideoCatcher-v2. 
 - **VideoCatcher-v2 itself too, with one click:** when a newer version is out, the page says so at the top, with **Update now**. The file is checked against the checksums of the release and started once before it takes the place of the old one, which stays beside it as `.bak`. On a server it is the same button. With the tick **Install new versions of VideoCatcher-v2 by itself** it needs no click: it then updates when nothing is loading and no page is in front. The browser extension is not part of this; the release says when it needs a new one.
 - **Errors in plain words:** "The site only shows this video to logged-in users" instead of a Python traceback, with what to do about it. What yt-dlp said is one click away, and **Copy details** puts everything a bug report needs into the clipboard.

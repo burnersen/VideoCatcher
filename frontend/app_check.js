@@ -9,7 +9,7 @@ const path = require("path");
 const { loadPage, check, done, dist, target } = require("./check_harness");
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const js = ["icons.js", "app.js", "jobs.js", "list.js", "settings.js", "repair.js", "picker.js", "device.js", "passkey.js", "account.js", "wireguard.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
+const js = ["icons.js", "app.js", "jobs.js", "list.js", "settings.js", "repair.js", "picker.js", "links.js", "device.js", "passkey.js", "account.js", "wireguard.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
 const css = fs.readFileSync(path.join(dist, "style.css"), "utf8");
 const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8") + fs.readFileSync(path.join(__dirname, "..", "page.go"), "utf8");
 
@@ -59,6 +59,7 @@ function backend(over) {
     SetAfterAll: async (a) => { calls.push(["SetAfterAll", a]); return { action: a, seconds: 0, waiting: true }; },
     AbortAfterAll: async () => { calls.push(["AbortAfterAll"]); return { action: "none", seconds: 0, waiting: false }; },
     SetTrayTexts: async (x) => { calls.push(["SetTrayTexts", x]); },
+    AddList: async (links) => { calls.push(["AddList", links]); return { added: links.length, failed: 0, error: "" }; },
     Known: async (link) => { calls.push(["Known", link]); return ""; },
     StartNext: async (id) => { calls.push(["StartNext", id]); },
     RetryFailed: async () => { calls.push(["RetryFailed"]); return 1; },
@@ -590,9 +591,10 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     await d.docListeners.drop({ preventDefault: () => prevented++, dataTransfer: dt({ "text/uri-list": "https://example.org/one" }) });
     check("one dropped link is looked up", prevented === 2 && d.el("link").value === "https://example.org/one" && b3.calls.some((c) => c[0] === "Probe" && c[1] === "https://example.org/one"));
     await d.ui.onDrop(dt({ "text/plain": "see https://a.org/1 and https://b.org/2, also https://a.org/1" }));
-    const adds = b3.calls.filter((c) => c[0] === "Add").map((c) => c[1]);
-    check("several dropped links are added once each", JSON.stringify(adds) === JSON.stringify(["https://a.org/1", "https://b.org/2"]), adds);
-    check("added count shown", d.el("add-status").textContent === "2 links added");
+    check("several dropped links are shown first, once each", d.el("links").open && d.ui.links.map((l) => l.link).join() === "https://a.org/1,https://b.org/2" && !b3.calls.some((c) => c[0].startsWith("Add")), d.ui.links);
+    await d.el("ll-go").click();
+    check("then added in one go", JSON.stringify(b3.calls.filter((c) => c[0] === "AddList")) === JSON.stringify([["AddList", ["https://a.org/1", "https://b.org/2"]]]));
+    check("added count shown", d.el("add-status").textContent === "Links added: 2" && d.el("links").open === false);
     await d.ui.onDrop(dt({}, [{ name: "Shortcut.url", size: 60, text: async () => "[InternetShortcut]\nURL=https://c.org/3\n" }]));
     check("an Internet shortcut file works", d.el("link").value === "https://c.org/3");
     await d.ui.onDrop(dt({ "text/plain": "no link here" }));
@@ -719,7 +721,11 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     await paste("https://example.org/pasted");
     check("a pasted link is looked up", prevented === 1 && v.el("link").value === "https://example.org/pasted" && b5.calls.some((c) => c[0] === "Probe" && c[1] === "https://example.org/pasted"));
     await paste("https://a.org/1\nhttps://b.org/2");
-    check("several pasted links are added", JSON.stringify(b5.calls.filter((c) => c[0] === "Add").map((c) => c[1])) === JSON.stringify(["https://a.org/1", "https://b.org/2"]));
+    check("several pasted links are shown as a list", v.el("links").open && v.ui.links.length === 2);
+    await paste("https://a.org/1/\nhttps://c.org/3");
+    check("pasting into the open list adds to it", v.ui.links.length === 4 && v.el("link").value === "https://example.org/pasted", v.ui.links);
+    v.el("links").close();
+    prevented = 2;
     const before = b5.calls.length;
     await paste("just words");
     check("pasted text without a link is left alone", prevented === 2 && b5.calls.length === before && v.el("error").hidden !== false);
@@ -734,6 +740,79 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     v.el("settings").open = false;
     await v.el("paste").click();
     check("the Paste button looks the link up too", b5.calls.some((c) => c[0] === "Probe" && c[1] === "https://example.org/v"));
+  }
+
+  // A link that got into the field in any way is looked up without a key.
+  {
+    const b = backend(), v = loadPage(b);
+    await v.docListeners.DOMContentLoaded();
+    await v.runTimers();
+    const probes = () => b.calls.filter((c) => c[0] === "Probe").map((c) => c[1]).join();
+    const type = (text) => { v.el("link").value = text; return v.el("link").fire("input"); };
+    for (const s of ["h", "https://", "https://exam", "https://example."]) await type(s);
+    await v.runTimers();
+    check("half a link is not looked up", probes() === "");
+    await type("https://example.org/a");
+    await type("https://example.org/ab");
+    await v.runTimers();
+    check("a link in the field is looked up by itself, only the last one", probes() === "https://example.org/ab", probes());
+    check("what was found opens the options", v.el("options-box").hidden === false);
+    await type("https://example.org/ab");
+    await v.runTimers();
+    check("the same link is not looked up again", probes() === "https://example.org/ab");
+    await v.el("add").click();
+    check("after Download the options fold again", v.el("options-box").hidden === true && v.el("link").value === "");
+    await type("https://example.org/quick");
+    await v.el("add").click();
+    await v.runTimers();
+    check("Download right away: no look afterwards", probes() === "https://example.org/ab" && b.calls.filter((c) => c[0] === "Add").length === 2);
+  }
+
+  // The list of links: what is there already has no tick, all take the standard.
+  {
+    const b = backend({ AddList: async (links) => { b.calls.push(["AddList", links]); return { added: 1, failed: 1, error: "The link is too long\nPaste a link that starts with http:// or https://." }; } });
+    const v = loadPage(b, "en-US", { clipboard: "https://a.org/one.mp4 https://b.org/watch?v=2\nhttps://c.org" });
+    await v.docListeners.DOMContentLoaded();
+    v.ui.upsertJob(job({ id: "d", url: "https://a.org/one.mp4", status: "done" }));
+    v.ui.upsertJob(job({ id: "f", url: "https://c.org/", status: "failed" }));
+    await v.el("open-links").click();
+    check("links: empty at first", v.el("links").open && v.el("ll-text").hidden === false && v.el("ll-go").disabled === true);
+    check("links: say the standard", v.el("ll-usual").textContent === "With your standard: " + v.ui.optionWords(defaults) + ", VideoCatcher-v2", v.el("ll-usual").textContent);
+    await v.el("ll-paste").click();
+    check("links: one that was loaded has no tick, a failed one has", v.ui.links.map((l) => l.on).join() === "false,true,true", v.ui.links);
+    const rows = v.el("ll-list").innerHTML;
+    check("links: names that tell them apart", ["<b>one.mp4</b>", "<b>watch?v=2</b>", "<b>c.org</b>", "Downloaded already, a.org"].every((s) => rows.includes(s)), rows);
+    check("links: the button counts", v.el("ll-go-text").textContent === "Download 2 links" && v.el("ll-go").disabled === false);
+    await v.el("ll-list").fire("change", { target: { checked: false, dataset: { at: "2" } } });
+    check("links: a tick taken away", v.el("ll-go-text").textContent === "Download 1 link");
+    await v.el("ll-go").click();
+    check("links: only the ticked ones are sent", JSON.stringify(b.calls.filter((c) => c[0] === "AddList")) === '[["AddList",["https://b.org/watch?v=2"]]]');
+    check("links: what failed is said", v.el("error").hidden === false && v.el("error-msg").textContent === "Not added: 1" && v.el("error-hint").textContent.includes("too long"), v.el("error-msg").textContent);
+    v.ui.openLinks(v.linksIn(Array.from({ length: 300 }, (_, i) => "https://x.org/" + i).join("\n")));
+    check("links: too many are said", v.ui.links.length === 200 && v.el("ll-says").textContent.includes("200"));
+    v.ui.openLinks(['https://x.org/<img src=x>"', "https://x.org/%zz"]);
+    check("links: names are text, never markup", !v.el("ll-list").innerHTML.includes("<img") && v.el("ll-list").innerHTML.includes("%zz"));
+    await v.el("links").close();
+    v.el("ll-file").files = [{ size: 40, text: async () => "https://f.org/1\r\nhttps://f.org/2\r\n" }];
+    await v.el("open-links").click();
+    await v.el("ll-file").fire("change");
+    check("links: from a text file", v.ui.links.map((l) => l.link).join() === "https://f.org/1,https://f.org/2");
+  }
+
+  // Clear up, right beside what is finished.
+  {
+    const b = backend(), v = loadPage(b);
+    await v.docListeners.DOMContentLoaded();
+    for (const [id, status] of [["r", "running"], ["d", "done"], ["f", "failed"]]) v.ui.upsertJob(job({ id, status }));
+    v.ui.renderJobs();
+    const heads = v.el("jobs").innerHTML.match(/<li class="group">.*?<\/li>/g);
+    check("tidy: only beside what is finished", heads.length === 2 && !heads[0].includes("tidy") && heads[1].includes('data-action="tidy"'), heads);
+    v.ui.tab = "done";
+    await v.el("jobs").fire("click", { target: target({ action: "tidy" }) });
+    check("tidy: in a tab only what is shown", JSON.stringify(b.calls.filter((c) => c[0] === "Remove")) === '[["Remove","d"]]' && v.ui.jobs.has("f") && v.ui.jobs.has("r"));
+    v.ui.tab = "all";
+    await v.el("jobs").fire("click", { target: target({ action: "tidy" }) });
+    check("tidy: all that is finished", v.ui.jobs.size === 0); // ClearFinished of the test gives an empty list
   }
 
   // A live stream has no end: no percent, no pause, and stopping keeps it.
