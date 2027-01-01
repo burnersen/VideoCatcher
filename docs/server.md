@@ -176,6 +176,7 @@ At the end it says the user name.
 | `videocatcher-v2 setup status` | What runs, where, and how many addresses are blocked |
 | `videocatcher-v2 setup password` | A new password; every device has to sign in again. On the page: **Settings**, **Account and safety**, **Change user name and password** |
 | `videocatcher-v2 setup update` | The newest version, checked against the checksums of the release. **Update now** on the page does the same, and with a tick in the settings it happens by itself |
+| `systemctl restart videocatcher-v2` | Starts the program again, not the server. On the page, also from the phone: **Settings**, **General**, **Restart the program**. Running downloads go on afterwards |
 | `videocatcher-v2 setup back` | The version of before the last update |
 | `videocatcher-v2 setup` | The whole setup again, with your answers as suggestions |
 | `videocatcher-v2 uninstall` | Removes the program; videos and settings stay |

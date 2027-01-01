@@ -210,6 +210,14 @@ sudo kill -9 "$(systemctl show -p MainPID --value videocatcher-v2)"
 for _ in $(seq 1 30); do sleep 1; videocatcher-v2 status >/dev/null && break; done
 videocatcher-v2 status
 check "still signed in, the list is there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
+pid=$(systemctl show -p MainPID --value videocatcher-v2)
+post call/Restart '[]' >/dev/null
+for _ in $(seq 1 30); do
+  sleep 1
+  now=$(systemctl show -p MainPID --value videocatcher-v2)
+  [[ "$now" != 0 && "$now" != "$pid" ]] && videocatcher-v2 status >/dev/null && break
+done
+check "started again from the page of another device" "yes done" "$([[ "$now" != "$pid" ]] && echo yes || echo no) $(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
 printf '\n\n\n' >&9 # user, folder, host as they are
 sudo VC2_TTY="$answers" VC2_HTTPS_TRIES=2 "$program" setup
 own_certificate

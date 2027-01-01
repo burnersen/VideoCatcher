@@ -16,6 +16,7 @@ const isApple = (nav) => /iPhone|iPad|iPod/.test(nav.userAgent || "") || ((nav.p
 Object.assign(ui, {
   remote: false, // the page of another device (signin.go)
   away: false, // the program cannot open files for this page: remote, or it runs as a service
+  restarts: false, // the user started the program again and waits for it
   sure: "", // the button that asks "really?" now
   oldSettings: false,
 
@@ -23,7 +24,8 @@ Object.assign(ui, {
     on("play-close", "click", () => this.stopPlaying());
     on("play", "close", () => this.stopPlaying());
     on("play-video", "error", () => { if (this.el("play-video").src) this.el("play-hint").hidden = false; });
-    on("quit", "click", () => this.quitProgram());
+    on("quit", "click", () => this.endProgram("quit", "Quit"));
+    on("restart", "click", () => this.endProgram("restart", "Restart"));
     on("sign-out", "click", () => this.signOut());
     on("upd-now", "click", () => this.installUpdate());
     on("old-settings", "click", () => this.takeOldSettings());
@@ -107,19 +109,21 @@ Object.assign(ui, {
   },
 
   // twice: a button that deletes asks once more, on itself.
-  twice(button, what) {
-    const key = [button.dataset.action, button.dataset.id, button.dataset.site].join(" ");
+  twice(button, what, ask = "job.sure") {
+    const key = [button.id, button.dataset.action, button.dataset.id, button.dataset.site].join(" ");
     if (this.sure === key) {
       this.sure = "";
       return what();
     }
     this.sure = key;
-    const before = button.textContent;
-    button.textContent = t("job.sure");
+    const before = button.says || button.textContent; // asked again within the time
+    button.says = before;
+    button.textContent = t(ask);
     button.classList.add("danger");
     setTimeout(() => {
       if (this.sure === key) this.sure = "";
       button.textContent = before;
+      button.says = "";
       button.classList.remove("danger");
     }, 4000);
     return null;
@@ -239,16 +243,20 @@ Object.assign(ui, {
     }
   },
 
-  async quitProgram() {
+  // endProgram ends it, or starts it again (then bridge.js waits for it and
+  // "refresh" in app.js says that it is back). Asks when something loads.
+  async endProgram(id, method) {
     const running = [...this.jobs.values()].some((j) => j.status === "running");
     const go = async () => {
       try {
-        await this.backend().Quit();
+        await this.backend()[method]();
+        this.restarts = id === "restart";
+        if (this.restarts) this.el("restart-says").textContent = t("set.restarts");
       } catch (err) {
         this.showError(err, "set-error");
       }
     };
-    return running ? this.twice(this.el("quit"), go) : go();
+    return running ? this.twice(this.el(id), go, "set.sureRuns") : go();
   },
 
   showEnded() {

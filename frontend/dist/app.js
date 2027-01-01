@@ -854,6 +854,8 @@ const ui = {
     try {
       this.init = await this.backend().Initial();
       this.showState();
+      if (this.restarts) this.el("restart-says").textContent = t("set.restarted");
+      this.restarts = false;
       if (this.el("repair").open) this.repairShow(await this.backend().RepairList());
     } catch (err) {
       this.showError(err);

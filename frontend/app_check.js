@@ -905,6 +905,7 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     const x = loadPage(b);
     await x.docListeners.DOMContentLoaded();
     check("service: no folder, no end of the program", ["open-folder", "open-log", "opt-autostart", "quit"].every((id) => x.el(id).hidden === true));
+    check("service: it can be started again", x.el("restart").hidden !== true);
     check("service: the settings of the computer stay", x.el("local-settings").hidden === false && x.el("sign-out").hidden === true);
     check("service: a done video opens in the browser", x.ui.jobRow(job({ status: "done", files: ["/v/a.mp4"] })).includes('data-action="play-here"'));
     check("the way to the other program", x.el("link-to").hidden === false && x.el("link-to").href === "https://vault.example.org/" && x.el("link-host").textContent === "vault.example.org" && x.el("link-short").textContent === "vault");
@@ -1085,6 +1086,21 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     await x.events.refresh();
     check("after a break the list is new", x.ui.jobs.has("new") && x.el("offline").hidden === true && x.document.title.startsWith("42 %"));
     check("after a break the form is untouched", x.el("link").value === "https://half.typed/");
+    // Started again by the user: asks while something loads, and says when it is back.
+    const ends = [];
+    b8.Quit = async () => { ends.push("Quit"); };
+    b8.Restart = async () => { ends.push("Restart"); };
+    x.ui.jobs.get("new").status = "running";
+    await x.el("restart").fire("click");
+    check("restart: asks while something loads", ends.length === 0 && /lädt|loading/.test(x.el("restart").textContent), x.el("restart").textContent);
+    await x.el("quit").fire("click");
+    check("the question of one button is not the answer of the other", ends.length === 0, ends);
+    await x.el("restart").fire("click");
+    await x.el("restart").fire("click");
+    check("restart: goes on after the answer", ends.join() === "Restart" && x.el("restart-says").textContent !== "", ends);
+    const waits = x.el("restart-says").textContent;
+    await x.events.refresh();
+    check("restart: says that it is back", x.el("restart-says").textContent !== waits && x.ui.restarts === false, x.el("restart-says").textContent);
     x.events.quit();
     check("the end is said", x.el("ended").hidden === false);
     x.events.online(true);

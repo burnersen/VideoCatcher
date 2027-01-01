@@ -473,7 +473,8 @@ button.danger, button.ghost.danger { background: var(--bad); color: var(--surfac
 .fold[open] { padding-bottom: 16px; }
 .fold > * + * { margin-top: 8px; }
 .fold .opt { margin-bottom: 10px; }
-#sign-out, #quit { margin-top: 8px; }
+#sign-out { margin-top: 8px; }
+.ends { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 h3 { margin: 16px 0 0; font-size: 15px; font-weight: 600; }
 .steps { margin: 8px 0; padding-left: 20px; font-size: 14px; }
 .steps li { margin: 8px 0; }
