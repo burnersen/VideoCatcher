@@ -75,10 +75,25 @@ def film(url):
         return '' if data == b''.join(parts) else f'{len(data) / SIZE:g} parts instead of {PARTS}, or in the wrong order'
 
 
+def early(url):
+    """Stopped after the first part was written and before it was noted."""
+    env = dict(os.environ, no_proxy='127.0.0.1')
+    with tempfile.TemporaryDirectory() as d:
+        out = pathlib.Path(d, 'film.mp4')
+        pathlib.Path(d, 'film.mp4.part').write_bytes(parts[0])
+        pathlib.Path(d, 'film.mp4.ytdl').write_text('{"downloader": {"current_fragment": {"index": 0}, "fragment_count": %d}}' % PARTS)
+        r = subprocess.run([exe, '--ignore-config', '--no-cache-dir', '--quiet', '-N', '8', '--fixup', 'never', '-o', str(out), *more, url],
+                           env=env, capture_output=True, text=True)
+        data = out.read_bytes() if out.exists() else b''
+        return '' if data == b''.join(parts) else f'stopped at the first part: {len(data) / SIZE:g} parts instead of {PARTS} {r.stderr[-300:]}'
+
+
 site = Server(('127.0.0.1', 0), Site)
 threading.Thread(target=site.serve_forever, daemon=True).start()
 with ThreadPoolExecutor(4) as pool:
     said = list(pool.map(lambda _: film(f'http://127.0.0.1:{site.server_port}/list.m3u8'), range(rounds)))
+said.append(early(f'http://127.0.0.1:{site.server_port}/list.m3u8'))
+rounds += 1
 bad = [s for s in said if s]
 print('\n'.join(bad + [f'{rounds - len(bad)} of {rounds} films whole']))
 sys.exit(1 if bad else 0)

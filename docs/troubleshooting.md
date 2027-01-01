@@ -32,6 +32,8 @@ message, the link and the version, for a bug report.
 | The recording needs FFmpeg | Install it in the settings ("Updates", "Check for updates"), then click "Try again". The recording is kept until then. |
 | The recording could not be made into a video | Click "Try again". If it stays, record it once more, or open an issue with the log. |
 | The disk is full | Free some space or choose another download folder. |
+| yt-dlp could not start: there is no room to unpack it | It needs about 100 MB on the disk VideoCatcher-v2 keeps its data on. Free some space there and try again. |
+| yt-dlp ended with exit code 255 (up to 1.0.0-beta.27) | The folder for temporary files is full of stopped yt-dlp. Update; what lies there goes away when the computer starts again. |
 | VideoCatcher-v2 may not write into the download folder | Choose another folder, or check that no other program has the file open. |
 | The site could not be reached | Check the internet connection and try again. VideoCatcher-v2 has tried twice more by itself before it says this (after 30 seconds and after 2 minutes); while it does, the download says "site not reached, trying again soon". |
 | Done, with "1 not downloaded" (a playlist) | The other videos are there. The message below and "What yt-dlp said" name the ones that are missing and why (private, deleted, blocked). "Try again" loads the playlist again; what is already in the folder is skipped. |

@@ -62,6 +62,7 @@
 //	progress.go  reading yt-dlp's output
 //	ytdlp_errors.go  yt-dlp's errors in plain words
 //	proc*.go     starting yt-dlp (no console window, job object or process group)
+//	unpack.go    where yt-dlp unpacks itself, and that nothing of it stays
 //	speed.go     the speed slider: a local relay that limits all downloads
 //	names.go     tidy file names (letters and digits, dots between)
 //	afterall.go  when all downloads are done: quit, sleep, shut down

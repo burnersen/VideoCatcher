@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -40,6 +41,11 @@ func (execRunner) Run(ctx context.Context, exe string, args []string, onLine fun
 	// page of the Windows console would be. The finished yt-dlp.exe does not
 	// look at these two; it gets --encoding as well (options.go, probe.go).
 	cmd.Env = append(os.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
+	if filepath.Base(exe) == exeName("yt-dlp") {
+		env, done := unpackPlace(exe)
+		defer done()
+		cmd.Env = append(cmd.Env, env...)
+	}
 	cmd.WaitDelay = 5 * time.Second // pipes kept open by a grandchild must not hang Wait
 	prepareCmd(cmd)
 	stdout, err := cmd.StdoutPipe()

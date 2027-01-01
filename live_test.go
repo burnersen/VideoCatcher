@@ -55,6 +55,14 @@ func TestLiveRealDownload(t *testing.T) {
 	}
 	t.Logf("probe: %q, %d formats, heights %v", info.Title, len(info.Formats), info.Heights)
 
+	// Stopped in the middle, the real one leaves nothing of itself either.
+	short, stop := context.WithTimeout(ctx, time.Second)
+	execRunner{}.Run(short, tb.ts.YtDlp, []string{"--version"}, func(bool, string) {}) // ignore: it is stopped, or done already
+	stop()
+	if left, err := os.ReadDir(unpackRoot(tb.ts.YtDlp)); err != nil || len(left) > 0 {
+		t.Errorf("yt-dlp left %v, %v", left, err)
+	}
+
 	// Through the speed relay, with a limit, as in the window: yt-dlp must
 	// download through it (https tunnel and plain http).
 	speed := newSpeedControl(50, 8<<20, logger) // 50 % of 8 MiB/s

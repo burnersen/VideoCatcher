@@ -41,19 +41,30 @@ def _patch():
             if not ctx.get('fragment_index') and 'dest_stream' not in ctx and _length(ctx['tmpfilename']):
                 os.truncate(ctx['tmpfilename'], 0)
             return write(self, ctx)
-        write(self, {**ctx, 'fragment_index': int(part[1])})
-        with contextlib.suppress(OSError, ValueError, KeyError):  # without the length it is still the right part
-            note = self.ytdl_filename(ctx['filename'])
-            with open(note, encoding='utf-8') as f:
+        # In one go: stopped between the number and the length, the next run
+        # would not know what to cut off, and have the part after it twice.
+        now = {**ctx, 'fragment_index': int(part[1])}
+        note = self.ytdl_filename(ctx['filename'])
+        try:
+            new = ctx['filename'] + '.new'
+            write(self, {**now, 'filename': new})
+            new = self.ytdl_filename(new)
+            with open(new, encoding='utf-8') as f:
                 data = json.load(f)
             data['downloader']['current_fragment']['length'] = _length(ctx['tmpfilename'])
-            with open(note + '.new', 'w', encoding='utf-8') as f:
+            with open(new, 'w', encoding='utf-8') as f:
                 json.dump(data, f)
-            os.replace(note + '.new', note)
+            os.replace(new, note)
+        except (OSError, ValueError, KeyError):
+            write(self, now)  # without the length it is still the right part
 
     def _read_ytdl_file(self, ctx):
         read(self, ctx)
         if ctx.get('ytdl_corrupt') is True:
+            return
+        if not ctx['fragment_index']:  # stopped before the first part was noted: it comes again
+            if _length(ctx['tmpfilename']):
+                os.truncate(ctx['tmpfilename'], 0)
             return
         with contextlib.suppress(OSError, ValueError, KeyError):
             with open(self.ytdl_filename(ctx['filename']), encoding='utf-8') as f:

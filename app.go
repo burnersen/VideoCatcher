@@ -133,6 +133,7 @@ func (a *App) startup(ctx context.Context) {
 		a.checks.ram = filepath.Join(ram, "check")
 		a.logger.Info("logins for yt-dlp go into memory")
 	}
+	sweepUnpacked(a.tools.ts.YtDlp)
 	a.after.onChange = a.afterAllChanged
 	a.tools.report = func(s []ToolStatus) {
 		a.emit("tools", s)
