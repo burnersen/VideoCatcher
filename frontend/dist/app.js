@@ -795,6 +795,7 @@ const ui = {
     this.wireLinks(on); // links.js
     this.wireDevice(on); // device.js
     this.wireAccount(on); // account.js
+    this.wireTries(on); // tries.js
     this.wirePhones(on); // wireguard.js
     this.wireSend(on); // send.js
     on("clip-use", "click", () => {
@@ -843,6 +844,7 @@ const ui = {
     document.title = this.init.title || "VideoCatcher-v2";
     this.showSide();
     this.renderJobs();
+    this.askTries();
     if (window.runtime && window.runtime.EventsSince) window.runtime.EventsSince(this.init.seq);
   },
 

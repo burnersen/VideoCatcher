@@ -57,7 +57,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; } /* the iPhone e
 body {
   margin: 0;
   display: grid;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
   /* minmax(0, ...) everywhere: a plain 1fr column is never narrower than its
      longest word, and a long link is one word. It made the window as wide as
      the link, with the buttons far off to the right (0.2.0). */
@@ -160,6 +160,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--petrol); }
   color: var(--signal-ink);
 }
 .banner .ghost { border-color: rgba(0, 0, 0, 0.25); }
+.banner.tries { background: var(--surface); color: var(--ink); border-bottom: 1px solid var(--line); }
+.banner.tries.bad { background: var(--bad-bg); color: var(--bad); }
+.banner.tries .says { flex: 1 1 260px; }
+.banner.tries .ghost { border-color: currentColor; color: inherit; }
 .clip-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60vw; font-weight: 600; }
 
 /* --- the link at the top, the downloads below --- */
@@ -418,9 +422,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--petrol); }
 .bar { grid-row: 1; }
 #offline { grid-row: 2; }
 #update-banner { grid-row: 3; }
-#clip-banner { grid-row: 4; }
-.layout { grid-row: 5; }
-.tempo { grid-row: 6; }
+#tries-banner { grid-row: 4; }
+#clip-banner { grid-row: 5; }
+.layout { grid-row: 6; }
+.tempo { grid-row: 7; }
 button.small.main { background: var(--petrol); }
 button.danger, button.ghost.danger { background: var(--bad); color: var(--surface); border-color: transparent; }
 .dialog-actions .spacer { flex: 1; }

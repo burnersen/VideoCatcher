@@ -9,7 +9,7 @@ const path = require("path");
 const { loadPage, check, done, dist, target } = require("./check_harness");
 
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
-const js = ["icons.js", "app.js", "jobs.js", "list.js", "settings.js", "repair.js", "picker.js", "links.js", "device.js", "passkey.js", "account.js", "wireguard.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
+const js = ["icons.js", "app.js", "jobs.js", "list.js", "settings.js", "repair.js", "picker.js", "links.js", "device.js", "passkey.js", "account.js", "tries.js", "wireguard.js", "send.js"].map((f) => fs.readFileSync(path.join(dist, f), "utf8")).join("\n");
 const css = fs.readFileSync(path.join(dist, "style.css"), "utf8");
 const appGo = fs.readFileSync(path.join(__dirname, "..", "app.go"), "utf8") + fs.readFileSync(path.join(__dirname, "..", "page.go"), "utf8");
 
@@ -933,6 +933,15 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     check("remote: a done video can be saved, played, deleted", ["to-device", "play-here", "delete-files"].every((a) => done1.includes(`data-action="${a}"`)) && !done1.includes('data-action="show"') && !done1.includes('data-action="open"'));
     check("remote: files of a list are saved one by one", x.ui.jobRow(job({ status: "done", files: ["/v/a.mp4", "/v/b.mp4"] })).includes('data-action="to-device" data-id="j1" data-index="1"'));
     x.events.job(job({ id: "r1", status: "done", files: ["/v/a.mp4"] }));
+    const notice = (over) => Object.assign({ wrong: 25, since: 1798000000, last: 1798009999, places: 3, own: false, until: 1798010000 }, over);
+    const tries = (n, second) => { x.ui.showTries(n, second); return x.el("tries-title").textContent + " " + x.el("tries-text").textContent; };
+    check("tries: many", /25 .*3 connections.*2FA/.test(tries(notice(), false)) && !x.el("tries-banner").hidden && !x.el("tries-account").hidden);
+    check("tries: many, with the second step", /need not do anything/.test(tries(notice({ places: 1 }), true)) && x.el("tries-account").hidden);
+    check("tries: one's own", /your own connection/.test(tries(notice({ own: true }), false)) && x.el("tries-account").hidden);
+    check("tries: the right password", /right password.*change the password/.test(tries(notice({ coded: 1798009999 }), true)) && !x.el("tries-account").hidden);
+    check("tries: somebody came in", /signed in after many/.test(tries(notice({ in: 1798009999, coded: 1798009999 }), true)));
+    x.ui.showTries(undefined);
+    check("tries: nothing to say", x.el("tries-banner").hidden === true);
     await x.ui.onJobsClick({ target: target({ action: "play-here", id: "r1", index: "0" }) });
     check("remote: played on the page", x.el("play").open === true && x.el("play-video").src === "/file/abc/x.mp4?play");
     x.el("play-close").click();

@@ -89,6 +89,7 @@ type signIn struct {
 	saved time.Time
 	now   func() time.Time
 	gate  *Gate         // gate.go
+	tally *Tally        // tally.go
 	hash1 chan struct{} // one new password at a time: each takes 64 MB
 
 	pending      string // the secret of a second step that is being set up (totp.go)
@@ -103,6 +104,11 @@ func newSignIn(dataDir string) *signIn {
 	s := &signIn{path: signInPath(dataDir), seal: newSealer(dataDir), now: time.Now, hash1: make(chan struct{}, 1)}
 	clock := func() time.Time { return s.now() }
 	s.gate, s.challenges = NewGate(clock), NewChallenges(clock)
+	tries := filepath.Join(dataDir, "signin-tries.json")
+	kept, _ := os.ReadFile(tries) // ignore: none yet, then it starts anew
+	s.tally = NewTally(clock, kept, func(raw []byte) {
+		_ = writeFileAtomic(tries, raw, 0o600) // ignore: the log has every wrong try too
+	})
 	return s
 }
 
@@ -440,6 +446,7 @@ func (d *farDoor) handler() http.Handler {
 	mux.HandleFunc("POST /api/passkeys", d.signedIn(requireJSON(d.passkeys)))
 	mux.HandleFunc("POST /api/second", d.signedIn(requireJSON(d.second)))
 	mux.HandleFunc("POST /api/password", d.signedIn(requireJSON(d.newPassword)))
+	mux.HandleFunc("POST /api/tries", d.signedIn(requireJSON(func(w http.ResponseWriter, r *http.Request) { d.in.serveTries(w, r, LineOf(d.client(r))) })))
 	mux.HandleFunc("POST /api/phones", d.signedIn(requireJSON(d.phones)))
 	mux.HandleFunc("GET /file/{token}/{name}", d.a.links.serve) // the token is the key (filelinks.go)
 	mux.HandleFunc("POST /api/call/{method}", d.signedIn(requireJSON(serveCall(remotePage{d.a}, true, d.a.logger))))
@@ -556,7 +563,8 @@ func (d *farDoor) knows(w http.ResponseWriter, r *http.Request, user, password s
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{"code": "wait", "seconds": int(math.Ceil(wait.Seconds()))})
 		return false
 	}
-	pass, wait := d.in.gate.Enter(d.in.line(r, client), "")
+	line := d.in.line(r, client)
+	pass, wait := d.in.gate.Enter(line, "")
 	if wait > 0 {
 		return later(wait)
 	}
@@ -575,6 +583,7 @@ func (d *farDoor) knows(w http.ResponseWriter, r *http.Request, user, password s
 	case errors.Is(err, errNeedsCode):
 		// Not a wrong try, but none that proves anything either.
 		pass.Undo()
+		d.in.tally.NoCode(line, TallyOwner)
 		writeJSON(w, status, map[string]string{"code": "code"})
 		return false
 	case errors.Is(err, errWrongCode):
@@ -582,11 +591,13 @@ func (d *farDoor) knows(w http.ResponseWriter, r *http.Request, user, password s
 			d.a.logger.Error("the second step takes only spare codes", "err", err)
 		}
 		pass.Wrong()
+		d.in.tally.WrongCode(line, TallyOwner)
 		d.a.logger.Warn("wrong code at the sign-in, after the right password", "client", client)
 		writeJSON(w, status, map[string]string{"code": "badcode"})
 		return false
 	case errors.Is(err, errWrongPassword):
 		pass.Wrong()
+		d.in.tally.Wrong(line, TallyOwner)
 		d.a.logger.Warn("wrong password at the sign-in", "client", client)
 		writeJSON(w, status, map[string]string{"code": "wrong"})
 		return false
@@ -599,5 +610,27 @@ func (d *farDoor) knows(w http.ResponseWriter, r *http.Request, user, password s
 		return false
 	}
 	pass.Right()
+	d.in.tally.Right(line, TallyOwner, false)
 	return true
+}
+
+// serveTries tells the page whether somebody tried to get in (tally.go);
+// "until" closes that notice. line is where the page is opened from.
+func (s *signIn) serveTries(w http.ResponseWriter, r *http.Request, line GateLine) {
+	var ask struct {
+		Until int64 `json:"until"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&ask); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "error"})
+		return
+	}
+	if ask.Until > 0 {
+		s.tally.Close(TallyOwner, ask.Until)
+	}
+	out := map[string]any{}
+	if n, show := s.tally.Notice(TallyOwner, line); show {
+		out["notice"] = n
+		out["second"], _, _ = s.secondState() // ignore: then the page only leaves the advice to switch it on
+	}
+	writeJSON(w, http.StatusOK, out)
 }

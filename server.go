@@ -218,6 +218,13 @@ func (a *App) localHandler(g *guard) http.Handler {
 		}
 		call(w, r)
 	})
+	mux.HandleFunc("POST /api/tries", requireJSON(func(w http.ResponseWriter, r *http.Request) {
+		if a.signIn == nil || !sameOrigin(r, false) {
+			http.Error(w, "Forbidden.", http.StatusForbidden)
+			return
+		}
+		a.signIn.serveTries(w, r, GateLine{})
+	}))
 	mux.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) { a.pages.serve(w, r, false, nil) })
 	mux.HandleFunc("GET /file/{token}/{name}", a.links.serve)
 	mux.HandleFunc("GET /", serveAsset)

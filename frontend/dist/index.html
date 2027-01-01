@@ -33,6 +33,11 @@
     <button id="update-now" type="button" class="small" data-i18n="update.now"></button>
     <button id="update-notes" type="button" class="small ghost" data-i18n="update.notes"></button>
   </section>
+  <section id="tries-banner" class="banner tries" role="status" hidden>
+    <span class="says"><strong id="tries-title"></strong> <span id="tries-text"></span></span>
+    <button id="tries-account" type="button" class="small" data-i18n="cat.account"></button>
+    <button id="tries-close" type="button" class="small ghost" data-i18n="tries.close"></button>
+  </section>
   <section id="clip-banner" class="banner" hidden>
     <span data-i18n="clip.found"></span> <span id="clip-url" class="clip-url"></span>
     <button id="clip-use" type="button" class="small" data-i18n="clip.use"></button>
@@ -619,6 +624,7 @@
   <script src="device.js"></script>
   <script src="passkey.js"></script>
   <script src="account.js"></script>
+  <script src="tries.js"></script>
   <script src="wireguard.js"></script>
   <script src="send.js"></script>
 </body>
