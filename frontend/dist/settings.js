@@ -98,6 +98,7 @@ Object.assign(ui, {
     }
     this.el("set-heading").textContent = t("cat." + page);
     this.el("set-says").textContent = "";
+    this.el("restart-says").textContent = t("set.restartHint");
     this.el("set-at-once").hidden = !["downloads", "general", "updates"].includes(page);
     this.el("settings").classList.add("in"); // on a phone: the page, not the list
     this.el("set-main").scrollTop = 0;

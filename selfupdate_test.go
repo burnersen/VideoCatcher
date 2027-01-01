@@ -179,6 +179,23 @@ func TestUpdateWithRealPrograms(t *testing.T) {
 	if !fileExists(exe+".bak") || startsAs(context.Background(), exe, after) != nil {
 		t.Error("the files are not as they should be")
 	}
+
+	// Started again from the page: another process, the same page.
+	pid := func() int {
+		var in instance
+		raw, err := os.ReadFile(filepath.Join(home, "data", "instance.json"))
+		if err != nil || json.Unmarshal(raw, &in) != nil {
+			return 0
+		}
+		return in.PID
+	}
+	old := pid()
+	for range 2 { // a double click starts one, not two
+		if _, err := call("Restart"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wait("started again", func() bool { p := pid(); return p != 0 && p != old && state().Version == after })
 	if _, err := call("Quit"); err != nil {
 		t.Fatal(err)
 	}
@@ -221,6 +238,35 @@ func TestSwapProgram(t *testing.T) {
 }
 
 // On a server the setup does it: the program asks and reads the outcome.
+// On a server the program only ends, systemd starts it again.
+func TestRestartOnAServer(t *testing.T) {
+	a := pageApp(t)
+	a.service, a.exe = true, filepath.Join(t.TempDir(), "not there")
+	a.update.Busy = true
+	if err := a.Restart(); err == nil || a.restarting() {
+		t.Fatal("started again in the middle of an update")
+	}
+	a.update.Busy = false
+	page := remotePage{a} // also from afar
+	if _, err := callMethod(page, true, "Restart", []byte("[]")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-a.ended:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it goes on")
+	}
+	if !a.restarting() {
+		t.Error("the pages are told that it ended for good")
+	}
+
+	b := pageApp(t)
+	b.exe = a.exe
+	if err := b.Restart(); err == nil || b.restarting() {
+		t.Error("a program that cannot start again has to go on and say so")
+	}
+}
+
 func TestUpdateOnAServer(t *testing.T) {
 	old := updateHelperDir
 	defer func() { updateHelperDir = old }()

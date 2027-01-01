@@ -191,6 +191,7 @@ On **Linux**: settings in `~/.config/videocatcher-v2/videocatcher-v2.ini`, every
 `./videocatcher-v2 install` puts the program into `~/.local/bin`, with an entry in the start menu; nothing needs root. `videocatcher-v2 uninstall` takes both away again, your videos and settings stay.
 
 - **To update,** click **Update now** on the page when it names a newer version, or run the command of the installation again. The version of before stays beside the program as `.bak`: to go back, quit VideoCatcher-v2, delete the new file and take `.bak` off the name of the old one (on a server: `videocatcher-v2 setup back`).
+- **To start it again,** when something does not work as it should: **Settings**, **General**, **Restart the program**. Running downloads go on afterwards where they were.
 - **The icon in the notification area** needs a desktop that shows such icons (KDE, XFCE, Cinnamon and Ubuntu's GNOME do; plain GNOME needs the extension "AppIndicator"). Without it everything works the same: start VideoCatcher-v2 again to get its page back, end it with **Settings**, **General**, **Quit the program**.
 - **Browser extension:** Ubuntu's own Firefox and Chromium are Snaps. A Snap may talk to other programs only after you allowed it: the browser asks the first time.
 - **In a terminal:** `videocatcher-v2 status` says whether it runs, `videocatcher-v2 set key=value` changes a setting, `videocatcher-v2 --add LINK` adds a link.

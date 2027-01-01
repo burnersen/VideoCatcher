@@ -229,18 +229,27 @@ func (a *App) replaceSelf(ctx context.Context, v string) error {
 		return userError(err, "The new version could not be put in place", "The old one runs on.")
 	}
 	a.logger.Info("update installed", "from", version, "to", v)
-	cmd := exec.Command(a.exe, afterUpdateFlag)
-	if err := cmd.Start(); err != nil {
+	if err := a.startAgain(); err != nil {
 		if back := swapBack(a.exe); back != nil {
 			err = fmt.Errorf("%w; and putting the old one back failed too: %w", err, back)
 		}
 		return userError(err, "The new version does not start", "The old one is back in its place.")
 	}
+	a.quit()
+	return nil
+}
+
+// startAgain starts this program's file beside this one, which still has to
+// end: the new one waits for that (takeOver in single.go).
+func (a *App) startAgain() error {
+	cmd := exec.Command(a.exe, afterUpdateFlag)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
 	cmd.Process.Release() // ignore: it lives on its own
 	a.mu.Lock()
 	a.restart = true
 	a.mu.Unlock()
-	a.quit()
 	return nil
 }
 

@@ -569,6 +569,36 @@ func (a *App) SetTrayTexts(t TrayTexts) {
 	}
 }
 
+// Restart ends the program and starts it again, also for the page of another
+// device: nobody should need a terminal for that. What loads goes on
+// afterwards, as after any end. On a server systemd starts it again
+// (Restart=always in linux/setup.sh).
+func (a *App) Restart() error {
+	a.mu.Lock()
+	busy, already := a.update.Busy, a.restart
+	if !busy {
+		a.restart = true // the pages wait for it
+	}
+	a.mu.Unlock()
+	if already {
+		return nil // a second click
+	}
+	if busy {
+		return a.uiError(userError(nil, "An update is being installed", "It starts the program again by itself."))
+	}
+	if !a.service {
+		if err := a.startAgain(); err != nil {
+			a.mu.Lock()
+			a.restart = false
+			a.mu.Unlock()
+			return a.uiError(userError(err, "The program could not be started again", "It runs on. End it in the settings and start it yourself."))
+		}
+	}
+	a.logger.Info("restart from the page")
+	time.AfterFunc(300*time.Millisecond, a.quit) // the page gets its answer first
+	return nil
+}
+
 // Quit ends the program from the page.
 func (a *App) Quit() {
 	a.logger.Info("quit from the page")
