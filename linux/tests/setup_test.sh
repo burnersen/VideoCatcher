@@ -217,7 +217,7 @@ failures=$?
 # it away, and nothing of others.
 touch "$F2B_JAIL" "$F2B_FILTER" "$(dirname "$F2B_JAIL")/defaults-debian.conf"
 drop_fail2ban_rule >/dev/null
-check "fail2ban: our rule is gone" "defaults-debian.conf" "$(ls "$(dirname "$F2B_JAIL")" "$(dirname "$F2B_FILTER")" | grep conf)"
+check "fail2ban: our rule is gone" "defaults-debian.conf" "$(find "$(dirname "$F2B_JAIL")" "$(dirname "$F2B_FILTER")" -name '*.conf' -printf '%f\n')"
 drop_fail2ban_rule >/dev/null
 check "fail2ban: an update and a setup do it" "2" "$(declare -f finish_update protect_ssh | grep -c drop_fail2ban_rule)"
 

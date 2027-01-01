@@ -352,7 +352,7 @@ func (s *signIn) knownLine(r *http.Request) (GateLine, bool) {
 func (s *signIn) line(r *http.Request, client string) GateLine {
 	if s.valid(r) {
 		if c, err := r.Cookie(sessionCookie); err == nil {
-			return GateLine{key: "session:" + hashToken(c.Value), known: true}
+			return SessionLine(hashToken(c.Value))
 		}
 	}
 	if l, ok := s.knownLine(r); ok {

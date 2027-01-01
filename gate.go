@@ -123,6 +123,10 @@ func LineOf(client string) GateLine {
 	return GateLine{key: ip.String()}
 }
 
+// SessionLine is the line of somebody signed in who types a password once
+// more; id is their session.
+func SessionLine(id string) GateLine { return GateLine{key: "session:" + id, known: true} }
+
 // NewKnown is the cookie of a device that signed in as id. It opens nothing,
 // it only gives the device its own line. mac signs, with a key that stays over
 // a restart.
