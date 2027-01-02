@@ -23,7 +23,7 @@ package main
 //     codesFree wrong codes of one account the codes of the app from unknown
 //     devices wait longer. Spare codes, known devices and passkeys do not.
 //
-// The same file is in CryptBridge-v2 (internal/access/gate.go): a change goes
+// The same file is in CryptCentral (internal/access/gate.go): a change goes
 // into both.
 
 import (

@@ -31,7 +31,7 @@ import (
 // this one address and keeps the private one; here lies only the public one,
 // which is no secret. A page with another address gets nothing it could use.
 //
-// The same file is in CryptBridge-v2 (internal/access/passkey.go): a change
+// The same file is in CryptCentral (internal/access/passkey.go): a change
 // goes into both.
 //
 // Only what a program of one's own needs: no attestation (who built the

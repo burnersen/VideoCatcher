@@ -4,7 +4,7 @@
 
 package main
 
-// The watchdog of a service, as CryptBridge-v2 has it: every half minute the
+// The watchdog of a service, as CryptCentral has it: every half minute the
 // program asks its own pages for an answer, as the web server in front
 // would. After three asks without one it writes what every part of the
 // program waits for into hang-report.txt in the data folder and ends;

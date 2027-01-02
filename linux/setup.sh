@@ -23,7 +23,7 @@
 #   videocatcher-v2 uninstall           remove the service (videos and settings stay)
 #
 # It lives beside other programs of the same server, also beside
-# CryptBridge-v2 (whose setup this one is modelled on): Caddy tells them
+# CryptCentral (whose setup this one is modelled on): Caddy tells them
 # apart by the host name, each has a site file and a line of its own.
 
 set -Eeuo pipefail
@@ -289,7 +289,7 @@ choose_host() {
 	step "Host name of this server"
 	info "Your devices reach the page at a name of your own, over HTTPS; the certificate comes free from"
 	info "Let's Encrypt. The name must point to this server (an A record of your domain), and nothing else may"
-	info "use it: CryptBridge-v2 on the same server keeps its own."
+	info "use it: CryptCentral on the same server keeps its own."
 	local mine resolved
 	mine="$(public_ipv4 || true)"
 	while true; do
@@ -591,7 +591,7 @@ EOF
 
 # put_import FILE: the line for our site at the top of the Caddyfile, and
 # nowhere else in it: what is there stays as it is. At the top, because the
-# setup of CryptBridge-v2 writes a Caddyfile anew that begins with ITS mark;
+# setup of CryptCentral writes a Caddyfile anew that begins with ITS mark;
 # with our line in front it only looks that its own line is there. Only a
 # block of global options has to be the first in a Caddyfile: then our line
 # goes to the end.
@@ -896,7 +896,7 @@ finish_update() {
 }
 
 # --------------------------------------------------------------------------
-# The update from the page (as in CryptBridge-v2)
+# The update from the page (as in CryptCentral)
 #
 # The program runs as a normal user and its file belongs to root, so it
 # cannot replace itself. It puts an empty file "update" into REQUESTS (the

@@ -4,7 +4,7 @@
 
 package main
 
-// VideoCatcher-v2's own part of yt-dlp (package plugin, which CryptBridge-v2
+// VideoCatcher-v2's own part of yt-dlp (package plugin, which CryptCentral
 // uses as well) and the postprocessor of place.go, in the data folder, and
 // the link only that part knows.
 

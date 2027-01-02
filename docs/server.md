@@ -13,7 +13,7 @@ goes to the device you are holding when you want it there.
 - **Ubuntu 24.04 or 26.04, or Debian 12 or 13,** on x86_64 or ARM64, with or without a desktop.
 - A **host name** that points to the server, such as `videos.example.org` (an A record with the server's
   IP at the provider of your domain). It must be a name of its own: other programs on the same server,
-  also CryptBridge-v2, keep theirs.
+  also CryptCentral, keep theirs.
 - **Ports 80 and 443** reachable from the internet. A website on nginx or Apache can keep them; the setup
   then prints the site to add.
 - A **normal user** on the server, not root (`sudo adduser NAME` makes one). Signing in to SSH as root is
@@ -46,7 +46,7 @@ file of its own and one line in the Caddyfile; everything else in there stays as
 - A page from another device reaches only the folder for the videos and what is below it. It cannot switch
   the server off or change where the program looks for things.
 - **Settings**, **General**, **Button at the top** puts a button at the top that opens it, for example
-  CryptBridge-v2. It is only a shortcut: where videos are saved is said by **Default download folder**.
+  CryptCentral. It is only a shortcut: where videos are saved is said by **Default download folder**.
 
 ### Sending a video from the iPhone
 

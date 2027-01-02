@@ -8,7 +8,7 @@ package main
 // 31.12.2026: room in a cloud is limited): "Film.720p.h264.mp4" when
 // "Film.1080p" is about to load. The job then stops and asks as with a file
 // of the same name (there.go). The names decide, by the rules of ShrinkForge
-// (package namen, by version, as in CryptBridge-v2; never copied here), and
+// (package namen, by version, as in CryptCentral; never copied here), and
 // the length tells the same film from two that only share a name ("Folge 1"
 // of two seasons).
 //
@@ -81,7 +81,7 @@ type filmFacts struct {
 }
 
 // sameLength: two seconds or half a percent come from cutting and other
-// frame rates, as in "Find duplicates" of CryptBridge-v2.
+// frame rates, as in "Find duplicates" of CryptCentral.
 func sameLength(a, b float64) bool { return math.Abs(a-b) <= max(2, max(a, b)*0.005) }
 
 // otherVersion finds a film with the title of file, whose name may end with

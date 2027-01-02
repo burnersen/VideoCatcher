@@ -8,7 +8,7 @@
 // the program, written into a folder at the start and handed to yt-dlp with
 // --plugin-dirs. yt-dlp itself is not changed.
 //
-// CryptBridge-v2 imports this package by version, so the rules for reading a
+// CryptCentral imports this package by version, so the rules for reading a
 // page are kept in one place: here. A change here reaches it when it raises
 // the version.
 package plugin

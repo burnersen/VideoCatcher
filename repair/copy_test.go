@@ -1,4 +1,4 @@
-// Package repair of VideoCatcher, CryptBridge-v2 and ShrinkForge
+// Package repair of VideoCatcher, CryptCentral and ShrinkForge
 // Copyright (C) 2026 burnersen (https://github.com/burnersen)
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -36,7 +36,7 @@ func TestCopyIsSealed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(bytes.ReplaceAll(list, []byte("\r"), nil)) != b.String() {
-		t.Error("This folder changed. VideoCatcher, CryptBridge-v2 and ShrinkForge have the same: " +
+		t.Error("This folder changed. VideoCatcher, CryptCentral and ShrinkForge have the same: " +
 			"see the top of repair.go, then run \"bash compare.sh --seal\" here and take it over there.")
 	}
 }

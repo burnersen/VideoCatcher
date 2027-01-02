@@ -19,7 +19,7 @@ package main
 // of its own and the owner one over all of them; who has read the notice
 // closes only their own.
 //
-// The same file is in CryptBridge-v2 (internal/access/tally.go): a change
+// The same file is in CryptCentral (internal/access/tally.go): a change
 // goes into both.
 
 import (

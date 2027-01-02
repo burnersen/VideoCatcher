@@ -61,18 +61,18 @@ write_caddy >/dev/null
 check "a server without a Caddyfile" "$MARKER
 $site" "$(cat "$CADDYFILE")"
 
-# As the setup of CryptBridge-v2 leaves it.
-cb2='# Managed by CryptBridge-v2
-import /etc/caddy/cryptbridge-v2.caddy'
+# As the setup of CryptCentral leaves it.
+cb2='# Managed by CryptCentral
+import /etc/caddy/cryptcentral.caddy'
 printf '%s\n' "$cb2" >"$CADDYFILE"
-printf '# Managed by CryptBridge-v2\nvault.example.org {\n\treverse_proxy 127.0.0.1:47824\n}\n' >"$ROOT/etc/caddy/cryptbridge-v2.caddy"
+printf '# Managed by CryptCentral\nvault.example.org {\n\treverse_proxy 127.0.0.1:47824\n}\n' >"$ROOT/etc/caddy/cryptcentral.caddy"
 write_caddy >/dev/null
-check "beside CryptBridge-v2: our line first" "$MARKER
+check "beside CryptCentral: our line first" "$MARKER
 $site
 $cb2" "$(cat "$CADDYFILE")"
 # Its setup writes the file anew only when the first line is its mark, and
 # adds its line only when it is not there.
-check "its setup leaves the file alone" "no yes" "$([[ "$(head -n1 "$CADDYFILE")" == "# Managed by CryptBridge-v2" ]] && echo yes || echo no) $(yes_no grep -qxF 'import /etc/caddy/cryptbridge-v2.caddy' "$CADDYFILE")"
+check "its setup leaves the file alone" "no yes" "$([[ "$(head -n1 "$CADDYFILE")" == "# Managed by CryptCentral" ]] && echo yes || echo no) $(yes_no grep -qxF 'import /etc/caddy/cryptcentral.caddy' "$CADDYFILE")"
 write_caddy >/dev/null
 check "again: nothing doubled" 4 "$(wc -l <"$CADDYFILE")"
 VC2_HOST=vault.example.org

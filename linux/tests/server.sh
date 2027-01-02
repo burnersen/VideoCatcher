@@ -34,9 +34,9 @@ if [[ -n "$(sudo ss -Htlnp '( sport = :443 )' | grep -v '"caddy"' || true)" ]]; 
 	echo "port 443 is taken on another address: Caddy gets 127.0.0.1"
 	own=$'{\n\tdefault_bind 127.0.0.1\n}\n'
 fi
-printf '# Managed by CryptBridge-v2\n%simport /etc/caddy/cryptbridge-v2.caddy\n' "$own" | sudo tee /etc/caddy/Caddyfile >/dev/null
+printf '# Managed by CryptCentral\n%simport /etc/caddy/cryptcentral.caddy\n' "$own" | sudo tee /etc/caddy/Caddyfile >/dev/null
 cp /etc/caddy/Caddyfile "$work/Caddyfile"
-printf '%s {\n\ttls internal\n\trespond "the other program"\n}\n' "$other" | sudo tee /etc/caddy/cryptbridge-v2.caddy >/dev/null
+printf '%s {\n\ttls internal\n\trespond "the other program"\n}\n' "$other" | sudo tee /etc/caddy/cryptcentral.caddy >/dev/null
 sudo systemctl restart caddy
 root=/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt
 for _ in $(seq 1 30); do sudo test -f "$root" && break; sleep 1; done

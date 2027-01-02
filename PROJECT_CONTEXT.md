@@ -11,12 +11,12 @@ until this one has proved itself.
 |---|---|
 | Version | 1.0.0-beta.29 (for testing) |
 | Began | 27.12.2026, from the source of VideoCatcher 0.13.0 |
-| Models | CryptBridge-v2 (page, server, setup), dev-starterkit (rules) |
+| Models | CryptCentral (page, server, setup), dev-starterkit (rules) |
 
 ## Decided
 
 - No Wails, no window of its own. Stability comes first: neither a closed nor a crashed browser ends a download.
-- Server: one account with a password, a host name of its own beside CryptBridge-v2, HTTPS by Caddy.
+- Server: one account with a password, a host name of its own beside CryptCentral, HTTPS by Caddy.
 - A finished video can be saved on the device that has the page open; it stays on the server until it is deleted.
 - The iPhone sends videos with a button in Safari (`userscript.go`), a Shortcut or a bookmark, none with a key in it. Logins of sites are kept on the server.
 - Phones get the internet address of the server over WireGuard, from the page (`wireguard.go`), off until the first one is connected.
@@ -33,7 +33,7 @@ until this one has proved itself.
 
 ## Must not change by accident
 
-- `plugin/` and `repair/` are shared with VideoCatcher, CryptBridge-v2 and ShrinkForge.
+- `plugin/` and `repair/` are shared with VideoCatcher, CryptCentral and ShrinkForge.
 - Copy protection ends a recording. Downloads never overwrite a file and never leave the chosen folder.
 - What a page from afar may do (`remotepage.go`), and that the program listens on 127.0.0.1 only.
 

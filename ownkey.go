@@ -22,7 +22,7 @@ import (
 )
 
 // The user's own key of the second step (beta 22, as a QR code since beta 23): one
-// entry in the app serves several programs. The same in CryptBridge-v2
+// entry in the app serves several programs. The same in CryptCentral
 // (internal/access/ownkey.go); a change goes into both.
 
 const (

@@ -1,4 +1,4 @@
-// Package repair of VideoCatcher, CryptBridge-v2 and ShrinkForge
+// Package repair of VideoCatcher, CryptCentral and ShrinkForge
 // Copyright (C) 2026 burnersen (https://github.com/burnersen)
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -14,7 +14,7 @@
 //
 // Three programs carry this folder, each a whole copy of its own, so that
 // none needs another one to be built or to exist: VideoCatcher (repair),
-// CryptBridge-v2 (internal/repair) and ShrinkForge (shrinkforge/repair), all
+// CryptCentral (internal/repair) and ShrinkForge (shrinkforge/repair), all
 // on https://github.com/burnersen. Whoever changes something here, in
 // whichever of them:
 //
