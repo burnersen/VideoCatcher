@@ -122,7 +122,7 @@ The extension cannot get around DRM, and it cannot download what a site keeps fr
 | Several sound tracks switched on at once | Silent on Apple devices | Yes |
 | No length in the file (a recording that broke off) | Players cannot jump in it | Yes |
 | Index at the end of the file | Starts late over a network | Yes, but not ticked by itself: the video is fine otherwise |
-| Every fifth, sixth or 25th picture twice | A small jerk again and again | Only by converting, with [ShrinkForge](https://github.com/burnersen/ShrinkForge) or [CryptBridge-v2](https://github.com/burnersen/cryptbridge-v2) |
+| Every fifth, sixth or 25th picture twice | A small jerk again and again | Only by converting, with [ShrinkForge](https://github.com/burnersen/ShrinkForge) or [CryptCentral](https://github.com/burnersen/CryptCentral) |
 | Pictures are missing | Stops and jumps all the time | No, they are gone. Another copy of the video helps |
 
 Only what is proved is ticked by itself. "Probably" stands where the video itself does not say what is right: try it, your file stays. Every repaired video is looked at again before it gets its name; when something is wrong with it, it is thrown away and the list says so.

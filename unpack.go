@@ -14,7 +14,7 @@ package main
 // So every run gets a folder of its own beside the program, which goes with
 // the run, however it ended.
 //
-// The same file is in CryptBridge-v2 (internal/ytdlp/unpack.go): a change
+// The same file is in CryptCentral (internal/ytdlp/unpack.go): a change
 // goes into both.
 
 import (

@@ -5,7 +5,7 @@
 package main
 
 // Passkeys at the page for other devices (beta 24, the user's wish; the
-// checks are in passkey.go, the same file as in CryptBridge-v2): Face ID, a
+// checks are in passkey.go, the same file as in CryptCentral): Face ID, a
 // finger or Windows Hello in the place of name, password and code. Device and
 // face are two steps already, so making one asks for the password and, when
 // the second step is on, for a code. The password stays as the other way in.

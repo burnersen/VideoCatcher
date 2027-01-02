@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package repair of VideoCatcher, CryptBridge-v2 and ShrinkForge
+# Package repair of VideoCatcher, CryptCentral and ShrinkForge
 # Copyright (C) 2026 burnersen (https://github.com/burnersen)
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -17,7 +17,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 places=(
   "VideoCatcher repair"
-  "cryptbridge-v2 internal/repair"
+  "CryptCentral internal/repair"
   "ShrinkForge shrinkforge/repair"
 )
 base="${REPAIR_COPIES:-https://raw.githubusercontent.com/burnersen}" # another place only for a test

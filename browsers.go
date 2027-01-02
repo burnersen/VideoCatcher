@@ -5,7 +5,7 @@
 package main
 
 // The browsers of this computer, and the page opened in one of them (from
-// CryptBridge-v2, internal/browsers). The user chooses which one the program
+// CryptCentral, internal/browsers). The user chooses which one the program
 // opens, or that it opens none.
 
 import (

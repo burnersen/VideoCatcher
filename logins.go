@@ -13,7 +13,7 @@ package main
 // from a browser of this computer. yt-dlp sends each cookie only to the
 // site it belongs to.
 //
-// The rules for reading cookies are those of CryptBridge-v2
+// The rules for reading cookies are those of CryptCentral
 // (internal/ytdlp/cookies.go).
 
 import (

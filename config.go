@@ -27,7 +27,7 @@ type config struct {
 	Language       string // auto, en, de
 	WatchClipboard bool
 	Browser        string // which one the program opens (browsers.go): "" the default, "none", or an ID
-	LinkTo         string // a page of the user's the top bar leads to, e.g. CryptBridge-v2
+	LinkTo         string // a page of the user's the top bar leads to, e.g. CryptCentral
 	SpeedPercent   int    // the speed slider, 1 to 100
 	MeasuredSpeed  int64  // bytes per second: 100 % of the slider (speed.go); 0 = not measured yet
 	Port           int    // of the page on this computer

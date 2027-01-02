@@ -14,7 +14,7 @@ package main
 // (RemoveIPC), in the middle of a download of the service. Elsewhere
 // (Windows) there is none, and the files go into the data folder as before.
 //
-// The same file is in CryptBridge-v2 (internal/ramdir/ramdir.go): a change
+// The same file is in CryptCentral (internal/ramdir/ramdir.go): a change
 // goes into both.
 
 import (

@@ -5,7 +5,7 @@
 package main
 
 // Who may use the page at this computer (kit 08 S6, the block "webguard",
-// in the form of CryptBridge-v2). The page can start downloads and change
+// in the form of CryptCentral). The page can start downloads and change
 // settings, so no other web page and no other user of this computer may
 // reach it:
 //

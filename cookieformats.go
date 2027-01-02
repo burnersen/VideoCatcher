@@ -18,7 +18,7 @@ import (
 // Cookies come in many forms: every extension has its own (the user's wish
 // of 31.12.2026: paste whatever it copied). toNetscape turns them into the
 // lines of a cookies.txt, the one form everything behind it reads. The same
-// rules are in CryptBridge-v2 (internal/ytdlp/cookieformats.go).
+// rules are in CryptCentral (internal/ytdlp/cookieformats.go).
 //
 //	Netscape      as it is (cookies.txt)
 //	JSON          Cookie-Editor, EditThisCookie, J2Team, Cookie Quick

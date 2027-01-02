@@ -6,7 +6,7 @@ package main
 
 // The update of the program itself (the user's wish; kit 08 S5 and S13): on
 // a click on the page, or by itself when the user ticked that. Modelled on
-// CryptBridge-v2.
+// CryptCentral.
 //
 // On a computer the program loads the file of the release next to its own,
 // checks it against the list of the release (SHA256SUMS.txt), starts it once

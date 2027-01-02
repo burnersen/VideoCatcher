@@ -6,7 +6,7 @@ package main
 
 // A finished film comes into the download folder once, whole and with its
 // name. The folder can be a drive whose files go on into a cloud (a vault
-// of CryptBridge-v2, OneDrive ...): there every later change stops the
+// of CryptCentral, OneDrive ...): there every later change stops the
 // upload that has just begun, starts it anew and can leave a half file
 // behind. So the film is looked at, repaired and named in the folder for
 // unfinished parts, and only then put into place.

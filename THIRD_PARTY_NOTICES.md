@@ -23,7 +23,7 @@ source code; the Go module cache (`go mod download`) has them all.
 ## Programs VideoCatcher-v2 downloads
 
 Not part of the program itself. They are downloaded from their own projects
-(or an unchanged copy in a release of VideoCatcher or CryptBridge-v2) when they
+(or an unchanged copy in a release of VideoCatcher or CryptCentral) when they
 are needed, and run as separate programs.
 
 | Program | License | Source |
