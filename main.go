@@ -172,6 +172,9 @@ func run(args []string) int {
 	}
 	defer release()
 	logger.Info("start", "version", version, "service", service)
+	if !service {
+		dropOldBackup(ownFile(logger), logger)
+	}
 	if err := serve(paths, logger, args, service); err != nil {
 		logger.Error("start", "err", err)
 		showFatal("could not start", err)

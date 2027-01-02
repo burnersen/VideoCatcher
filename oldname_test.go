@@ -6,6 +6,7 @@ package main
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // oldHome makes the folders of a user who has the version before, and gives
@@ -214,6 +216,32 @@ func TestFirstVideoCatcherGoesAside(t *testing.T) {
 		if done, err := asideFolders(now); err != nil || len(done) != 0 {
 			t.Errorf("%s: %v %v", mark, done, err)
 		}
+	}
+}
+
+// The backup of the version before goes, also when Windows held it during the
+// move, but never the one of a program that still has the old name.
+func TestOldBackupGoes(t *testing.T) {
+	dir := t.TempDir()
+	exe, before := filepath.Join(dir, exeName(appID)), filepath.Join(dir, exeName(oldID))
+	put(t, exe, "new")
+	put(t, exe+".bak", "its own")
+	put(t, before+".bak", "old")
+	put(t, before, "still in use")
+	if got := oldBackup(exe); got != "" {
+		t.Errorf("the backup of another program: %s", got)
+	}
+	if err := os.Remove(before); err != nil {
+		t.Fatal(err)
+	}
+	dropOldBackup(exe, slog.New(slog.DiscardHandler))
+	for end := time.Now().Add(10 * time.Second); fileExists(before + ".bak"); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("still there")
+		}
+	}
+	if !fileExists(exe+".bak") || !fileExists(exe) {
+		t.Error("too much is gone")
 	}
 }
 

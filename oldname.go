@@ -137,7 +137,7 @@ func takeOverOldName(now appPaths, args []string, service bool) (_ appPaths, not
 	}
 	// The version before would not know where its data is now.
 	if err := os.Remove(exe + ".bak"); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		notes = append(notes, "the version before could not be removed: "+err.Error())
+		notes = append(notes, "the version before is removed in a moment: "+err.Error()) // dropOldBackup
 	}
 	if again = renameOwnFile(exe); again != "" {
 		if err := moveShortcuts(exe, again); err != nil {
@@ -310,6 +310,42 @@ func renameOwnFile(exe string) string {
 	}
 	return to
 }
+
+// oldBackup is what the update to this version left of the one before, when it
+// is still there beside exe, "" otherwise.
+func oldBackup(exe string) string {
+	name := renamedProgram(filepath.Base(exe), appID, oldID)
+	if name == "" {
+		return ""
+	}
+	before := filepath.Join(filepath.Dir(exe), name)
+	if rnExists(before) || !fileExists(before+".bak") {
+		return "" // a program of the old name there needs its own backup
+	}
+	return before + ".bak"
+}
+
+// dropOldBackup removes it in the background. Right after the update Windows
+// may still hold the file (its process is just ending, or a virus scanner
+// looks at it), so it is tried for a while, and again at every start.
+func dropOldBackup(exe string, logger *slog.Logger) {
+	bak := oldBackup(exe)
+	if bak == "" {
+		return
+	}
+	go func() {
+		var err error
+		for range oldBackupTries {
+			if err = os.Remove(bak); err == nil || errors.Is(err, fs.ErrNotExist) {
+				return
+			}
+			time.Sleep(time.Second)
+		}
+		logger.Warn("the version before could not be removed, tried again at the next start", "err", err)
+	}()
+}
+
+const oldBackupTries = 90
 
 // moveEntries points what starts the program at the name of today. (The
 // helper of the browsers follows by itself: refreshNativeHost.)

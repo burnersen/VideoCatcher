@@ -213,6 +213,10 @@ func TestLiveMoveFromBeta(t *testing.T) {
 	if on, _ := autostartNamed(oldName, oldID, exe); on {
 		t.Error("the old start with the computer is still on")
 	}
+	// Windows may hold the version before for a while (a virus scanner).
+	for end := time.Now().Add(80 * time.Second); rnExists(exe+".bak") && time.Now().Before(end); {
+		time.Sleep(200 * time.Millisecond)
+	}
 	for _, gone := range []string{old.ConfigFile, old.LogFile, filepath.Dir(old.ConfigFile), old.DataDir, exe, exe + ".bak"} {
 		if rnExists(gone) {
 			t.Errorf("still there: %s", gone)
