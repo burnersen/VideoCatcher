@@ -97,7 +97,9 @@ check "before: signed in from another device" wait_for 30 sign_in
 ready() { [[ "$(call Initial | jq '[.value.tools[] | select(.state == "ready")] | length')" == 3 ]]; }
 check "before: yt-dlp and the rest are there" wait_for 180 ready
 call SaveLogins '["sid=very-private-value", "example.org"]' >/dev/null
-python3 -c 'import os, sys; open(sys.argv[1], "wb").write(b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom" + os.urandom(300000))' "$work/film.mp4"
+ffmpeg="$(sudo find "$home/.local/state/videocatcher-v2/bin" -name ffmpeg -type f | head -n 1)"
+sudo "$ffmpeg" -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24:duration=5 -c:v libx264 -pix_fmt yuv420p "$work/film.mp4"
+sudo chmod 644 "$work/film.mp4"
 python3 -m http.server 8099 --bind 127.0.0.1 --directory "$work" >/dev/null 2>&1 &
 sleep 1
 options="$(call Initial | jq -c '.value.settings.defaults')"

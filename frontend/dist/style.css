@@ -379,7 +379,9 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--petrol); }
 /* --- activity log --- */
 .about { padding: 14px 16px; overflow-wrap: anywhere; }
 .about ul { margin: 12px 0 0; padding-left: 20px; }
+.about p { margin: 0 0 10px; }
 .about li { padding: 5px 0; }
+.about a { color: inherit; }
 .log-list { list-style: none; margin: 12px 0; padding: 0; font-size: 14px; }
 .log-list li { display: flex; gap: 12px; padding: 9px 16px; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .log-list li:first-child { border-top: 0; }
