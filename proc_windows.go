@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -19,7 +19,7 @@ func prepareCmd(cmd *exec.Cmd) {
 
 // afterStart puts the new process into a job object of its own that kills
 // everything in it when it is closed. Only this child goes in, never
-// VideoCatcher-v2 itself (08, Stolperfalle "Job-Objekt nur für Kindprozesse").
+// VideoCatcher itself (08, Stolperfalle "Job-Objekt nur für Kindprozesse").
 // yt-dlp.exe starts its Python child only after unpacking itself, which
 // takes far longer than the few lines here, so the child lands in the job
 // too. If the job cannot be made, the download still runs; stopping it then

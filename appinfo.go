@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -11,7 +11,14 @@ package main
 var version = "dev"
 
 const (
-	appName     = "VideoCatcher-v2" // file and folder names
-	appID       = "videocatcher-v2" // lower case: log file name
-	displayName = "VideoCatcher-v2" // window title and texts for users
+	appName     = "VideoCatcher" // file and folder names
+	appID       = "videocatcher" // lower case: log file name
+	displayName = "VideoCatcher" // window title and texts for users
+)
+
+// Until 1.0.0 the program was called like this (oldname.go).
+const (
+	oldName    = "VideoCatcher-v2"
+	oldID      = "videocatcher-v2"
+	oldHomeEnv = "VIDEOCATCHER_V2_HOME"
 )

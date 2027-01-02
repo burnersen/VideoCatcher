@@ -1,10 +1,10 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
-// "When all downloads are done": quit VideoCatcher-v2, sleep, hibernate or shut
+// "When all downloads are done": quit VideoCatcher, sleep, hibernate or shut
 // the PC down. The choice holds for this run only (a PC that turns itself
 // off a week later because of a forgotten setting is no help) and is
 // carried out once, after a countdown in the window that can be stopped.

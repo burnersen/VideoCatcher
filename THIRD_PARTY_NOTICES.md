@@ -20,7 +20,7 @@ source code; the Go module cache (`go mod download`) has them all.
 | `golang.org/x/text`, `golang.org/x/xerrors` | BSD-3-Clause |
 | `rsc.io/qr` | BSD-3-Clause |
 
-## Programs VideoCatcher-v2 downloads
+## Programs VideoCatcher downloads
 
 Not part of the program itself. They are downloaded from their own projects
 (or an unchanged copy in a release of VideoCatcher or CryptCentral) when they

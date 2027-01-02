@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -278,7 +278,7 @@ var errListLocked = errors.New("the parts of this stream are locked by the playe
 
 const (
 	lockedMsg  = "The parts of this video are locked"
-	lockedHint = "The site scrambles the parts and hands the key only to its own player. VideoCatcher-v2 does not take it from there, so this video cannot be downloaded."
+	lockedHint = "The site scrambles the parts and hands the key only to its own player. VideoCatcher does not take it from there, so this video cannot be downloaded."
 	peekBytes  = 4096
 	peekTime   = 8 * time.Second
 )

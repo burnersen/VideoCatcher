@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -22,20 +22,26 @@ type appPaths struct {
 
 // homeEnv moves everything below one folder. Tests set it; users may set it
 // too, to keep the program's files on another drive.
-const homeEnv = "VIDEOCATCHER_V2_HOME"
+const homeEnv = "VIDEOCATCHER_HOME"
 
 // portableMarker: an empty file of this name next to the exe keeps all
 // files next to the exe (USB stick, no traces on the PC).
 const portableMarker = "portable.txt"
 
-func defaultPaths() (appPaths, error) {
-	if dir := os.Getenv(homeEnv); dir != "" {
-		return pathsBelow(dir), nil
+func defaultPaths() (appPaths, error) { return pathsNamed(appName, appID) }
+
+// pathsNamed are the places of the program under a name: that of today, or
+// the one of before (oldname.go).
+func pathsNamed(appName, appID string) (appPaths, error) {
+	for _, env := range []string{homeEnv, oldHomeEnv} {
+		if dir := os.Getenv(env); dir != "" {
+			return pathsBelow(dir, appName, appID), nil
+		}
 	}
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
 		if _, err := os.Stat(filepath.Join(dir, portableMarker)); err == nil {
-			return pathsBelow(dir), nil
+			return pathsBelow(dir, appName, appID), nil
 		}
 	}
 
@@ -66,7 +72,7 @@ func defaultPaths() (appPaths, error) {
 	}, nil
 }
 
-func pathsBelow(dir string) appPaths {
+func pathsBelow(dir, appName, appID string) appPaths {
 	return appPaths{
 		ConfigFile: filepath.Join(dir, appName+".ini"),
 		LogFile:    filepath.Join(dir, "logs", appID+".log"),

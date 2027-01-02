@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -18,7 +18,7 @@ import (
 type TrayTexts struct {
 	Open         string `json:"open"`         // menu: open the page
 	Copy         string `json:"copy"`         // menu: copy the address of the page
-	Quit         string `json:"quit"`         // menu: quit VideoCatcher-v2
+	Quit         string `json:"quit"`         // menu: quit VideoCatcher
 	Running      string `json:"running"`      // tooltip while downloads run, "{n}" is their number
 	BalloonTitle string `json:"balloonTitle"` // at the first start: the program is here from now on
 	BalloonText  string `json:"balloonText"`

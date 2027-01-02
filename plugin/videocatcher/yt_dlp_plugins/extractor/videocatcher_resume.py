@@ -1,6 +1,6 @@
 # VideoCatcher (https://github.com/burnersen/VideoCatcher)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Going on with a stream that was stopped in the middle (paused, or the
 # program ended) without losing or doubling a part of it.

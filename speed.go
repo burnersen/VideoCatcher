@@ -1,19 +1,19 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
 // The speed slider (1 to 100 %). yt-dlp can only be given a speed limit when
 // it starts; to change it while downloads run, yt-dlp talks to the net
-// through a small relay inside VideoCatcher-v2 (--proxy), and the relay passes
+// through a small relay inside VideoCatcher (--proxy), and the relay passes
 // on only as many bytes per second as the slider allows, for all downloads
 // together.
 //
 // The relay
 //
 //   - listens on 127.0.0.1 only, on a port the system picks, and only for
-//     this run of VideoCatcher-v2
+//     this run of VideoCatcher
 //   - answers only requests with its password, a random one per start that
 //     only yt-dlp gets; anything else gets 407 and is never forwarded
 //   - does not look into https: a CONNECT tunnel carries the encrypted bytes
@@ -181,7 +181,7 @@ func startRelay(lim *limiter, m *meter, logger *slog.Logger) (*relay, error) {
 		ForceAttemptHTTP2: false, MaxIdleConns: 20, IdleConnTimeout: 90 * time.Second,
 		TLSHandshakeTimeout: relayDialTime, ResponseHeaderTimeout: 2 * time.Minute}
 	r.srv = &http.Server{Handler: r, ReadHeaderTimeout: relayDialTime, ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelDebug)}
-	go r.srv.Serve(ln) // ignore: ends with ErrServerClosed when VideoCatcher-v2 closes
+	go r.srv.Serve(ln) // ignore: ends with ErrServerClosed when VideoCatcher closes
 	return r, nil
 }
 
@@ -220,7 +220,7 @@ func (r *relay) Close() {
 func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	// The password first: nothing else is looked at for a request without it.
 	if subtle.ConstantTimeCompare([]byte(req.Header.Get("Proxy-Authorization")), []byte(r.auth)) != 1 {
-		w.Header().Set("Proxy-Authenticate", `Basic realm="VideoCatcher-v2"`)
+		w.Header().Set("Proxy-Authenticate", `Basic realm="VideoCatcher"`)
 		http.Error(w, "proxy password needed", http.StatusProxyAuthRequired)
 		return
 	}

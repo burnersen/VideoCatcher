@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // What came with the page in the browser: finished videos onto the device
 // that has the page open, playing them there, deleting files, the kept
@@ -54,7 +54,7 @@ Object.assign(ui, {
     this.renderLinkTo(this.init.settings.linkTo);
   },
 
-  // showUpdate: a newer VideoCatcher-v2 is out. The program installs it
+  // showUpdate: a newer VideoCatcher is out. The program installs it
   // itself, or on a server the setup does; where neither can, the button
   // leads to the release. After it the page loads itself anew (bridge.js).
   showUpdate(u) {
@@ -70,7 +70,7 @@ Object.assign(ui, {
   },
 
   openRelease() {
-    window.open("https://github.com/burnersen/videocatcher-v2/releases/tag/v" + encodeURIComponent(this.update.version), "_blank", "noopener");
+    window.open("https://github.com/burnersen/VideoCatcher/releases/tag/v" + encodeURIComponent(this.update.version), "_blank", "noopener");
   },
 
   async installUpdate() {

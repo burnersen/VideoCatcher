@@ -1,11 +1,11 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
 // A look at a video before it is sent: the browser extension asks whether
-// VideoCatcher-v2 can really load what it found, and in which quality
+// VideoCatcher can really load what it found, and in which quality
 // ("check" in nativehost.go). The browser cannot answer that: it nearly
 // always gets through where a downloader does not.
 //

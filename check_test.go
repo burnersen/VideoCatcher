@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -264,7 +264,7 @@ func TestChosenHeight(t *testing.T) {
 
 // The helper reads the settings while the window may be writing them.
 func TestPeekConfigOnlyReads(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "VideoCatcher-v2.ini")
+	path := filepath.Join(t.TempDir(), "VideoCatcher.ini")
 	if c := peekConfig(path); c.Defaults.Quality != "best" {
 		t.Errorf("without a file: %q", c.Defaults.Quality)
 	}

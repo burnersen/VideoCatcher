@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -39,7 +39,8 @@ const maxFarFolders = 200
 // (CORS), and nobody says yes.
 func fromExtension(r *http.Request) bool {
 	o := r.Header.Get("Origin")
-	return o == "chrome-extension://"+chromeExtensionID || strings.HasPrefix(o, "moz-extension://")
+	return strings.HasPrefix(o, "moz-extension://") ||
+		slices.ContainsFunc(hostIDs, func(id hostID) bool { return o == "chrome-extension://"+id.chrome })
 }
 
 // serveExtension answers one message of the extension. The caller has checked

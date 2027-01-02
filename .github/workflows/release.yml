@@ -1,6 +1,6 @@
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Builds and publishes a release. Two ways to start it:
 #
@@ -14,7 +14,7 @@
 #
 # Published only when every step passed. A version with a suffix (1.2.0-rc1)
 # becomes a pre-release. Asset names stay the same for every version, so
-# .../releases/latest/download/videocatcher-v2.exe always points at the newest.
+# .../releases/latest/download/videocatcher.exe always points at the newest.
 #
 # Dry run: tick "dry run" when starting it by hand. Everything is built and
 # checked, the files stay on the run page for two weeks, nothing is
@@ -100,7 +100,14 @@ jobs:
           node extension/player_check.js
 
       - name: build
-        run: bash build.sh "$VERSION"
+        run: |
+          bash build.sh "$VERSION"
+          # Until 2027-03-02 (CLAUDE.md, "The old name") the same files under
+          # the names of before 1.0.0 too: an installed VideoCatcher-v2 looks
+          # for exactly these, and becomes VideoCatcher with them.
+          for f in videocatcher.exe videocatcher-arm64.exe videocatcher-linux-x86_64 videocatcher-linux-aarch64; do
+            cp -p "dist/$f" "dist/${f/videocatcher/videocatcher-v2}"
+          done
 
       # The browser extension, same version. Chrome and Edge load the
       # unpacked folder from the zip; Firefox needs a file signed by Mozilla
@@ -119,12 +126,12 @@ jobs:
           case "$VERSION" in *-*) ext="0.100.${VERSION##*.}"; [[ "$ext" =~ ^[0-9.]+$ ]] || ext=0.100.0 ;; esac
           node extension/build.js "$ext"
           npx --yes web-ext@10.8.0 lint --source-dir extension/dist/firefox --warnings-as-errors
-          (cd extension/dist/chromium && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-v2-extension-chromium.zip" .)
-          (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-v2-extension-firefox.zip" .)
+          (cd extension/dist/chromium && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-extension-chromium.zip" .)
+          (cd extension/dist/firefox && zip -qr "$GITHUB_WORKSPACE/dist/videocatcher-extension-firefox.zip" .)
           if [ "$DRY_RUN" != true ] && [ -n "$AMO_JWT_ISSUER" ] && [ -n "$AMO_JWT_SECRET" ]; then
             npx --yes web-ext@10.8.0 sign --source-dir extension/dist/firefox --channel unlisted \
               --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --artifacts-dir "$RUNNER_TEMP/xpi"
-            cp "$RUNNER_TEMP"/xpi/*.xpi dist/videocatcher-v2-extension-firefox.xpi
+            cp "$RUNNER_TEMP"/xpi/*.xpi dist/videocatcher-extension-firefox.xpi
           else
             echo "::notice::Firefox extension not signed (dry run or no AMO keys)."
           fi
@@ -138,7 +145,7 @@ jobs:
         if: env.DRY_RUN == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: videocatcher-v2-${{ env.VERSION }}-dry-run
+          name: videocatcher-${{ env.VERSION }}-dry-run
           path: dist/
           retention-days: 14
 
@@ -150,4 +157,4 @@ jobs:
           extra=()
           [[ "$VERSION" == *-* ]] && extra+=(--prerelease)
           gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" \
-            --title "VideoCatcher-v2 $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${extra[@]}"
+            --title "VideoCatcher $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "${extra[@]}"

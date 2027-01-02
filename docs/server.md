@@ -1,8 +1,8 @@
-# VideoCatcher-v2 on a server
+# VideoCatcher on a server
 
 [← Back to the README](../README.md)
 
-A small Linux server can run VideoCatcher-v2 day and night. You open its page from PC, tablet or phone
+A small Linux server can run VideoCatcher day and night. You open its page from PC, tablet or phone
 at a name of your own, over HTTPS and with a password. Downloads run on the server; a finished video
 goes to the device you are holding when you want it there.
 
@@ -24,15 +24,15 @@ goes to the device you are holding when you want it there.
 One command. It can be run again at any time: it changes or repairs, and keeps every answer.
 
 ```bash
-curl -fLo videocatcher-v2 https://github.com/burnersen/videocatcher-v2/releases/latest/download/videocatcher-v2-linux-$(uname -m) && chmod +x videocatcher-v2 && ./videocatcher-v2 setup
+curl -fLo videocatcher https://github.com/burnersen/VideoCatcher/releases/latest/download/videocatcher-linux-$(uname -m) && chmod +x videocatcher && ./videocatcher setup
 ```
 
 It asks for the user, the folder for the videos, the host name and a password (at least 10 characters).
 Then it installs Caddy (HTTPS, with a free certificate of Let's Encrypt), a service that starts with the
 server and again after a crash, the firewall rules, and fail2ban for the SSH sign-in of the server. What it did
-is in `/var/log/videocatcher-v2-setup.log`.
+is in `/var/log/videocatcher-setup.log`.
 
-**Beside other programs:** Caddy tells the programs apart by their host names. VideoCatcher-v2 has a site
+**Beside other programs:** Caddy tells the programs apart by their host names. VideoCatcher has a site
 file of its own and one line in the Caddyfile; everything else in there stays as it is.
 
 ## Using it
@@ -68,7 +68,7 @@ key; without being signed in it does nothing.
 The [browser extension](../MANUAL.md#-browser-extension) can send what it finds straight to the server,
 which then loads it itself:
 
-1. Install the extension on the PC. VideoCatcher-v2 itself is not needed there.
+1. Install the extension on the PC. VideoCatcher itself is not needed there.
 2. Open the server's page in the same browser and sign in.
 3. In the extension's window open **My own server**, type the address (`videos.example.org`) and click **Save**.
 
@@ -90,7 +90,7 @@ Besides the tick in the extension there are three ways, all kept on the server o
   **Settings**, **Logins of sites**. On an iPhone an app such as Cookie Editor copies them. It is used for that site only.
 - **Firefox on the server's desktop:** sign in there once and choose **Firefox** at *Logins from browser*
   (More options), then press **Always begin with these options**, so it counts for
-  videos from the phone too. VideoCatcher-v2 runs as the same user and reads the logins anew for each download;
+  videos from the phone too. VideoCatcher runs as the same user and reads the logins anew for each download;
   Firefox may be open or closed. When a site asks for a login again, the download says so. It is off until you
   choose it. Whoever has the password of the page can then load what these logins can see. This also helps
   with sites that tie a login to an internet address, because the server's is the right one.
@@ -139,10 +139,10 @@ goes through the server, and while a phone is connected to it downloads take IPv
 - **The password:** only as a hash (Argon2id), which nobody can turn back into the password. The spare codes too.
 - **Passkeys:** only the public key, which is no secret. The private one never leaves your device.
 - **The key of the second step and the kept logins of sites:** encrypted (since 1.0.0-beta.23). The setup makes a key once
-  and leaves it to systemd (`/etc/videocatcher-v2/seal.cred`, itself encrypted, only for root), which hands it to this
+  and leaves it to systemd (`/etc/videocatcher/seal.cred`, itself encrypted, only for root), which hands it to this
   service alone. A copy of your home folder is of no use without it. What was kept before is encrypted at the first start.
 - **On another server** the key does not fit: sign in with a spare code (or set a new password with
-  `videocatcher-v2 setup password` and say that the app is gone), switch the second step on anew and add the logins again.
+  `videocatcher setup password` and say that the app is gone), switch the second step on anew and add the logins again.
 - While a download waits or runs, the login it needs lies in a file of its own that only the user of the program can read,
   because yt-dlp takes it only that way. It is deleted when the download ends.
 - Whoever is root on the server can read everything there, encrypted or not. That is so with every program.
@@ -153,7 +153,7 @@ Whoever can use the server itself gets in again. Videos and settings stay. The s
 
 **With a desktop (remote desktop),** without any command:
 
-1. Go to the server's desktop as the user VideoCatcher-v2 runs as, and open `http://127.0.0.1:47924` in its browser.
+1. Go to the server's desktop as the user VideoCatcher runs as, and open `http://127.0.0.1:47924` in its browser.
    This page needs no password.
 2. Open **Settings**, **Account and safety**, **Change user name and password**. The name is shown; the old password is not asked for.
 3. Type a new password twice. If the phone with the codes is gone as well, and the spare codes too, tick **The phone with
@@ -163,7 +163,7 @@ Whoever can use the server itself gets in again. Videos and settings stay. The s
 **In a terminal (SSH):**
 
 ```bash
-sudo videocatcher-v2 setup password
+sudo videocatcher setup password
 ```
 
 It asks for a new password, and whether you still have the app or a spare code; answer `n` to switch the second step off and to delete the passkeys.
@@ -173,13 +173,13 @@ At the end it says the user name.
 
 | Command | What it does |
 |---|---|
-| `videocatcher-v2 setup status` | What runs, where, and how many addresses are blocked |
-| `videocatcher-v2 setup password` | A new password; every device has to sign in again. On the page: **Settings**, **Account and safety**, **Change user name and password** |
-| `videocatcher-v2 setup update` | The newest version, checked against the checksums of the release. **Update now** on the page does the same, and with a tick in the settings it happens by itself |
-| `systemctl restart videocatcher-v2` | Starts the program again, not the server. On the page, also from the phone: **Settings**, **General**, **Restart the program**. Running downloads go on afterwards |
-| `videocatcher-v2 setup back` | The version of before the last update |
-| `videocatcher-v2 setup` | The whole setup again, with your answers as suggestions |
-| `videocatcher-v2 uninstall` | Removes the program; videos and settings stay |
+| `videocatcher setup status` | What runs, where, and how many addresses are blocked |
+| `videocatcher setup password` | A new password; every device has to sign in again. On the page: **Settings**, **Account and safety**, **Change user name and password** |
+| `videocatcher setup update` | The newest version, checked against the checksums of the release. **Update now** on the page does the same, and with a tick in the settings it happens by itself |
+| `systemctl restart videocatcher` | Starts the program again, not the server. On the page, also from the phone: **Settings**, **General**, **Restart the program**. Running downloads go on afterwards |
+| `videocatcher setup back` | The version of before the last update |
+| `videocatcher setup` | The whole setup again, with your answers as suggestions |
+| `videocatcher uninstall` | Removes the program; videos and settings stay |
 
 Use `sudo` in front if you are not root; the command asks by itself otherwise.
 
@@ -209,10 +209,10 @@ Use `sudo` in front if you are not root; the command asks by itself otherwise.
 
 - **The page does not open:** does the name point to the server, and are ports 80 and 443 open at your
   provider? `journalctl -u caddy` says why there is no certificate.
-- **The service:** `journalctl -u videocatcher-v2`. The program's own log is
-  `~/.local/state/videocatcher-v2/videocatcher-v2.log`.
+- **The service:** `journalctl -u videocatcher`. The program's own log is
+  `~/.local/state/videocatcher/videocatcher.log`.
 - The update from the page: the program cannot replace itself, its file belongs to root. It can only ask: an empty file in
-  `/var/lib/videocatcher-v2/requests` makes systemd run the update of the setup, which installs the newest release of
-  VideoCatcher-v2 after checking it, and nothing else.
+  `/var/lib/videocatcher/requests` makes systemd run the update of the setup, which installs the newest release of
+  VideoCatcher after checking it, and nothing else.
 - **A phone does not connect:** `sudo wg show wg-catcher` shows whether anything arrives. Nothing does when the firewall of
-  the provider blocks the port. What the setup did is in `/var/log/videocatcher-v2-setup.log`.
+  the provider blocks the port. What the setup did is in `/var/log/videocatcher-setup.log`.

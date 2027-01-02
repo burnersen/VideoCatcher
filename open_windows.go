@@ -1,10 +1,10 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
-// Explorer, the browser and the videocatcher-v2:// link, on Windows.
+// Explorer, the browser and the videocatcher:// link, on Windows.
 
 import (
 	"errors"
@@ -81,7 +81,7 @@ func hasDesktop() bool { return true }
 // showFatal tells why the program cannot start. It has no console: a log
 // line alone would end it without a word.
 func showFatal(what string, err error) {
-	text := fmt.Sprintf("%s %s.\n\n%s\n\nIf it stays: https://github.com/burnersen/%s/issues", displayName, what, errorLine(err), appID)
+	text := fmt.Sprintf("%s %s.\n\n%s\n\nIf it stays: %s/issues", displayName, what, errorLine(err), appRepo)
 	title, _ := syscall.UTF16PtrFromString(displayName) // ignore: constant text without NUL
 	body, perr := syscall.UTF16PtrFromString(text)
 	if perr != nil {
@@ -101,13 +101,13 @@ func openFolder(dir string) error {
 	return nil
 }
 
-// The videocatcher-v2:// link is registered for the current user only
+// The videocatcher:// link is registered for the current user only
 // (HKEY_CURRENT_USER, no administrator rights, 08 S9), and only when the
 // user turns it on in the settings.
-const protocolKey = `Software\Classes\` + protocolScheme
+func protocolKey(scheme string) string { return `Software\Classes\` + scheme }
 
 func protocolRegistered() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, protocolKey+`\shell\open\command`, registry.QUERY_VALUE)
+	k, err := registry.OpenKey(registry.CURRENT_USER, protocolKey(protocolScheme)+`\shell\open\command`, registry.QUERY_VALUE)
 	if err != nil {
 		return false
 	}
@@ -127,30 +127,50 @@ func registerProtocol() error {
 	if err != nil {
 		return fmt.Errorf("find own program: %w", err)
 	}
-	root, _, err := registry.CreateKey(registry.CURRENT_USER, protocolKey, registry.SET_VALUE)
+	return registerScheme(protocolScheme, exe)
+}
+
+// schemeKnown: somebody takes this kind of link, this program or another.
+func schemeKnown(scheme string) bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, protocolKey(scheme), registry.QUERY_VALUE)
 	if err != nil {
-		return fmt.Errorf("create %s: %w", protocolKey, err)
+		return false
+	}
+	k.Close() // read only
+	return true
+}
+
+func registerScheme(scheme, exe string) error {
+	key := protocolKey(scheme)
+	root, _, err := registry.CreateKey(registry.CURRENT_USER, key, registry.SET_VALUE)
+	if err != nil {
+		return fmt.Errorf("create %s: %w", key, err)
 	}
 	defer root.Close() // written values are kept either way
 	if err := root.SetStringValue("", "URL:"+displayName); err != nil {
-		return fmt.Errorf("write %s: %w", protocolKey, err)
+		return fmt.Errorf("write %s: %w", key, err)
 	}
 	if err := root.SetStringValue("URL Protocol", ""); err != nil {
-		return fmt.Errorf("write %s: %w", protocolKey, err)
+		return fmt.Errorf("write %s: %w", key, err)
 	}
-	cmd, _, err := registry.CreateKey(registry.CURRENT_USER, protocolKey+`\shell\open\command`, registry.SET_VALUE)
+	cmd, _, err := registry.CreateKey(registry.CURRENT_USER, key+`\shell\open\command`, registry.SET_VALUE)
 	if err != nil {
-		return fmt.Errorf("create %s command: %w", protocolKey, err)
+		return fmt.Errorf("create %s command: %w", key, err)
 	}
 	defer cmd.Close() // written values are kept either way
 	return cmd.SetStringValue("", protocolCommand(exe))
 }
 
 func unregisterProtocol() error {
+	return errors.Join(unregisterScheme(protocolScheme), unregisterScheme(oldScheme))
+}
+
+func unregisterScheme(scheme string) error {
+	key := protocolKey(scheme)
 	for _, k := range []string{`\shell\open\command`, `\shell\open`, `\shell`, ``} {
-		err := registry.DeleteKey(registry.CURRENT_USER, protocolKey+k)
+		err := registry.DeleteKey(registry.CURRENT_USER, key+k)
 		if err != nil && !errors.Is(err, registry.ErrNotExist) && !errors.Is(err, syscall.ERROR_FILE_NOT_FOUND) {
-			return fmt.Errorf("remove %s%s: %w", protocolKey, k, err)
+			return fmt.Errorf("remove %s%s: %w", key, k, err)
 		}
 	}
 	return nil

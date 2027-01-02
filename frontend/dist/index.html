@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<!-- VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-     Copyright (C) 2026 burnersen
-     SPDX-License-Identifier: GPL-3.0-only -->
+<!-- VideoCatcher (https://github.com/burnersen/VideoCatcher)
+     Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+     SPDX-License-Identifier: AGPL-3.0-only -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>VideoCatcher-v2</title>
+  <title>VideoCatcher</title>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0f4c5c">
   <link rel="icon" href="favicon.ico">
@@ -16,7 +16,7 @@
 </head>
 <body>
   <header id="bar" class="bar">
-    <span class="wordmark">VideoCatcher-v2</span>
+    <span class="wordmark">VideoCatcher</span>
     <div id="tools" class="tools" aria-live="polite"></div>
     <div class="bar-actions">
       <a id="link-to" class="button" target="_blank" rel="noopener noreferrer" data-icon="out" hidden><span id="link-host" class="long"></span><span id="link-short" class="short"></span></a>
@@ -239,6 +239,7 @@
       <button type="button" id="cat-account" data-cat="account" data-icon="user"><span><span data-i18n="cat.account"></span><small data-i18n="cat.account.hint"></small></span></button>
       <button type="button" id="cat-updates" data-cat="updates" data-icon="refresh"><span><span data-i18n="cat.updates"></span><small data-i18n="cat.updates.hint"></small></span></button>
       <button type="button" id="cat-log" data-cat="log" data-icon="clock"><span><span data-i18n="cat.log"></span><small data-i18n="cat.log.hint"></small></span></button>
+      <button type="button" id="cat-about" data-cat="about" data-icon="info"><span><span data-i18n="cat.about"></span><small data-i18n="cat.about.hint"></small></span></button>
     </nav>
     <div id="set-main" class="set-main">
       <div class="set-top"><button id="set-back" type="button" class="ghost short" data-icon="left"><span data-i18n="set.back"></span></button>
@@ -315,7 +316,7 @@
             <a class="as-button" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank" rel="noopener noreferrer" data-i18n="us.app"></a></li>
           <li><span data-i18n="us.step2"></span></li>
           <li><span data-i18n="us.step3"></span>
-            <a id="script-open" class="as-button" href="videocatcher-v2.user.js" target="_blank" rel="noopener" data-i18n="us.open"></a></li>
+            <a id="script-open" class="as-button" href="videocatcher.user.js" target="_blank" rel="noopener" data-i18n="us.open"></a></li>
           <li><span data-i18n="us.step4"></span></li>
           <li><span data-i18n="us.step5"></span></li>
         </ol>
@@ -496,7 +497,7 @@
 
       <section id="page-updates">
         <div class="box">
-          <div class="f"><div><b>VideoCatcher-v2 <span id="version"></span></b><p id="tool-versions" class="hint-small"></p></div>
+          <div class="f"><div><b>VideoCatcher <span id="version"></span></b><p id="tool-versions" class="hint-small"></p></div>
             <button id="check-updates" type="button" class="ghost" data-i18n="upd.look"></button>
             <p id="upd-says" class="across" role="status"></p>
             <button id="upd-now" type="button" class="primary across" data-i18n="update.now" hidden></button></div>
@@ -513,6 +514,21 @@
         <p id="log-empty" class="muted" data-i18n="log.empty" hidden></p>
         <p class="two"><button id="clear-log" type="button" class="ghost" data-i18n="log.clear"></button>
           <button id="open-log" type="button" class="ghost" data-i18n="log.openLog"></button></p>
+      </section>
+      <!-- The license asks for this page (section 13 of the AGPL: whoever uses the program gets its source;
+           NOTICE.md: it stays in changed versions, which add "Based on VideoCatcher by burnersen"). -->
+      <section id="page-about">
+        <div class="box about">
+          <p><b>VideoCatcher <span id="about-version"></span></b><br>Copyright © 2026 burnersen</p>
+          <p data-i18n="about.free"></p>
+          <p class="hint-small" data-i18n="about.terms"></p>
+          <ul>
+            <li><a id="about-source" target="_blank" rel="noopener noreferrer" data-i18n="about.source"></a></li>
+            <li><a id="about-license" target="_blank" rel="noopener noreferrer" data-i18n="about.license"></a></li>
+            <li><a id="about-notice" target="_blank" rel="noopener noreferrer" data-i18n="about.notice"></a></li>
+            <li><a id="about-parts" target="_blank" rel="noopener noreferrer" data-i18n="about.parts"></a></li>
+          </ul>
+        </div>
       </section>
       <p id="set-at-once" class="hint-small" data-i18n="set.atOnce"></p>
     </div>

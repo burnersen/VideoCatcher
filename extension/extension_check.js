@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // Checks of the extension without a browser: node extension/extension_check.js
 // Loads the shipped src/common.js (not a copy) and checks what decides
@@ -172,7 +172,7 @@ function load(api, fetch) {
     check("not again at once, but after a while", ask([seen], { [seen.url]: { state: "no", at: now - 1000 } }) === "" && ask([seen], { [seen.url]: { state: "maybe", at: now - 11 * 60000 } }) === "s.mp4");
     check("not more than a few", q.toCheck(q.videos([...Array(20)].map((_, i) => x("https://a.net/" + "abcdefghijklmnopqrst"[i] + ".mp4", {})), [], {}), {}, now, "best").length === 6);
 
-    // What goes to VideoCatcher-v2: the other ways with their own headers, and
+    // What goes to VideoCatcher: the other ways with their own headers, and
     // not more than it takes.
     const items = [film, x("https://b.net/copy.mp4", { duration: 5000, headers: { "X-T": "2" }, referer: "https://p.net/" }), x("memory://p.net/1", { via: "memory", kind: "hls", base: "https://p.net/", list: "#EXTM3U\n" + "x".repeat(100) }),
       x("memory://p.net/2", { via: "memory", kind: "hls", base: "https://p.net/", list: "#EXTM3U\n" + "x".repeat(3200000) })];
@@ -189,7 +189,7 @@ function load(api, fetch) {
     vc.recordLimit({ recordLimit: "x" }) === 0 && vc.limitAt(0) === 1 && vc.limitAt(100) === 0 && vc.limitAt(96) === 16);
   check("the slider comes back to its place", [1, 2.5, 4, 16, 0].every((l) => Math.abs(vc.limitAt(vc.placeOf(l)) - l) < 0.001));
 
-  // Asking VideoCatcher-v2 (check.js): two at a time, the answers beside the
+  // Asking VideoCatcher (check.js): two at a time, the answers beside the
   // tab's list, and an end when the tab is gone.
   {
     const store = {}, ports = [], local = {}, asked = [];
@@ -207,7 +207,7 @@ function load(api, fetch) {
     await ctx.vcChecks.start(3, [item(1), item(2), item(3)], false);
     await ctx.vcChecks.start(3, [item(1)], false);
     await settle();
-    check("two checks at a time, each its own helper", ports.length === 2 && ports[0].sent[0].type === "check" && ports[0].sent[0].url === "https://a.net/1" && ports[0].host === "de.burnersen.videocatcher_v2", ports.map((p) => p.sent));
+    check("two checks at a time, each its own helper", ports.length === 2 && ports[0].sent[0].type === "check" && ports[0].sent[0].url === "https://a.net/1" && ports[0].host === "de.burnersen.videocatcher", ports.map((p) => p.sent));
     check("all are shown as running", ["1", "2", "3"].every((n) => store["checks:3"]["https://a.net/" + n].state === "running"), store);
     ports[0].onMessage.fire({ ok: true, check: { state: "yes", by: "link", qualities: [{ height: 720 }], duration: 9 } });
     ports[1].onMessage.fire({ ok: true, check: { state: "no", why: "gone", error: "Gone" } });
@@ -352,7 +352,7 @@ function load(api, fetch) {
     for (const n of [2, 3, 4, 5, 6, 7, 8]) await (await win.fetch("https://x.net/api/" + n)).text();
     await settle();
     const byUrl = Object.fromEntries(found().filter((d) => d.kind).map((d) => [d.url, d]));
-    check("page.js: an event of its own name, text only", events.length > 0 && events.every((e) => e.name === "videocatcher-v2-found" && typeof e.detail === "string"));
+    check("page.js: an event of its own name, text only", events.length > 0 && events.every((e) => e.name === "videocatcher-found" && typeof e.detail === "string"));
     check("page.js fetch: HLS list of qualities as text/plain", byUrl["https://x.net/api/1"] && byUrl["https://x.net/api/1"].kind === "hls" && byUrl["https://x.net/api/1"].master === true, found());
     check("page.js fetch: one quality with its length", byUrl["https://x.net/api/2"] && byUrl["https://x.net/api/2"].master === false && byUrl["https://x.net/api/2"].duration === 900, found());
     check("page.js fetch: DASH behind a comment", byUrl["https://x.net/api/3"] && byUrl["https://x.net/api/3"].kind === "dash", found());
@@ -566,7 +566,7 @@ function load(api, fetch) {
         chrome: { runtime: { sendMessage: (m) => { sent.push(JSON.parse(JSON.stringify(m))); return Promise.resolve(); } } },
       });
       vm.runInContext(fs.readFileSync(path.join(src, "content.js"), "utf8"), ctx, { filename: "content.js" });
-      for (const detail of events) docListeners["videocatcher-v2-found"]({ detail });
+      for (const detail of events) docListeners["videocatcher-found"]({ detail });
       docListeners.DOMContentLoaded();
       for (const el of elements) docListeners.playing({ target: el });
       await new Promise((r) => setTimeout(r, 40));
@@ -702,7 +702,7 @@ function load(api, fetch) {
     check("missing helper: not-connected", r.ok === false && r.code === "not-connected");
     const w = load({ runtime: { sendNativeMessage: async (host, m) => ({ ok: true, version: "0.2.0", host, m }) } });
     const r2 = await w.sendToApp({ type: "ping" });
-    check("helper name", r2.ok && r2.host === "de.burnersen.videocatcher_v2");
+    check("helper name", r2.ok && r2.host === "de.burnersen.videocatcher");
     // A server of one's own (extension.go).
     const addresses = { "videos.example.org": "https://videos.example.org", " https://Videos.example.org/#send ": "https://videos.example.org", "https://videos.example.org:8443/x": "https://videos.example.org:8443",
       "http://videos.example.org": "", "a b": "", "": "", "javascript:alert(1)": "", "https://me:pw@videos.example.org": "" };
@@ -756,10 +756,10 @@ function load(api, fetch) {
   check("chromium build: worker, key, no gecko", mc.background.service_worker === "background.js" && mc.key && !mc.browser_specific_settings && mc.version === "1.2.3");
   // Mozilla counts what goes to the program on this PC as well: the links,
   // the requests' headers and the logins that go along with a video.
-  check("firefox build: says what goes to VideoCatcher-v2",
+  check("firefox build: says what goes to VideoCatcher",
     JSON.stringify(mf.browser_specific_settings.gecko.data_collection_permissions.required) === '["authenticationInfo","browsingActivity","websiteContent"]');
   check("firefox build: scripts, gecko, no key", JSON.stringify(mf.background.scripts) === '["common.js","quality.js","recorder.js","check.js","background.js"]' && !mf.key &&
-    mf.browser_specific_settings.gecko.id === "videocatcher-v2@burnersen.de" && mf.version === "1.2.3");
+    mf.browser_specific_settings.gecko.id === "videocatcher@burnersen.de" && mf.version === "1.2.3");
 
   // Texts: both languages have the same keys, and every key used exists.
   const en = JSON.parse(fs.readFileSync(path.join(src, "_locales", "en", "messages.json"), "utf8"));

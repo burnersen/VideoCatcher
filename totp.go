@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -11,7 +11,7 @@ package main
 // it is sealed (seal.go), never in plain text; the spare codes are hashes.
 //
 // Whoever has the server itself can always get in again: a new password at
-// its own page or with "videocatcher-v2 setup password" can switch the
+// its own page or with "videocatcher setup password" can switch the
 // second step off (NewServerPassword, passwordCommand).
 
 import (

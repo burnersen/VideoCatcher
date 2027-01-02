@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -8,7 +8,7 @@ package main
 // a real browser. The only difference to the released one: with
 // VIDEOCATCHER_E2E=1 a download tries again after a second instead of
 // minutes.
-// Everything lies below VIDEOCATCHER_V2_HOME; yt-dlp and FFmpeg are in its bin
+// Everything lies below VIDEOCATCHER_HOME; yt-dlp and FFmpeg are in its bin
 // folder (run.mjs puts them there).
 
 import (

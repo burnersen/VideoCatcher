@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -29,9 +29,10 @@ import (
 const startWait = 25 * time.Second
 
 type instance struct {
-	Port int    `json:"port"`
-	Key  string `json:"key"`
-	PID  int    `json:"pid"`
+	Port    int    `json:"port"`
+	Key     string `json:"key"`
+	PID     int    `json:"pid"`
+	Version string `json:"version"` // since 1.0.0 (oldname.go)
 }
 
 func instanceFile(dataDir string) string { return filepath.Join(dataDir, "instance.json") }
@@ -42,6 +43,18 @@ func saveInstance(dataDir string, in instance) error {
 		return fmt.Errorf("encode instance.json: %w", err)
 	}
 	return writeFileAtomic(instanceFile(dataDir), raw, 0o600)
+}
+
+func loadInstance(dataDir string) (instance, error) {
+	var in instance
+	raw, err := readLimited(instanceFile(dataDir), 4<<10)
+	if err != nil {
+		return in, err
+	}
+	if err := json.Unmarshal(raw, &in); err != nil || in.Port <= 0 || in.Key == "" {
+		return in, fmt.Errorf("instance.json is not complete: %w", err)
+	}
+	return in, nil
 }
 
 func keyFile(dataDir string) string { return filepath.Join(dataDir, "page.key") }
@@ -92,13 +105,9 @@ func takeOver(dataDir string, args []string, open func(url, browser string) erro
 
 func handOver(dataDir string, args []string) (startReply, error) {
 	var reply startReply
-	raw, err := readLimited(instanceFile(dataDir), 4<<10)
+	in, err := loadInstance(dataDir)
 	if err != nil {
 		return reply, err
-	}
-	var in instance
-	if err := json.Unmarshal(raw, &in); err != nil || in.Port <= 0 || in.Key == "" {
-		return reply, fmt.Errorf("instance.json is not complete: %w", err)
 	}
 	if args == nil {
 		args = []string{}

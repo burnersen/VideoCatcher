@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Builds the program for every system, on Linux or in Git Bash:
 #
@@ -24,10 +24,10 @@ fi
 for t in "${targets[@]}"; do
 	os="${t%/*}" arch="${t#*/}" flags="-s -w -X main.version=$version"
 	case "$t" in
-	windows/amd64) out=videocatcher-v2.exe ;;
-	windows/arm64) out=videocatcher-v2-arm64.exe ;;
-	linux/amd64) out=videocatcher-v2-linux-x86_64 ;; # what "uname -m" says
-	linux/arm64) out=videocatcher-v2-linux-aarch64 ;;
+	windows/amd64) out=videocatcher.exe ;;
+	windows/arm64) out=videocatcher-arm64.exe ;;
+	linux/amd64) out=videocatcher-linux-x86_64 ;; # what "uname -m" says
+	linux/arm64) out=videocatcher-linux-aarch64 ;;
 	*) echo "unknown target $t" >&2 && exit 2 ;;
 	esac
 	[[ "$os" != windows ]] || flags+=" -H windowsgui" # no console window

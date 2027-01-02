@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -23,7 +23,7 @@ type config struct {
 	DownloadDir    string          // empty: the default folder (defaultDownloadDir)
 	Parallel       int
 	CheckUpdates   bool
-	AutoUpdate     bool   // install a newer VideoCatcher-v2 by itself (selfupdate.go)
+	AutoUpdate     bool   // install a newer VideoCatcher by itself (selfupdate.go)
 	Language       string // auto, en, de
 	WatchClipboard bool
 	Browser        string // which one the program opens (browsers.go): "" the default, "none", or an ID
@@ -74,7 +74,7 @@ func boolSetting(set func(c *config, v bool)) func(c *config, v string) error {
 func onOff(b bool) string { return strconv.FormatBool(b) }
 
 var settings = []setting{
-	{key: "downloadFolder", def: "", comment: "Folder for downloads. Empty: VideoCatcher-v2 in your folder for downloads.",
+	{key: "downloadFolder", def: "", comment: "Folder for downloads. Empty: VideoCatcher in your folder for downloads.",
 		apply: func(c *config, v string) error {
 			if v != "" && !filepath.IsAbs(v) {
 				return errors.New("use a full path (D:\\Videos, /home/me/Videos), or leave it empty")
@@ -142,7 +142,7 @@ var settings = []setting{
 		}, get: func(c config) string { return strconv.Itoa(c.Parallel) }},
 	{key: "checkUpdatesAtStart", def: "true", comment: "Look for a new yt-dlp at every start (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.CheckUpdates = v }), get: func(c config) string { return onOff(c.CheckUpdates) }},
-	{key: "autoUpdate", def: "false", comment: "Install a newer VideoCatcher-v2 by itself, when nothing is loading and no page is in front (true or false).",
+	{key: "autoUpdate", def: "false", comment: "Install a newer VideoCatcher by itself, when nothing is loading and no page is in front (true or false).",
 		apply: boolSetting(func(c *config, v bool) { c.AutoUpdate = v }), get: func(c config) string { return onOff(c.AutoUpdate) }},
 	{key: "language", def: "auto", comment: "Language of the page: auto (like the browser), en, de.",
 		apply: choice([]string{"auto", "en", "de"}, func(c *config, v string) { c.Language = v }), get: func(c config) string { return c.Language }},

@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -24,8 +24,8 @@ func collect(in *intake, args ...string) []intakeRequest {
 func TestArgumentsBecomeRequests(t *testing.T) {
 	in := newIntake(t.TempDir(), slog.New(slog.DiscardHandler))
 	got := collect(in, "--add", "https://a.org/1", "--unknown",
-		"videocatcher-v2://add?url=https%3A%2F%2Fb.org%2F2&title=Hi&referer=https%3A%2F%2Fb.org%2F",
-		"videocatcher-v2://delete?url=x", "--add")
+		"videocatcher://add?url=https%3A%2F%2Fb.org%2F2&title=Hi&referer=https%3A%2F%2Fb.org%2F",
+		"videocatcher://delete?url=x", "--add")
 	if len(got) != 2 {
 		t.Fatalf("%+v", got)
 	}

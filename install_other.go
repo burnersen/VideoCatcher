@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 //go:build !windows
 
@@ -8,9 +8,9 @@ package main
 
 // One file per system, on Linux with these commands:
 //
-//	videocatcher-v2 setup [...]  a server: the setup carried inside (linux/setup.sh)
-//	videocatcher-v2 install      a desktop: into ~/.local/bin and the start menu
-//	videocatcher-v2 uninstall    takes back whichever of the two was done
+//	videocatcher setup [...]  a server: the setup carried inside (linux/setup.sh)
+//	videocatcher install      a desktop: into ~/.local/bin and the start menu
+//	videocatcher uninstall    takes back whichever of the two was done
 
 import (
 	"bufio"
@@ -23,13 +23,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/burnersen/videocatcher-v2/linux"
+	"github.com/burnersen/VideoCatcher/linux"
 )
 
 const (
 	serverBinary = "/usr/local/bin/" + appID // where the setup puts the program
 	serverUnit   = "/etc/systemd/system/" + appID + ".service"
-	installMark  = "X-VideoCatcher-v2-Installed=true"
+	installMark  = "X-VideoCatcher-Installed=true"
 )
 
 func init() {
@@ -67,12 +67,12 @@ func iconCommand(appPaths, []string) int {
 // program's file, so it installs what was started and downloads nothing,
 // and the port of this SSH connection, which the firewall must leave open.
 func setupLine(script, exe string, euid int, sshConnection string, args []string) []string {
-	line := []string{"env", "VC2_RELEASES=" + appRepo + "/releases"}
+	line := []string{"env", "VC_RELEASES=" + appRepo + "/releases"}
 	if len(args) == 0 || args[0] != "update" && args[0] != "helper" { // these two fetch the newest
-		line = append(line, "VC2_BINARY="+exe)
+		line = append(line, "VC_BINARY="+exe)
 	}
 	if f := strings.Fields(sshConnection); len(f) == 4 {
-		line = append(line, "VC2_SSH_PORT="+f[3])
+		line = append(line, "VC_SSH_PORT="+f[3])
 	}
 	line = append(append(line, "bash", script), args...)
 	if euid != 0 {
@@ -246,7 +246,7 @@ func uninstallCommand(paths appPaths, args []string) int {
 		}
 	}
 	errs := []error{setAutostart("", false), unregisterNativeHost()}
-	if protocolFile, err := protocolPath(); err == nil && fileExists(protocolFile) {
+	if schemeKnown(protocolScheme) || schemeKnown(oldScheme) {
 		errs = append(errs, unregisterProtocol())
 	}
 	for _, f := range []string{p.entry, p.icon, p.bin, p.bin + ".bak"} {

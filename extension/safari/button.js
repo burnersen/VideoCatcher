@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The button "To my server" in Safari on an iPhone, which takes no extension
 // from outside the App Store. The free app Userscripts runs this script in
@@ -16,7 +16,7 @@
 (() => {
   "use strict";
 
-  const mark = "videocatcher-v2-button";
+  const mark = "videocatcher-button";
   const minSeconds = 20; // shorter clips are previews and ads
   const maxLinks = 8;
   // Sites yt-dlp reads best by the address of the page. What their players
@@ -57,7 +57,7 @@
 
   // What page.js says. It comes out of the page's world, so it is only ever a
   // link in a list the user is asked about.
-  document.addEventListener("videocatcher-v2-found", (e) => {
+  document.addEventListener("videocatcher-found", (e) => {
     let d;
     try {
       d = JSON.parse(e.detail);

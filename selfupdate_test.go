@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -77,7 +77,7 @@ func TestUpdateWithRealPrograms(t *testing.T) {
 	}
 	cmd := exec.Command(exe, autostartFlag)
 	// yt-dlp and the rest stay out of it: everything outside is a closed door.
-	cmd.Env = append(os.Environ(), "VIDEOCATCHER_V2_HOME="+home, "HTTPS_PROXY=http://127.0.0.1:9", "HTTP_PROXY=", "NO_PROXY=127.0.0.1")
+	cmd.Env = append(os.Environ(), "VIDEOCATCHER_HOME="+home, "HTTPS_PROXY=http://127.0.0.1:9", "HTTP_PROXY=", "NO_PROXY=127.0.0.1")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}

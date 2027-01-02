@@ -1,6 +1,6 @@
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # What the end to end test cannot show, because its pages are on this
 # computer themselves: a page on the internet never leads the plugin into

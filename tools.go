@@ -1,10 +1,10 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
-// The programs VideoCatcher-v2 runs: yt-dlp (does the downloading), FFmpeg
+// The programs VideoCatcher runs: yt-dlp (does the downloading), FFmpeg
 // (joins picture and sound, embeds subtitles, converts audio) and Deno
 // (runs the JavaScript that YouTube requires since yt-dlp 2025.11.12).
 // None of them is shipped; all are downloaded into one folder on first need.
@@ -176,8 +176,8 @@ func loadToolsState(path string) (toolsState, error) {
 	}
 	if probe.Format > toolsStateFormat {
 		return st, userError(fmt.Errorf("%s has format %d", path, probe.Format),
-			"The list of installed programs was made by a newer version of VideoCatcher-v2",
-			"Please update VideoCatcher-v2.")
+			"The list of installed programs was made by a newer version of VideoCatcher",
+			"Please update VideoCatcher.")
 	}
 	if err := json.Unmarshal(data, &st); err != nil || st.Tools == nil {
 		return toolsState{Format: toolsStateFormat, Tools: map[string]toolEntry{}}, nil

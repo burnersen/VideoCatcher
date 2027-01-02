@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -65,7 +65,7 @@ func TestSplitHeaders(t *testing.T) {
 // quotes and become an option of its own.
 func TestHeaderConfig(t *testing.T) {
 	got := headerConfig([]header{{"Authorization", "Bearer abc"}, {"X-Token", `a"b\c --exec "calc"`}})
-	want := "# coding: utf-8\n# Written by VideoCatcher-v2 for one download.\n" +
+	want := "# coding: utf-8\n# Written by VideoCatcher for one download.\n" +
 		"--add-headers \"Authorization:Bearer abc\"\n" +
 		"--add-headers \"X-Token:a\\\"b\\\\c --exec \\\"calc\\\"\"\n"
 	if got != want {

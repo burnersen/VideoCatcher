@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 //go:build !windows
 
@@ -153,7 +153,7 @@ func TestDesktopTrayAndMessages(t *testing.T) {
 	}
 	defer tray.Close()
 	tray.SetTexts(TrayTexts{Open: "Seite öffnen", Copy: "Adresse kopieren", Quit: "Beenden"})
-	if err := tray.Show("VideoCatcher-v2", false); err != nil {
+	if err := tray.Show("VideoCatcher", false); err != nil {
 		t.Fatal(err)
 	}
 	icon := func() string { d.mu.Lock(); defer d.mu.Unlock(); return d.icon }
@@ -204,7 +204,7 @@ func TestDesktopTrayAndMessages(t *testing.T) {
 
 	tray.Notify("Fertig", "Ein <b>Film</b> & mehr")
 	eventually(t, "the message", func() bool { d.mu.Lock(); defer d.mu.Unlock(); return len(d.messages) == 1 })
-	if d.messages[0] != "VideoCatcher-v2|Fertig|Ein &lt;b&gt;Film&lt;/b&gt; &amp; mehr" {
+	if d.messages[0] != "VideoCatcher|Fertig|Ein &lt;b&gt;Film&lt;/b&gt; &amp; mehr" {
 		t.Errorf("message: %s", d.messages[0])
 	}
 	for _, c := range []struct {

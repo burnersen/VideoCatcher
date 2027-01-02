@@ -1,12 +1,12 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 //go:build !windows
 
 package main
 
-// The file manager, the browser and the videocatcher-v2:// link on Linux.
+// The file manager, the browser and the videocatcher:// link on Linux.
 
 import (
 	"errors"
@@ -99,26 +99,21 @@ func desktopQuote(s string) string {
 
 // The link: a desktop file of its own that takes this kind of link, chosen
 // with xdg-mime, for this user only.
-const (
-	protocolFile = appID + "-link.desktop"
-	protocolMime = "x-scheme-handler/" + protocolScheme
-)
-
-func protocolEntry(exe string) string {
+func protocolEntry(scheme, exe string) string {
 	return "[Desktop Entry]\nType=Application\nName=" + displayName + "\nExec=" + desktopQuote(exe) + " %u\n" +
-		"Icon=" + appID + "\nTerminal=false\nNoDisplay=true\nMimeType=" + protocolMime + ";\n"
+		"Icon=" + appID + "\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/" + scheme + ";\n"
 }
 
-func protocolPath() (string, error) {
+func protocolPath(scheme string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dataHome(home), "applications", protocolFile), nil
+	return filepath.Join(dataHome(home), "applications", scheme+"-link.desktop"), nil
 }
 
 func protocolRegistered() bool {
-	p, err := protocolPath()
+	p, err := protocolPath(protocolScheme)
 	if err != nil {
 		return false
 	}
@@ -127,22 +122,32 @@ func protocolRegistered() bool {
 		return false
 	}
 	raw, err := readLimited(p, 64<<10)
-	return err == nil && string(raw) == protocolEntry(exe)
+	return err == nil && string(raw) == protocolEntry(protocolScheme, exe)
+}
+
+// schemeKnown: this user has an entry for this kind of link.
+func schemeKnown(scheme string) bool {
+	p, err := protocolPath(scheme)
+	return err == nil && fileExists(p)
 }
 
 func registerProtocol() error {
-	p, err := protocolPath()
-	if err != nil {
-		return err
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("find own program: %w", err)
 	}
-	if err := writeFileAtomic(p, []byte(protocolEntry(exe)), 0o644); err != nil {
+	return registerScheme(protocolScheme, exe)
+}
+
+func registerScheme(scheme, exe string) error {
+	p, err := protocolPath(scheme)
+	if err != nil {
 		return err
 	}
-	if out, err := exec.Command("xdg-mime", "default", protocolFile, protocolMime).CombinedOutput(); err != nil {
+	if err := writeFileAtomic(p, []byte(protocolEntry(scheme, exe)), 0o644); err != nil {
+		return err
+	}
+	if out, err := exec.Command("xdg-mime", "default", filepath.Base(p), "x-scheme-handler/"+scheme).CombinedOutput(); err != nil {
 		os.Remove(p) // ignore: cleanup after the error that is returned
 		return fmt.Errorf("xdg-mime: %w: %s", err, clip(string(out), 200))
 	}
@@ -153,12 +158,14 @@ func registerProtocol() error {
 }
 
 func unregisterProtocol() error {
-	p, err := protocolPath()
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+	for _, scheme := range []string{protocolScheme, oldScheme} {
+		p, err := protocolPath(scheme)
+		if err != nil {
+			return err
+		}
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil // the choice in mimeapps.list names a file that is gone, which desktops pass over
 }

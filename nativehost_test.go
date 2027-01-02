@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -24,14 +24,14 @@ func TestIsNativeHostStart(t *testing.T) {
 	for _, args := range [][]string{
 		{"chrome-extension://" + chromeExtensionID + "/"},
 		{"chrome-extension://" + chromeExtensionID + "/", "--parent-window=0"},
-		{`D:\Tools\VideoCatcher-v2\data\native\de.burnersen.videocatcher_v2.firefox.json`, firefoxExtensionID},
+		{`D:\Tools\VideoCatcher\data\native\de.burnersen.videocatcher.firefox.json`, firefoxExtensionID},
 		{"--native-host"},
 	} {
 		if !isNativeHostStart(args) {
 			t.Errorf("%q not seen as a browser start", args)
 		}
 	}
-	for _, args := range [][]string{nil, {"--add", "https://x.org"}, {"videocatcher-v2://add?url=x"}, {"--request", "abcdefgh.json"}} {
+	for _, args := range [][]string{nil, {"--add", "https://x.org"}, {"videocatcher://add?url=x"}, {"--request", "abcdefgh.json"}} {
 		if isNativeHostStart(args) {
 			t.Errorf("%q seen as a browser start", args)
 		}
@@ -199,9 +199,20 @@ func TestNativeHostBrokenStream(t *testing.T) {
 	}
 }
 
+// Both extensions may use the helper, that of today and the one of before
+// 1.0.0, each under its own name only.
 func TestNativeManifests(t *testing.T) {
-	exe := `C:\Tools\videocatcher-v2.exe`
-	c, f, err := nativeManifests(exe)
+	for _, id := range hostIDs {
+		t.Run(id.name, func(t *testing.T) { testNativeManifests(t, id) })
+	}
+	if hostIDs[0] != (hostID{nativeHostName, chromeExtensionID, firefoxExtensionID}) || len(hostIDs) != 2 {
+		t.Errorf("%+v", hostIDs)
+	}
+}
+
+func testNativeManifests(t *testing.T, id hostID) {
+	exe := `C:\Tools\videocatcher.exe`
+	c, f, err := nativeManifests(id, exe)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,22 +220,22 @@ func TestNativeManifests(t *testing.T) {
 	if json.Unmarshal(c, &mc) != nil || json.Unmarshal(f, &mf) != nil {
 		t.Fatal("not JSON")
 	}
-	if mc.Name != nativeHostName || mc.Path != exe || mc.Type != "stdio" ||
-		len(mc.AllowedOrigins) != 1 || mc.AllowedOrigins[0] != "chrome-extension://"+chromeExtensionID+"/" || mc.AllowedExtensions != nil {
+	if mc.Name != id.name || mc.Path != exe || mc.Type != "stdio" ||
+		len(mc.AllowedOrigins) != 1 || mc.AllowedOrigins[0] != "chrome-extension://"+id.chrome+"/" || mc.AllowedExtensions != nil {
 		t.Errorf("chromium manifest %s", c)
 	}
-	if mf.Name != nativeHostName || len(mf.AllowedExtensions) != 1 || mf.AllowedExtensions[0] != firefoxExtensionID || mf.AllowedOrigins != nil {
+	if mf.Name != id.name || len(mf.AllowedExtensions) != 1 || mf.AllowedExtensions[0] != id.firefox || mf.AllowedOrigins != nil {
 		t.Errorf("firefox manifest %s", f)
 	}
 	dir := t.TempDir()
-	if err := writeManifests(dir, exe); err != nil {
+	if err := writeManifests(dir, id, exe); err != nil {
 		t.Fatal(err)
 	}
-	cp, fp := manifestFiles(dir)
-	if !manifestPointsTo(cp, exe) || !manifestPointsTo(fp, `c:\tools\videocatcher-v2.exe`) {
+	cp, fp := manifestFiles(dir, id)
+	if !manifestPointsTo(cp, id, exe) || !manifestPointsTo(fp, id, `c:\tools\videocatcher.exe`) {
 		t.Error("written manifests do not point to the program")
 	}
-	if manifestPointsTo(cp, `D:\Other\videocatcher-v2.exe`) || manifestPointsTo(filepath.Join(dir, "missing.json"), exe) {
+	if manifestPointsTo(cp, id, `D:\Other\videocatcher.exe`) || manifestPointsTo(filepath.Join(dir, "missing.json"), id, exe) {
 		t.Error("a manifest for another place counts as current")
 	}
 }

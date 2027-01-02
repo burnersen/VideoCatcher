@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The logic of the page. Plain JavaScript: no framework, no npm, no build
 // step. More parts of "ui" are in jobs.js, list.js, settings.js, repair.js,
@@ -10,7 +10,7 @@
 //
 // Everything that comes from a web site (titles, names, links) is put into
 // the page with esc(): a title is text, never markup. The page can call Go,
-// so a title that turned into a script could do anything VideoCatcher-v2 can.
+// so a title that turned into a script could do anything VideoCatcher can.
 "use strict";
 
 // t (the text of a key) comes from i18n.js, which index.html loads first.
@@ -114,7 +114,7 @@ const ui = {
   afterLeft: 0, // seconds of the countdown shown
   afterRun: 0, // number of the running countdown; a new state stops the old one
   askedTwice: "", // the link the user was told is in the list already
-  update: { version: "" }, // a newer VideoCatcher-v2 (device.js)
+  update: { version: "" }, // a newer VideoCatcher (device.js)
 
   backend() {
     return (window.go && window.go.main && window.go.main.App) || null;
@@ -841,7 +841,7 @@ const ui = {
     this.renderAfterAll(this.init.afterAll);
     this.showUpdate(this.init.update);
     this.el("version").textContent = this.init.version;
-    document.title = this.init.title || "VideoCatcher-v2";
+    document.title = this.init.title || "VideoCatcher";
     this.showSide();
     this.renderJobs();
     this.askTries();

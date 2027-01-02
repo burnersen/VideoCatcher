@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -157,7 +157,7 @@ func TestLocalDoor(t *testing.T) {
 	}{
 		{"the page itself", func(v visit) visit { return v }, 200},
 		{"without the key", func(v visit) visit { v.cookie = ""; return v }, 401},
-		{"with a wrong key", func(v visit) visit { v.cookie = "vc2_4711=" + strings.Repeat("0", 64); return v }, 401},
+		{"with a wrong key", func(v visit) visit { v.cookie = "vc_4711=" + strings.Repeat("0", 64); return v }, 401},
 		{"another web page", func(v visit) visit { v.origin = "https://evil.example"; return v }, 403},
 		{"another port of this computer", func(v visit) visit { v.origin = "http://127.0.0.1:1"; return v }, 403},
 		{"no origin at all", func(v visit) visit { v.origin = ""; return v }, 403},

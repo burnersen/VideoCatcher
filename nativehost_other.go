@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 //go:build !windows
 
@@ -67,15 +67,17 @@ func nativeHostState(_, exe string) string {
 		if !isDir(p.base) {
 			continue
 		}
-		file := filepath.Join(p.dir, nativeHostName+".json")
-		switch {
-		case manifestPointsTo(file, exe):
-			seen++
-		case fileExists(file):
-			seen++
-			missing++
-		default:
-			missing++
+		for _, id := range hostIDs {
+			file := filepath.Join(p.dir, id.name+".json")
+			switch {
+			case manifestPointsTo(file, id, exe):
+				seen++
+			case fileExists(file):
+				seen++
+				missing++
+			default:
+				missing++
+			}
 		}
 	}
 	switch {
@@ -88,10 +90,6 @@ func nativeHostState(_, exe string) string {
 }
 
 func registerNativeHost(_, exe string) error {
-	chromium, firefox, err := nativeManifests(exe)
-	if err != nil {
-		return err
-	}
 	places, err := hostPlaces()
 	if err != nil {
 		return err
@@ -100,12 +98,17 @@ func registerNativeHost(_, exe string) error {
 		if !isDir(p.base) {
 			continue
 		}
-		text := chromium
-		if p.firefox {
-			text = firefox
-		}
-		if err := writeFileAtomic(filepath.Join(p.dir, nativeHostName+".json"), append(text[:len(text):len(text)], '\n'), 0o644); err != nil {
-			return err
+		for _, id := range hostIDs {
+			text, firefox, err := nativeManifests(id, exe)
+			if err != nil {
+				return err
+			}
+			if p.firefox {
+				text = firefox
+			}
+			if err := writeFileAtomic(filepath.Join(p.dir, id.name+".json"), append(text, '\n'), 0o644); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -117,8 +120,10 @@ func unregisterNativeHost() error {
 		return err
 	}
 	for _, p := range places {
-		if err := os.Remove(filepath.Join(p.dir, nativeHostName+".json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+		for _, id := range hostIDs {
+			if err := os.Remove(filepath.Join(p.dir, id.name+".json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
 		}
 	}
 	return nil

@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -85,7 +85,7 @@ func suspendPC(hibernate bool) error {
 }
 
 // shutdownPC turns the PC off like the start menu does: programs are asked
-// to close (VideoCatcher-v2 saves its list then), nothing is forced.
+// to close (VideoCatcher saves its list then), nothing is forced.
 func shutdownPC() error {
 	var tok windows.Token
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_ADJUST_PRIVILEGES|windows.TOKEN_QUERY, &tok); err != nil {

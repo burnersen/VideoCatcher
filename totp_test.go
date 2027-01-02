@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -102,7 +102,7 @@ func TestSecondStep(t *testing.T) {
 		}
 	}
 	begun, _ := ask(t, h, second, map[string]string{"what": "begin", "password": pw}, 200)
-	if !strings.HasPrefix(begun.Link, "otpauth://totp/VideoCatcher-v2:videos.example.org?") || !strings.Contains(begun.Link, "secret="+begun.Secret) || !strings.HasPrefix(begun.Picture, "<svg") {
+	if !strings.HasPrefix(begun.Link, "otpauth://totp/VideoCatcher:videos.example.org?") || !strings.Contains(begun.Link, "secret="+begun.Secret) || !strings.HasPrefix(begun.Picture, "<svg") {
 		t.Errorf("%+v", begun)
 	}
 	raw, err := totpSecrets.DecodeString(begun.Secret)

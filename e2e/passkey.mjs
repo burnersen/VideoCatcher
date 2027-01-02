@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // Signing in with a passkey, the whole way: the real program as a server,
 // HTTPS in front of it, and a phone whose Face ID Chromium plays (its answers
@@ -16,13 +16,13 @@ import { openDoor, password } from "./server.mjs";
 const root = path.join(import.meta.dirname, "..");
 const { chromium } = createRequire(path.join(process.env.E2E_NODE_MODULES || import.meta.dirname, "x.js"))("playwright");
 const pictures = process.argv[2] || "";
-const run = fs.mkdtempSync(path.join(os.tmpdir(), "vc2-passkey-"));
-const program = path.join(run, "videocatcher-v2"), home = path.join(run, "home");
+const run = fs.mkdtempSync(path.join(os.tmpdir(), "vc-passkey-"));
+const program = path.join(run, "videocatcher"), home = path.join(run, "home");
 fs.mkdirSync(home);
 execFileSync("go", ["build", "-o", program, "."], { cwd: root, stdio: "inherit" });
 const door = await openDoor(run);
-fs.writeFileSync(path.join(home, "VideoCatcher-v2.ini"), `downloadFolder = ${path.join(run, "videos")}\nlanguage = de\nbrowser = none\n${door.settings}`);
-const env = { ...process.env, HOME: run, VIDEOCATCHER_V2_HOME: home, VIDEOCATCHER_E2E: "1", DISPLAY: "", WAYLAND_DISPLAY: "", LC_ALL: "C.UTF-8", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
+fs.writeFileSync(path.join(home, "VideoCatcher.ini"), `downloadFolder = ${path.join(run, "videos")}\nlanguage = de\nbrowser = none\n${door.settings}`);
+const env = { ...process.env, HOME: run, VIDEOCATCHER_HOME: home, VIDEOCATCHER_E2E: "1", DISPLAY: "", WAYLAND_DISPLAY: "", LC_ALL: "C.UTF-8", NO_PROXY: "127.0.0.1,localhost", no_proxy: "127.0.0.1,localhost" };
 door.setPassword(program, { env });
 // What strangers tried yesterday (tally.go): many passwords, and one of them was right.
 const tried = Math.floor(Date.now() / 1000) - 86400, tries = path.join(home, "data", "signin-tries.json");

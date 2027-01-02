@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The page for other devices in the end to end test: HTTPS in front of the
 // program as Caddy does it on a real server (openDoor), and a video that the
@@ -107,7 +107,7 @@ export async function throughButton({ chromium, program, site, look }) {
   const chrome = await chromium.launch({ channel: "chromium", args: ["--autoplay-policy=no-user-gesture-required"] });
   try {
     const phone = await chrome.newContext({ ignoreHTTPSErrors: true, locale: "de-DE", viewport: { width: 393, height: 700 }, hasTouch: true });
-    const got = await phone.request.get(program.door.url + "/videocatcher-v2.user.js");
+    const got = await phone.request.get(program.door.url + "/videocatcher.user.js");
     const script = await got.text();
     if (!got.ok() || !script.startsWith("// ==UserScript==") || !script.includes(JSON.stringify(program.door.url + "/"))) return fail("no script without the sign-in: " + got.status());
     const home = await phone.newPage();

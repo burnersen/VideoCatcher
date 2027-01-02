@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -137,9 +137,9 @@ func TestWindowTitle(t *testing.T) {
 		percent float64
 		want    string
 	}{
-		{0, 0, "VideoCatcher-v2"},
-		{1, 42.9, "42 % · VideoCatcher-v2"},
-		{3, 7, "7 % · 3 downloads · VideoCatcher-v2"},
+		{0, 0, "VideoCatcher"},
+		{1, 42.9, "42 % · VideoCatcher"},
+		{3, 7, "7 % · 3 downloads · VideoCatcher"},
 	} {
 		if got := windowTitle(c.running, c.percent); got != c.want {
 			t.Errorf("windowTitle(%d, %v) = %q", c.running, c.percent, got)
@@ -152,7 +152,7 @@ func TestJobReport(t *testing.T) {
 	got := jobReport(Job{URL: "https://example.org/v", Title: "A video", Status: jobFailed, Stage: "failed",
 		Error: "The site refused the download\nClick \"Check for updates\".", Details: []string{"Error: HTTP Error 403: Forbidden"},
 		CookieName: "secret-cookies.txt"})
-	for _, want := range []string{"VideoCatcher-v2 " + version, "Title: A video", "Link: https://example.org/v", "State: failed",
+	for _, want := range []string{"VideoCatcher " + version, "Title: A video", "Link: https://example.org/v", "State: failed",
 		"Message: The site refused the download Click", "  Error: HTTP Error 403: Forbidden"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)

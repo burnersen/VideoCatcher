@@ -1,6 +1,6 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 
 package main
 
@@ -80,7 +80,7 @@ func loadGuard(keyFile string, port int) (*guard, error) {
 	case err != nil:
 		return nil, fmt.Errorf("read the key of the page: %w", err)
 	}
-	g := &guard{port: port, key: key, cookie: fmt.Sprintf("vc2_%d", port), tickets: map[string]time.Time{}}
+	g := &guard{port: port, key: key, cookie: fmt.Sprintf("vc_%d", port), tickets: map[string]time.Time{}}
 	g.mine = g.fromThisUser
 	return g, nil
 }
