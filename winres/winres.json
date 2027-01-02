@@ -13,10 +13,10 @@
     "#1": {
       "0409": {
         "identity": {
-          "name": "de.burnersen.videocatcher-v2",
+          "name": "de.burnersen.videocatcher",
           "version": "0.0.0.0"
         },
-        "description": "VideoCatcher-v2",
+        "description": "VideoCatcher",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "dpi-awareness": "system",
@@ -34,10 +34,10 @@
         "info": {
           "0409": {
             "CompanyName": "burnersen",
-            "FileDescription": "VideoCatcher-v2",
+            "FileDescription": "VideoCatcher",
             "LegalCopyright": "Copyright (C) 2026 burnersen, GPL-3.0-only",
-            "OriginalFilename": "videocatcher-v2.exe",
-            "ProductName": "VideoCatcher-v2"
+            "OriginalFilename": "videocatcher.exe",
+            "ProductName": "VideoCatcher"
           }
         }
       }

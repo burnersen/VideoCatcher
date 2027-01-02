@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -13,16 +13,16 @@
 
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-VC2_TEST_ROOT="$(mktemp -d)"
-export VC2_TEST_ROOT
-mkdir -p "$VC2_TEST_ROOT/var/log" "$VC2_TEST_ROOT/etc/caddy" "$VC2_TEST_ROOT/etc/fail2ban/filter.d" \
-	"$VC2_TEST_ROOT/etc/fail2ban/jail.d" "$VC2_TEST_ROOT/etc/systemd/system" "$VC2_TEST_ROOT/home/me"
+VC_TEST_ROOT="$(mktemp -d)"
+export VC_TEST_ROOT
+mkdir -p "$VC_TEST_ROOT/var/log" "$VC_TEST_ROOT/etc/caddy" "$VC_TEST_ROOT/etc/fail2ban/filter.d" \
+	"$VC_TEST_ROOT/etc/fail2ban/jail.d" "$VC_TEST_ROOT/etc/systemd/system" "$VC_TEST_ROOT/home/me"
 
 # shellcheck source=../setup.sh
 . "$here/../setup.sh"
 set +e     # the tests check results themselves
 trap - ERR # setup.sh's error trap would end the test run
-trap 'rm -rf "$VC2_TEST_ROOT"' EXIT
+trap 'rm -rf "$VC_TEST_ROOT"' EXIT
 
 failures=0
 check() { # check "name" expected actual
@@ -36,10 +36,10 @@ check() { # check "name" expected actual
 yes_no() { "$@" && echo yes || echo no; }
 
 # shellcheck disable=SC2034 # read by setup.sh
-VC2_USER=me VC2_GROUP=me VC2_HOME=/home/me VC2_FOLDER="/home/me/Meine Filme" VC2_WEB=caddy
-VC2_HOST=videos.example.org
+VC_USER=me VC_GROUP=me VC_HOME=/home/me VC_FOLDER="/home/me/Meine Filme" VC_WEB=caddy
+VC_HOST=videos.example.org
 # shellcheck disable=SC2034 # the same
-USER_LOG="$VC2_TEST_ROOT$VC2_HOME/.local/state/videocatcher-v2/videocatcher-v2.log"
+USER_LOG="$VC_TEST_ROOT$VC_HOME/.local/state/videocatcher/videocatcher.log"
 
 # --- host names -----------------------------------------------------------
 check "host name" yes "$(yes_no valid_host videos.example.org)"
@@ -48,15 +48,15 @@ check "no single word" no "$(yes_no valid_host localhost)"
 check "no port" no "$(yes_no valid_host videos.example.org:443)"
 
 # --- the answers: kept and read back as values only -------------------------
-VC2_WEB='caddy; touch /tmp/never'
+VC_WEB='caddy; touch /tmp/never'
 save_settings
-VC2_USER="" VC2_HOST="" VC2_WEB="" VC2_FOLDER=""
+VC_USER="" VC_HOST="" VC_WEB="" VC_FOLDER=""
 load_settings
-check "answers read back" "me videos.example.org caddy; touch /tmp/never /home/me/Meine Filme" "$VC2_USER $VC2_HOST $VC2_WEB $VC2_FOLDER"
-VC2_WEB=caddy
+check "answers read back" "me videos.example.org caddy; touch /tmp/never /home/me/Meine Filme" "$VC_USER $VC_HOST $VC_WEB $VC_FOLDER"
+VC_WEB=caddy
 
 # --- Caddy: what is there stays -------------------------------------------
-site='import /etc/caddy/videocatcher-v2.caddy'
+site='import /etc/caddy/videocatcher.caddy'
 write_caddy >/dev/null
 check "a server without a Caddyfile" "$MARKER
 $site" "$(cat "$CADDYFILE")"
@@ -75,11 +75,11 @@ $cb2" "$(cat "$CADDYFILE")"
 check "its setup leaves the file alone" "no yes" "$([[ "$(head -n1 "$CADDYFILE")" == "# Managed by CryptCentral" ]] && echo yes || echo no) $(yes_no grep -qxF 'import /etc/caddy/cryptcentral.caddy' "$CADDYFILE")"
 write_caddy >/dev/null
 check "again: nothing doubled" 4 "$(wc -l <"$CADDYFILE")"
-VC2_HOST=vault.example.org
+VC_HOST=vault.example.org
 check "a name another site has" yes "$(yes_no host_is_taken)"
-VC2_HOST=lt.example.org
+VC_HOST=lt.example.org
 check "part of another name" no "$(yes_no host_is_taken)"
-VC2_HOST=videos.example.org
+VC_HOST=videos.example.org
 check "our own name" no "$(yes_no host_is_taken)"
 if command -v caddy >/dev/null; then
 	sed "s|/etc/caddy|$ROOT/etc/caddy|" "$CADDYFILE" >"$ROOT/check"
@@ -97,9 +97,9 @@ check "global options stay first" "{ $site" "$(grep -vE '^#' "$CADDYFILE" | sed 
 
 # --- nginx and Apache ------------------------------------------------------
 write_proxy_example nginx >/dev/null
-check "nginx: the line for the events of the page" yes "$(yes_no grep -qF 'proxy_set_header Upgrade $http_upgrade;' "$PROXY_EXAMPLE_DIR/nginx-$VC2_HOST.conf")"
+check "nginx: the line for the events of the page" yes "$(yes_no grep -qF 'proxy_set_header Upgrade $http_upgrade;' "$PROXY_EXAMPLE_DIR/nginx-$VC_HOST.conf")"
 write_proxy_example apache >/dev/null
-check "Apache: the same" yes "$(yes_no grep -qF 'upgrade=websocket' "$PROXY_EXAMPLE_DIR/apache-$VC2_HOST.conf")"
+check "Apache: the same" yes "$(yes_no grep -qF 'upgrade=websocket' "$PROXY_EXAMPLE_DIR/apache-$VC_HOST.conf")"
 
 # --- the service -----------------------------------------------------------
 # The real one would make a key for this computer.
@@ -110,10 +110,10 @@ systemd-creds() {
 	esac
 }
 write_unit >/dev/null
-check "the service has a folder in memory for logins" "RuntimeDirectory=videocatcher-v2 RuntimeDirectoryMode=0700" "$(grep ^RuntimeDirectory "$UNIT" | paste -sd' ')"
+check "the service has a folder in memory for logins" "RuntimeDirectory=videocatcher RuntimeDirectoryMode=0700" "$(grep ^RuntimeDirectory "$UNIT" | paste -sd' ')"
 sealed="$(cat "$SEAL")"
 check "the key of the logins: 32 bytes, only for root" "32 600" "$(sed 1d "$SEAL" | base64 -d | wc -c) $(stat -c %a "$SEAL")"
-check "the service gets it" "LoadCredentialEncrypted=seal:/etc/videocatcher-v2/seal.cred" "$(grep ^LoadCredential "$UNIT")"
+check "the service gets it" "LoadCredentialEncrypted=seal:/etc/videocatcher/seal.cred" "$(grep ^LoadCredential "$UNIT")"
 write_unit >/dev/null
 check "it stays the same" yes "$(yes_no test "$sealed" = "$(cat "$SEAL")")"
 echo "of another server" >"$SEAL"
@@ -124,12 +124,12 @@ rm -f "$SEAL"
 write_unit >/dev/null 2>&1
 check "without systemd-creds the service starts too" "0 no" "$(grep -c ^LoadCredential "$UNIT") $(yes_no test -e "$SEAL")"
 check "the service runs as the user" "User=me" "$(grep ^User= "$UNIT")"
-check "the service starts as a service" "ExecStart=/usr/local/bin/videocatcher-v2 --service" "$(grep ^ExecStart= "$UNIT")"
+check "the service starts as a service" "ExecStart=/usr/local/bin/videocatcher --service" "$(grep ^ExecStart= "$UNIT")"
 
 # --- the update from the page ----------------------------------------------
 install_update_helper >/dev/null 2>&1
-check "helper: watches the request of the program" "PathExists=/var/lib/videocatcher-v2/requests/update" "$(grep '^PathExists=' "$ROOT/etc/systemd/system/$HELPER_UNIT.path")"
-check "helper: runs only the setup, as helper" "ExecStart=/usr/local/bin/videocatcher-v2 setup helper" "$(grep '^ExecStart=' "$ROOT/etc/systemd/system/$HELPER_UNIT.service")"
+check "helper: watches the request of the program" "PathExists=/var/lib/videocatcher/requests/update" "$(grep '^PathExists=' "$ROOT/etc/systemd/system/$HELPER_UNIT.path")"
+check "helper: runs only the setup, as helper" "ExecStart=/usr/local/bin/videocatcher setup helper" "$(grep '^ExecStart=' "$ROOT/etc/systemd/system/$HELPER_UNIT.service")"
 check "helper: a folder for the requests, for the user only" 700 "$(stat -c %a "$HELPER_REQUESTS")"
 fake="$ROOT/fake-setup"
 printf 'echo updated\n' >"$fake"
@@ -156,7 +156,7 @@ unset -f ss ps
 # --- phones over WireGuard --------------------------------------------------
 key() { printf '%042dA=' "$1"; }
 install_phones_helper >/dev/null 2>&1
-check "phones: watches the request of the program" "PathExists=/var/lib/videocatcher-v2/requests/wireguard" "$(grep '^PathExists=' "$ROOT/etc/systemd/system/$PHONES_UNIT.path")"
+check "phones: watches the request of the program" "PathExists=/var/lib/videocatcher/requests/wireguard" "$(grep '^PathExists=' "$ROOT/etc/systemd/system/$PHONES_UNIT.path")"
 (
 	# shellcheck disable=SC2317,SC2329 # called by wireguard.sh
 	ss() { [[ "$2" == *:51820 ]] && echo taken || true; }
@@ -199,7 +199,7 @@ check "phones: watches the request of the program" "PathExists=/var/lib/videocat
 		HELPER_SELF="$fake" phones
 	done
 	check "phones: nothing else is taken" no "$(yes_no test -e "$ROOT/touched")"
-	public=10.0.0.4 VC2_HOST=localhost
+	public=10.0.0.4 VC_HOST=localhost
 	check "phones: behind a router the name of the server" localhost "$(phones_address)"
 	phones_do remove "$(key 2)" >/dev/null
 	check "phones: off with the last one" no "$(yes_no test -e "$PHONES_CONF")"

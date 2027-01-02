@@ -1,10 +1,10 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// Is there a newer VideoCatcher-v2? Asked together with the look for a new
+// Is there a newer VideoCatcher? Asked together with the look for a new
 // yt-dlp, and every few hours while the program runs (selfupdate.go, which
 // also installs it when the user wants that).
 //
@@ -26,8 +26,8 @@ import (
 // pre-release. Variables only so tests can point them at a local server
 // (also with -ldflags -X, selfupdate_test.go and linux/tests/server.sh).
 var (
-	appRepo     = "https://github.com/burnersen/" + appID
-	appReleases = "https://api.github.com/repos/burnersen/" + appID + "/releases?per_page=20"
+	appRepo     = "https://github.com/burnersen/" + appName
+	appReleases = "https://api.github.com/repos/burnersen/" + appName + "/releases?per_page=20"
 )
 
 // A release tag is "v1.2.3" or "v1.2.3-beta.4"; a version is the same

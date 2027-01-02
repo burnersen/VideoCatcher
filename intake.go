@@ -1,23 +1,23 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// How links reach VideoCatcher-v2 from outside its window. There are three
+// How links reach VideoCatcher from outside its window. There are three
 // ways, and all end in the same function (App.accept):
 //
-//	videocatcher-v2.exe --add <link>          a shortcut, a script, "Send to"
-//	videocatcher-v2.exe videocatcher-v2://add?url=<link>&title=...
+//	videocatcher.exe --add <link>          a shortcut, a script, "Send to"
+//	videocatcher.exe videocatcher://add?url=<link>&title=...
 //	                                       a link on a web page or a
 //	                                       bookmarklet (after the user turned
 //	                                       browser links on in the settings)
-//	videocatcher-v2.exe --request <name>      the browser extension: its helper
+//	videocatcher.exe --request <name>      the browser extension: its helper
 //	                                       (nativehost.go) writes a request
 //	                                       file into the inbox and starts
-//	                                       VideoCatcher-v2 with the file's name
+//	                                       VideoCatcher with the file's name
 //
-// If VideoCatcher-v2 already runs, the new start only hands its arguments to
+// If VideoCatcher already runs, the new start only hands its arguments to
 // the running program (single.go) and ends. A request file
 // keeps cookies off the command line, where other programs could read them
 // (08 S3). Its format is described in docs/browser-bridge.md.
@@ -117,7 +117,8 @@ const (
 	requestVersion  = 1
 	maxRequestBytes = 4 << 20 // a link, a title, the cookies of one site and a list from memory
 	maxTitleLen     = 300
-	protocolScheme  = "videocatcher-v2"
+	protocolScheme  = "videocatcher"
+	oldScheme       = oldID // of before 1.0.0, in bookmarklets people made then
 )
 
 var requestName = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}\.json$`)
@@ -156,7 +157,7 @@ func (in *intake) handleArgs(args []string, accept func(intakeRequest)) {
 				continue
 			}
 			accept(req)
-		case strings.HasPrefix(strings.ToLower(arg), protocolScheme+":"):
+		case hasScheme(arg):
 			req, err := parseProtocolLink(arg)
 			if err != nil {
 				in.logger.Warn("protocol link refused", "err", err)
@@ -167,7 +168,13 @@ func (in *intake) handleArgs(args []string, accept func(intakeRequest)) {
 	}
 }
 
-// parseProtocolLink reads videocatcher-v2://add?url=...&title=...&referer=...
+// hasScheme: one of our own links, under the name of today or of before.
+func hasScheme(link string) bool {
+	scheme, _, ok := strings.Cut(strings.ToLower(link), ":")
+	return ok && (scheme == protocolScheme || scheme == oldScheme)
+}
+
+// parseProtocolLink reads videocatcher://add?url=...&title=...&referer=...
 func parseProtocolLink(raw string) (intakeRequest, error) {
 	if len(raw) > maxURLLen*2 {
 		return intakeRequest{}, errors.New("link too long")
@@ -177,7 +184,7 @@ func parseProtocolLink(raw string) (intakeRequest, error) {
 		return intakeRequest{}, fmt.Errorf("read %s link: %w", protocolScheme, err)
 	}
 	action := strings.Trim(u.Host+u.Opaque+u.Path, "/")
-	if !strings.EqualFold(u.Scheme, protocolScheme) || action != "add" {
+	if !hasScheme(raw) || action != "add" {
 		return intakeRequest{}, fmt.Errorf("unknown %s action %q", protocolScheme, action)
 	}
 	q := u.Query()
@@ -308,7 +315,7 @@ func (in *intake) unpack(req *intakeRequest) {
 				"Reload the page, start the video and send it again. If it stays, copy a report in the extension's window and open an issue.")
 			if errors.Is(lerr, errListKey) {
 				req.Problem = userError(lerr, "The site keeps the key of this video in its player",
-					"The parts of the video are locked, and the key never leaves the player. VideoCatcher-v2 does not take it from there.")
+					"The parts of the video are locked, and the key never leaves the player. VideoCatcher does not take it from there.")
 			}
 			if errors.Is(lerr, errListLocked) {
 				req.Problem = userError(lerr, lockedMsg, lockedHint)
@@ -424,7 +431,7 @@ func (in *intake) writeSecret(pattern, text string) (string, error) {
 }
 
 // watch handles request files that were left in the inbox (a start of
-// VideoCatcher-v2 that did not reach the window), at start and then every few
+// VideoCatcher that did not reach the window), at start and then every few
 // seconds. Old cookie files of jobs that never ran are removed at start.
 func (in *intake) watch(ctx context.Context, accept func(intakeRequest)) {
 	in.removeOldCookies()
@@ -455,7 +462,7 @@ func (in *intake) watch(ctx context.Context, accept func(intakeRequest)) {
 }
 
 // removeOldCookies deletes cookie files older than a day: their job is
-// gone (VideoCatcher-v2 ended in between, or the job was removed).
+// gone (VideoCatcher ended in between, or the job was removed).
 func (in *intake) removeOldCookies() {
 	entries, err := os.ReadDir(in.cookies)
 	if err != nil {

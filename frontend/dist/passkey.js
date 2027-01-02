@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -32,7 +32,7 @@ const Passkey = (() => {
   // create makes a new one for q.
   async function create(q) {
     const c = await ask(() => navigator.credentials.create({ publicKey: {
-      challenge: bytes(q.challenge), rp: { id: q.host, name: "VideoCatcher-v2" },
+      challenge: bytes(q.challenge), rp: { id: q.host, name: "VideoCatcher" },
       user: { id: bytes(q.user), name: q.name, displayName: q.name },
       pubKeyCredParams: q.algorithms.map((alg) => ({ type: "public-key", alg })),
       excludeCredentials: q.exclude.map((id) => ({ type: "public-key", id: bytes(id) })),

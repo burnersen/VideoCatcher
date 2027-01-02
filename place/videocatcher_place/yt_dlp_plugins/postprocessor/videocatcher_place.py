@@ -1,8 +1,8 @@
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
-# Hands a finished film to VideoCatcher-v2 while it is still in the folder
+# Hands a finished film to VideoCatcher while it is still in the folder
 # for unfinished parts (place.go). The program looks at it, repairs it, gives
 # it its name and puts it into the download folder in one step; this waits so
 # long. Without an answer yt-dlp moves the file itself, as ever.

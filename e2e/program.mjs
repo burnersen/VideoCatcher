@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -17,7 +17,7 @@ import path from "node:path";
 import { farFolder, openDoor } from "./server.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const hostName = "de.burnersen.videocatcher_v2";
+const hostName = "de.burnersen.videocatcher";
 const windows = process.platform === "win32";
 const dot = windows ? ".exe" : "";
 
@@ -32,21 +32,21 @@ function copyPrograms(from, to) {
 export async function startProgram({ root, work, run, out, profile, chromium, onPage }) {
   const home = path.join(run, "Video Catcher \u00dcbung"), data = path.join(home, "data"), bin = path.join(data, "bin");
   fs.mkdirSync(bin, { recursive: true });
-  const own = path.join(home, "videocatcher-v2" + dot);
+  const own = path.join(home, "videocatcher" + dot);
   if (process.env.E2E_EXE) fs.copyFileSync(process.env.E2E_EXE, own);
   else execFileSync("go", ["test", "-c", "-o", own, "."], { cwd: root, stdio: "inherit" });
   fs.chmodSync(own, 0o755);
   // On Linux also as a server for other devices (server.mjs).
   const door = windows ? null : await openDoor(run);
   fs.mkdirSync(path.join(out, farFolder), { recursive: true });
-  fs.writeFileSync(path.join(home, "VideoCatcher-v2.ini"), `downloadFolder = ${out}\nparallelDownloads = 4\nlanguage = en\n${door ? door.settings : ""}`);
+  fs.writeFileSync(path.join(home, "VideoCatcher.ini"), `downloadFolder = ${out}\nparallelDownloads = 4\nlanguage = en\n${door ? door.settings : ""}`);
   // What was fetched is kept for the next run in the same folder; the
   // program checks it as its own.
   const kept = path.join(work, "programs");
   copyPrograms(kept, data);
 
   // The browsers start the helper with what they were started with themselves.
-  process.env.VIDEOCATCHER_V2_HOME = home;
+  process.env.VIDEOCATCHER_HOME = home;
   process.env.VIDEOCATCHER_E2E = "1";
   process.env.NO_PROXY = process.env.no_proxy = "127.0.0.1,localhost";
   if (!windows && !/utf-?8/i.test(process.env.LC_ALL || process.env.LANG || "")) process.env.LC_ALL = "C.UTF-8"; // as on every desktop; else Chromium cannot read the \u00dc
@@ -140,7 +140,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
   } else {
     await call("SetBrowserExtension", true);
   }
-  // The test browser is not one of those VideoCatcher-v2 tells: it looks at a place of its own.
+  // The test browser is not one of those VideoCatcher tells: it looks at a place of its own.
   if (windows) {
     execFileSync("reg", ["add", `HKCU\\Software\\Google\\Chrome for Testing\\NativeMessagingHosts\\${hostName}`, "/ve", "/t", "REG_SZ", "/d",
       path.join(data, "native", hostName + ".chromium.json"), "/f"], { stdio: "ignore" });
@@ -157,7 +157,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
     now: async (id) => ((await call("Jobs")) || []).find((j) => j.id === id),
     keepBoth: (id) => call("AnswerThere", id, "keep"),
     logOf: (id) => {
-      try { return fs.readFileSync(path.join(home, "logs", "videocatcher-v2.log"), "utf8").split("\n").filter((l) => l.includes(id)).slice(-25).join("\n"); } catch (e) { return String(e); }
+      try { return fs.readFileSync(path.join(home, "logs", "videocatcher.log"), "utf8").split("\n").filter((l) => l.includes(id)).slice(-25).join("\n"); } catch (e) { return String(e); }
     },
     // One link after the other, as with one pair of hands.
     add: (link) => (adding = adding.catch(() => {}).then(async () => {
@@ -193,7 +193,7 @@ export async function startProgram({ root, work, run, out, profile, chromium, on
       if (browser) await browser.close();
       if (door) door.close();
       fs.closeSync(log);
-      try { fs.appendFileSync(path.join(run, "app.log"), fs.readFileSync(path.join(home, "logs", "videocatcher-v2.log"))); } catch { /* no log, nothing to keep */ }
+      try { fs.appendFileSync(path.join(run, "app.log"), fs.readFileSync(path.join(home, "logs", "videocatcher.log"))); } catch { /* no log, nothing to keep */ }
     },
   };
 }

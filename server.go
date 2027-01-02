@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -234,7 +234,7 @@ func (a *App) localHandler(g *guard) http.Handler {
 // newHTTPServer: no limit for the whole answer (films take their time), but
 // for everything a slow or broken visitor could hold open.
 func newHTTPServer(h http.Handler, logger *slog.Logger) *http.Server {
-	return &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+	return &http.Server{Handler: oldCookies(h), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
 		MaxHeaderBytes: 32 << 10, ErrorLog: slog.NewLogLogger(logger.Handler(), slog.LevelDebug)}
 }
 

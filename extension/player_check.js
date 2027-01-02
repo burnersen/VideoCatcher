@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -534,7 +534,7 @@ function fakePage(answers, more) {
     check("a film in one file cannot go on in the middle", !files.rec.has(7) && files.sent.at(-1).partial === false);
 
     const old = await run(() => ({ ok: false, code: "bad-message" }));
-    check("an older VideoCatcher-v2: said as such", (await old.rec.start(old.tab, {})).code === "old-app" && !old.rec.has(7));
+    check("an older VideoCatcher: said as such", (await old.rec.start(old.tab, {})).code === "old-app" && !old.rec.has(7));
     const full = await run((m) => (m.type === "record-data" ? { ok: false, code: "disk", error: "full" } : { ok: true }));
     await full.rec.start(full.tab, {});
     full.connect(0).say({ what: "data", source: 1, track: 1, data: "AAAA" });

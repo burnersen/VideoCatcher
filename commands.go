@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -39,7 +39,7 @@ var commands = map[string]func(paths appPaths, args []string) int{
 }
 
 func printVersion(appPaths, []string) int {
-	fmt.Fprintln(console(), displayName+" "+version) // ignore: nobody listens
+	fmt.Fprintln(console(), spokenName(os.Executable)+" "+version) // ignore: nobody listens
 	return 0
 }
 

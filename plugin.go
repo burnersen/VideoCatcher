@@ -1,10 +1,10 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// VideoCatcher-v2's own part of yt-dlp (package plugin, which CryptCentral
+// VideoCatcher's own part of yt-dlp (package plugin, which CryptCentral
 // uses as well) and the postprocessor of place.go, in the data folder, and
 // the link only that part knows.
 
@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"github.com/burnersen/videocatcher-v2/plugin"
+	"github.com/burnersen/VideoCatcher/plugin"
 )
 
 // installPlugin writes the plugin below dataDir and returns the folder for

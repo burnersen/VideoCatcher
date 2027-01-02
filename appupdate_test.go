@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -69,7 +69,7 @@ func TestNewerPreRelease(t *testing.T) {
 }
 
 func TestNewerAppReadsTheRedirect(t *testing.T) {
-	location := "/burnersen/videocatcher-v2/releases/tag/v0.5.0"
+	location := "/burnersen/VideoCatcher/releases/tag/v0.5.0"
 	asked := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		asked++

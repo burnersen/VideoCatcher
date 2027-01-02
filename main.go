@@ -1,8 +1,8 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
-// VideoCatcher-v2 is a download manager for yt-dlp: paste a link or send it
+// VideoCatcher is a download manager for yt-dlp: paste a link or send it
 // from the browser, choose quality and subtitles, watch the queue. The
 // program runs in the background, its page opens in the browser: on Windows
 // and Linux, and on a server for other devices.
@@ -41,7 +41,7 @@
 //	peer_*.go    whose program asks for the page (guard.go)
 //	oldsettings.go  the settings of the first VideoCatcher
 //	appinfo.go   name and version
-//	intake.go    links from outside: --add, videocatcher-v2://, request files
+//	intake.go    links from outside: --add, videocatcher://, request files
 //	headers.go   request headers a download borrows from the browser
 //	memlist.go   a stream list a player built in memory, checked and written for yt-dlp
 //	nativehost*.go  the helper the browser extension talks to
@@ -56,7 +56,7 @@
 //	versions.go  the same for a film that is there in another version
 //	place.go     a finished film goes into the download folder once, whole and named
 //	repairs.go   the dialog "Repair videos": the same for videos on the disk
-//	plugin.go    VideoCatcher-v2's own part of yt-dlp (plugin/)
+//	plugin.go    VideoCatcher's own part of yt-dlp (plugin/)
 //	options.go   the settings of a download and yt-dlp's argument list
 //	probe.go     what is behind a link (yt-dlp -J), file name preview
 //	progress.go  reading yt-dlp's output
@@ -71,7 +71,7 @@
 //	notify.go    what that icon tells while no page is in front
 //	clipboard_*.go  noticing copied links
 //	autostart*.go  start with the computer
-//	appupdate.go is a newer VideoCatcher-v2 out?
+//	appupdate.go is a newer VideoCatcher out?
 //	selfupdate.go  installing it, on a click or by itself
 //	toolbox.go   yt-dlp, FFmpeg, Deno: status and preparation
 //	tools.go     pinned FFmpeg and Deno (runtime.json), tools.json
@@ -79,9 +79,10 @@
 //	pgp.go       the OpenPGP signature check (standard library only)
 //	download.go  checked downloads
 //	config.go    settings (INI) from one table
-//	open_*.go    file manager, browser, the videocatcher-v2:// registration
+//	open_*.go    file manager, browser, the videocatcher:// registration
 //	errors.go    UserError and how errors reach the page
 //	logging.go   log file with rotation       (same as template go-cli)
+//	oldname.go, goon_*.go, rename.go  the move from VideoCatcher-v2, the name before 1.0.0
 //	paths.go     where settings and log live  (same as template go-cli)
 //	files.go     atomic writes                (same as template go-cli)
 //	e2e/         the whole way tested: pages, a real browser, a finished film
@@ -117,7 +118,7 @@ func run(args []string) int {
 			writeNativeMessage(os.Stdout, nativeReply{Error: err.Error(), Code: "start"}) // ignore: nothing else to tell
 			return 1
 		}
-		return runNativeHost(paths, os.Stdin, os.Stdout)
+		return runNativeHost(commandPaths(paths), os.Stdin, os.Stdout)
 	}
 	if err != nil {
 		showFatal("could not find its folders", err)
@@ -125,7 +126,7 @@ func run(args []string) int {
 	}
 	if len(args) > 0 {
 		if cmd, ok := commands[args[0]]; ok {
-			return cmd(paths, args[1:])
+			return cmd(commandPaths(paths), args[1:])
 		}
 	}
 	service := len(args) == 1 && args[0] == serviceFlag
@@ -140,10 +141,25 @@ func run(args []string) int {
 		}
 	}
 
+	paths, notes, again, err := takeOverOldName(paths, args, service)
+	if err != nil {
+		showFatal("could not start", err)
+		return 1
+	}
 	logger := slog.New(slog.DiscardHandler)
 	if l, closeLog, err := openLog(paths.LogFile, slog.LevelInfo); err == nil {
 		logger = l
 		defer closeLog()
+	}
+	for _, n := range notes {
+		logger.Info("the new name", "note", n)
+	}
+	if again != "" {
+		err := goOnAs(again, args)
+		if err == nil {
+			return 0
+		}
+		logger.Warn("start under the new file name", "err", err) // this process goes on
 	}
 	release, err := takeOver(paths.DataDir, args, openBrowser)
 	if errors.Is(err, errAlreadyRuns) {
@@ -222,7 +238,7 @@ func serve(paths appPaths, logger *slog.Logger, args []string, service bool) err
 			logger.Info("page for other devices", "address", far.Addr().String())
 		}
 	}
-	if err := saveInstance(paths.DataDir, instance{Port: port, Key: key, PID: os.Getpid()}); err != nil {
+	if err := saveInstance(paths.DataDir, instance{Port: port, Key: key, PID: os.Getpid(), Version: version}); err != nil {
 		return err
 	}
 	defer os.Remove(instanceFile(paths.DataDir)) // ignore: a leftover is written over at the next start

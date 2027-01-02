@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -22,7 +22,7 @@ const tabs = {
   bad: (j) => j.status === "failed" || j.status === "cancelled",
 };
 const sorts = ["date", "name", "size", "site", "state"];
-const sortPlace = "vc2-sort"; // in the memory of this browser
+const sortPlace = "vc-sort"; // in the memory of this browser ("vc2-sort" before 1.0.0)
 
 // time: a moment from Go as a number that can be compared; none is 0.
 function time(iso) {
@@ -50,7 +50,7 @@ Object.assign(ui, {
 
   wireList(on) {
     try {
-      const s = JSON.parse(globalThis.localStorage.getItem(sortPlace));
+      const s = JSON.parse(globalThis.localStorage.getItem(sortPlace) || globalThis.localStorage.getItem("vc2-sort"));
       if (s && sorts.includes(s.by)) this.sort = { by: s.by, turned: !!s.turned };
     } catch (_) {
       // no memory in this browser: the usual order

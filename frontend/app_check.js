@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -22,7 +22,7 @@ const choices = {
 };
 const defaults = {
   quality: "best", formatId: "", container: "auto", audioFormat: "best", audioQuality: "best",
-  subLangs: "de,en", subMode: "none", autoSubs: false, outputDir: "D:\\Videos\\VideoCatcher-v2",
+  subLangs: "de,en", subMode: "none", autoSubs: false, outputDir: "D:\\Videos\\VideoCatcher",
   template: "%(title)s [%(id)s].%(ext)s", playlist: "single", playlistItems: "", embedThumbnail: false,
   embedMetadata: true, embedChapters: true, sponsorBlock: "off", rateLimit: "", fragments: 4, cookies: "none",
   cleanNames: true,
@@ -37,11 +37,11 @@ function backend(over) {
     calls,
     Initial: async () => ({ version: "1.2.3", settings: { defaults, downloadDir: "", parallel: 2, checkUpdates: true, language: "auto", watchClipboard: false },
       defaultDir: defaults.outputDir, choices, tools: [{ tool: "yt-dlp", state: "ready", version: "2026.10.26", purpose: "downloads" }], jobs: [],
-      speed: { percent: 100, rate: 0, limit: 0, peak: 0, active: true }, afterAll: { action: "none", seconds: 0, waiting: false }, update: { version: "", can: true, busy: false, percent: 0 }, address: "http://127.0.0.1:47924/", browsers: [{ id: "firefox", name: "Firefox" }], title: "VideoCatcher-v2", seq: 7, remote: false, canWatch: true, space: { free: 0, total: 0 } }),
+      speed: { percent: 100, rate: 0, limit: 0, peak: 0, active: true }, afterAll: { action: "none", seconds: 0, waiting: false }, update: { version: "", can: true, busy: false, percent: 0 }, address: "http://127.0.0.1:47924/", browsers: [{ id: "firefox", name: "Firefox" }], title: "VideoCatcher", seq: 7, remote: false, canWatch: true, space: { free: 0, total: 0 } }),
     Probe: async (link, pl, ck) => { calls.push(["Probe", link, pl, ck]); return { url: link, title: "Found <b>it</b>", uploader: "Someone", site: "Youtube", duration: 212,
       thumbnail: "https://i.ytimg.com/x.jpg", heights: [1080, 720], formats: [{ id: "137", ext: "mp4", height: 1080, hasVideo: true, hasAudio: false, size: 1000 }],
       subtitles: ["de"], autoSubs: ["en-orig"], probeId: "p1" }; },
-    Preview: async () => "D:\\Videos\\VideoCatcher-v2\\Found it [abc].mp4",
+    Preview: async () => "D:\\Videos\\VideoCatcher\\Found it [abc].mp4",
     Add: async (link, o, title) => { calls.push(["Add", link, o, title]); return job({ id: "j9", url: link, title, status: "waiting", percent: 0 }); },
     Cancel: async (id) => { calls.push(["Cancel", id]); },
     Retry: async (id) => { calls.push(["Retry", id]); },
@@ -777,7 +777,7 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     v.ui.upsertJob(job({ id: "f", url: "https://c.org/", status: "failed" }));
     await v.el("open-links").click();
     check("links: empty at first", v.el("links").open && v.el("ll-text").hidden === false && v.el("ll-go").disabled === true);
-    check("links: say the standard", v.el("ll-usual").textContent === "With your standard: " + v.ui.optionWords(defaults) + ", VideoCatcher-v2", v.el("ll-usual").textContent);
+    check("links: say the standard", v.el("ll-usual").textContent === "With your standard: " + v.ui.optionWords(defaults) + ", VideoCatcher", v.el("ll-usual").textContent);
     await v.el("ll-paste").click();
     check("links: one that was loaded has no tick, a failed one has", v.ui.links.map((l) => l.on).join() === "false,true,true", v.ui.links);
     const rows = v.el("ll-list").innerHTML;
@@ -1075,7 +1075,7 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     let round = 0;
     const b8 = backend();
     const first = b8.Initial;
-    b8.Initial = async () => { round++; return Object.assign(await first(), round > 1 ? { jobs: [job({ id: "new" })], title: "42 % \u00b7 VideoCatcher-v2" } : {}); };
+    b8.Initial = async () => { round++; return Object.assign(await first(), round > 1 ? { jobs: [job({ id: "new" })], title: "42 % \u00b7 VideoCatcher" } : {}); };
     const x = loadPage(b8);
     await x.docListeners.DOMContentLoaded();
     x.el("link").value = "https://half.typed/";

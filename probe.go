@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -156,7 +156,7 @@ func probe(ctx context.Context, r runner, ytdlp string, args []string) (MediaInf
 	}
 	info, perr := parseInfo(out)
 	if perr != nil {
-		return MediaInfo{}, userError(perr, "yt-dlp gave an answer VideoCatcher-v2 does not understand",
+		return MediaInfo{}, userError(perr, "yt-dlp gave an answer VideoCatcher does not understand",
 			"Click \"Check for updates\" and try again.")
 	}
 	info.Warnings = warns

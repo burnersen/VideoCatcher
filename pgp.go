@@ -1,11 +1,11 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
 // Checks the OpenPGP signature that yt-dlp puts on the checksum list of every
-// release (SHA2-256SUMS.sig). This is the one way VideoCatcher-v2 accepts a new
+// release (SHA2-256SUMS.sig). This is the one way VideoCatcher accepts a new
 // yt-dlp without pinning its checksum in advance: the list must be signed by
 // the yt-dlp release key, and that key is built into the program.
 //

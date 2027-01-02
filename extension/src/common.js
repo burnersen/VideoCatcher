@@ -1,10 +1,10 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // What background.js and popup.js share: which requests are videos, how the
 // list of a tab is kept, the login that goes with a download (cookies and
-// request headers), and the way to VideoCatcher-v2, on this
+// request headers), and the way to VideoCatcher, on this
 // computer or on a server of one's own. Plain functions without
 // browser state, so extension_check.js can test them without a browser.
 // Everything stays inside this function: background.js and popup.js are
@@ -19,7 +19,7 @@
   // "chrome" (promises too in Manifest V3).
   const api = globalThis.browser || globalThis.chrome;
 
-  const nativeHost = "de.burnersen.videocatcher_v2";
+  const nativeHost = "de.burnersen.videocatcher";
   const maxItemsPerTab = 40;
 
   // Streams and files by their link. Segments of a stream (.ts, .m4s) are not
@@ -98,7 +98,7 @@
   const maxHeaderValue = 4096;
 
   // sentHeaders picks, from the headers of a request, what a site may want
-  // to see again when VideoCatcher-v2 asks for the same video: the browser's
+  // to see again when VideoCatcher asks for the same video: the browser's
   // name and languages (User-Agent, Accept-Language: some links are made for
   // exactly these), where the request came from (Origin), a login in a
   // header (Authorization) and the headers a player adds of its own
@@ -218,7 +218,7 @@
   // netscapeCookies writes cookies in the format yt-dlp reads (--cookies).
   function netscapeCookies(list) {
     const seen = new Set();
-    const lines = ["# Netscape HTTP Cookie File", "# Written by VideoCatcher-v2 for one download."];
+    const lines = ["# Netscape HTTP Cookie File", "# Written by VideoCatcher for one download."];
     for (const c of list || []) {
       const key = [c.domain, c.path, c.name].join("\u0000");
       if (seen.has(key) || /[\t\r\n]/.test(c.name + c.value + c.domain + c.path)) continue;
@@ -441,7 +441,7 @@
   }
 
   // addTexts keeps the newest lists of a tab, not more than a request to
-  // VideoCatcher-v2 can hold.
+  // VideoCatcher can hold.
   const maxTexts = 2 * 1024 * 1024;
   function addTexts(old, more) {
     const out = [];
@@ -475,7 +475,7 @@
     return [own, ...texts.filter((l) => l !== own && named.has(l.url))].map((l) => ({ url: l.url, text: l.text }));
   }
 
-  // --- talking to VideoCatcher-v2 ---
+  // --- talking to VideoCatcher ---
 
   // sendToApp sends one message to the helper (nativehost.go) and returns its
   // reply. A missing helper becomes { ok: false, code: "not-connected" }.
@@ -624,7 +624,7 @@
 
   // Cookies that are no login: the proof a bot wall (Cloudflare,
   // DDoS-Guard) hands a browser it let in. Without it, the same wall turns
-  // VideoCatcher-v2 away, whatever link it comes with.
+  // VideoCatcher away, whatever link it comes with.
   // And the ticket a video server (CloudFront, Akamai, Google) hands out for
   // the video that is playing: it opens this video, not an account.
   const passCookie = /^(cf_clearance|__cf_bm|_cfuvid|__cflb|__ddg[0-9a-z_]*|CloudFront-(Policy|Signature|Key-Pair-Id)|hdn(ts|tl|ea|tk)|Edge-Cache-Cookie)$/i;
@@ -691,7 +691,7 @@
   // reportText is what "Copy a report" puts on the clipboard.
   function reportText(info) {
     const checks = info.checks || {};
-    const lines = ["VideoCatcher-v2 extension report", "extension " + (info.version || "?") + ", " + (info.browser || "?"),
+    const lines = ["VideoCatcher extension report", "extension " + (info.version || "?") + ", " + (info.browser || "?"),
       "page " + brief(info.pageUrl || ""), "video from memory: " + (info.blob ? "yes" : "no"),
       "copy protection: " + (info.locked ? "yes" : "no"), "", "found (" + (info.items || []).length + "):"];
     for (const x of info.items || []) {
@@ -760,14 +760,14 @@
   // under a name of its own the lists, which can be long.
   const tabKey = (id) => "tab:" + id;
   const textKey = (id) => "texts:" + id;
-  const checkKey = (id) => "checks:" + id; // what VideoCatcher-v2 says about them (check.js)
+  const checkKey = (id) => "checks:" + id; // what VideoCatcher says about them (check.js)
   const recKey = (id) => "rec:" + id; // how a recording of the tab goes (recorder.js), for the popup
 
   const browserKey = "browser"; // its name and languages (background.js)
 
   // messageFor makes the whole message for a found video (or the page): with
   // what the tab knows about it, and the login or the pass. "more" is for a
-  // VideoCatcher-v2 that knows it (Can in nativehost.go): the lines chosen for
+  // VideoCatcher that knows it (Can in nativehost.go): the lines chosen for
   // this video, and other links of the same one, for when this one fails.
   async function messageFor(tab, item, withCookies, more) {
     const got = tab && tab.id !== undefined ? await api.storage.session.get([tabKey(tab.id), textKey(tab.id), browserKey]) : {};

@@ -1,32 +1,27 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
 // The settings of the first VideoCatcher (up to 0.13) taken over at a
-// click. Its file is only read; its downloads and its extension stay with
-// it, and both programs can go on side by side.
+// click. Its folders were put aside at the first start (oldname.go); the
+// file is only read.
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
-// oldConfigFile is where the first VideoCatcher keeps its settings, or "".
+// oldConfigFile is the settings file of the first VideoCatcher, or "".
 func oldConfigFile() string {
-	if os.Getenv(homeEnv) != "" && os.Getenv("VIDEOCATCHER_HOME") == "" {
-		return "" // a test, or files on another drive: never look into the user's own
-	}
-	if dir := os.Getenv("VIDEOCATCHER_HOME"); dir != "" {
-		return filepath.Join(dir, "VideoCatcher.ini")
-	}
 	dir, err := os.UserConfigDir()
-	if err != nil {
-		return ""
+	if err != nil || runtime.GOOS != "windows" || os.Getenv(homeEnv) != "" || os.Getenv(oldHomeEnv) != "" {
+		return "" // it ran on Windows only; a test never looks into the user's own files
 	}
-	return filepath.Join(dir, "videocatcher", "videocatcher.ini")
+	return filepath.Join(dir, appName+firstAside, appName+".ini")
 }
 
 // OldSettings says whether there are settings of the first VideoCatcher.

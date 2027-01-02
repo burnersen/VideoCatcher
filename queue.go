@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,7 +11,7 @@ package main
 // Unfinished parts live in a folder of the job below the program's data
 // folder, never in the download folder (README promise: no half files in
 // your folder). The folder stays while a job is paused, and when
-// VideoCatcher-v2 ends during a download: the next run of yt-dlp continues
+// VideoCatcher ends during a download: the next run of yt-dlp continues
 // the parts where they stopped. It goes when the job is done, failed,
 // stopped or removed (sweep). A finished film leaves it whole and with its
 // name (place.go).
@@ -246,7 +246,7 @@ type queue struct {
 	counter  int
 	lastSent map[string]time.Time
 	wg       sync.WaitGroup
-	closing  bool            // stopping because VideoCatcher-v2 ends: running jobs wait for the next start
+	closing  bool            // stopping because VideoCatcher ends: running jobs wait for the next start
 	pausing  map[string]bool // running jobs the user paused; they end as paused, not stopped
 	closed   bool
 
@@ -289,8 +289,8 @@ func (q *queue) load() error {
 	}
 	if f.Format > queueFormat {
 		return userError(fmt.Errorf("%s has format %d", q.file, f.Format),
-			"The download list was made by a newer version of VideoCatcher-v2",
-			"Please update VideoCatcher-v2. The list was not changed.")
+			"The download list was made by a newer version of VideoCatcher",
+			"Please update VideoCatcher. The list was not changed.")
 	}
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -692,7 +692,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 
 	var res runResult
 	if j.Live && j.Resumable {
-		// VideoCatcher-v2 ended in the middle of a live stream: what it had
+		// VideoCatcher ended in the middle of a live stream: what it had
 		// becomes a file of its own before the stream goes on.
 		res.kept = q.keep(id, temp, j.Options)
 		os.RemoveAll(temp) // ignore: yt-dlp writes over what is left
@@ -803,7 +803,7 @@ func (q *queue) run(ctx context.Context, id string, j Job) {
 		res.kept = append(res.kept, q.keep(id, temp, j.Options)...)
 	}
 
-	// The parts stay for a later run when the job was paused, VideoCatcher-v2
+	// The parts stay for a later run when the job was paused, VideoCatcher
 	// ends, or the job tries again by itself; otherwise they go, however
 	// the job ended.
 	res.again = err != nil && ctx.Err() == nil && len(res.kept) == 0 && !res.gap && !res.clash && q.triesAgain(id, errLines)
@@ -1127,7 +1127,7 @@ func (q *queue) dropPages(id string, errLines []string) []string {
 }
 
 // wantsKept says whether what a job has so far is worth a file: a live
-// stream that was stopped, broke off, or ends because VideoCatcher-v2 does.
+// stream that was stopped, broke off, or ends because VideoCatcher does.
 func (q *queue) wantsKept(id string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -1464,7 +1464,7 @@ func (q *queue) finish(id string, ctx context.Context, r runResult) {
 	switch {
 	case err != nil && len(r.kept) > 0:
 		// A live stream: what was recorded until the user stopped it, the
-		// stream broke off or VideoCatcher-v2 ended is a download that is done.
+		// stream broke off or VideoCatcher ended is a download that is done.
 		j.Status, j.Stage, j.Percent, j.Tries = jobDone, "done, recorded until it was stopped", 100, 0
 		if ctx.Err() == nil {
 			j.Stage = "done, recorded until the stream broke off"
@@ -1851,7 +1851,7 @@ func (q *queue) FinishedIDs() []string {
 
 // Close stops every running download and waits for them to end. They are
 // kept as waiting with their parts and continue with the next start of
-// VideoCatcher-v2.
+// VideoCatcher.
 func (q *queue) Close() {
 	q.mu.Lock()
 	q.closing, q.hold = true, true

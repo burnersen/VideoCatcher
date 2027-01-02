@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -19,7 +19,11 @@ import (
 	"strings"
 )
 
-const userScriptPath = "/videocatcher-v2.user.js"
+const userScriptPath = "/videocatcher.user.js"
+
+// oldScriptPath: the address of before 1.0.0, where the script of an iPhone
+// looks for a newer one.
+const oldScriptPath = "/" + oldID + ".user.js"
 
 var (
 	//go:embed extension/src/page.js
@@ -46,7 +50,7 @@ func userScriptVersion(version string) string {
 func userScript(host, version string) string {
 	home := "https://" + host + "/"
 	return fmt.Sprintf(`// ==UserScript==
-// @name         VideoCatcher-v2
+// @name         VideoCatcher
 // @description  A button for your own server on pages with a video. Ein Knopf für den eigenen Server auf Seiten mit einem Video.
 // @version      %[1]s
 // @match        *://*/*

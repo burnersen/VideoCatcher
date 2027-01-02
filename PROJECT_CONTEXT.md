@@ -2,7 +2,7 @@
 
 For whoever goes on with it, person or AI. How it is built and which rules count is in `CLAUDE.md`.
 
-**VideoCatcher-v2** is the successor of [VideoCatcher](https://github.com/burnersen/VideoCatcher) for Windows,
+**VideoCatcher** is the successor of [VideoCatcher](https://github.com/burnersen/VideoCatcher) for Windows,
 Linux desktops and Linux servers: a program in the background (Go, no cgo), a page in the browser (plain
 HTML, CSS, JavaScript), an extension for Firefox, Chrome and Edge. The first VideoCatcher stays untouched
 until this one has proved itself.

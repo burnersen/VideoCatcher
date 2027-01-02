@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -52,8 +52,8 @@ import (
 )
 
 const (
-	sessionCookie  = "vc2_session"
-	knownCookie    = "vc2_known"
+	sessionCookie  = "vc_session"
+	knownCookie    = "vc_known"
 	knownWhat      = "the key of known devices"
 	sessionIdle    = 30 * 24 * time.Hour
 	maxSessions    = 100
@@ -144,7 +144,7 @@ func saveSignIn(path string, f signInFile) error {
 	return writeFileAtomic(path, raw, 0o600)
 }
 
-// readLocked takes the file when it is new: "videocatcher-v2 password"
+// readLocked takes the file when it is new: "videocatcher password"
 // writes it while the program runs.
 func (s *signIn) readLocked() error {
 	st, err := os.Stat(s.path)
@@ -454,6 +454,7 @@ func (d *farDoor) handler() http.Handler {
 	mux.HandleFunc("GET /api/events", d.signedIn(func(w http.ResponseWriter, r *http.Request) {
 		d.a.pages.serve(w, r, true, func() bool { return d.in.valid(r) })
 	}))
+	mux.HandleFunc("GET "+oldScriptPath, serveUserScript)
 	mux.HandleFunc("GET "+userScriptPath, serveUserScript) // without the sign-in
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		if !publicAsset(r) && !d.in.valid(r) {

@@ -40,7 +40,7 @@ jobs:
       GOTOOLCHAIN: local
       GUARD_DRY: ${{ inputs.dry_run == true }}
       GUARD_SIMULATE: ${{ inputs.simulate == true }}
-      GUARD_NAME: 'VideoCatcher-v2'
+      GUARD_NAME: 'VideoCatcher'
       GUARD_MODULES: '.'
       GUARD_GO: gomod
       GUARD_TEST: 'go vet ./... && go test -count=1 ./...'
@@ -49,7 +49,7 @@ jobs:
       GUARD_LANG: en
       GUARD_VERSION_SPOTS: ''
       GUARD_FOOTER: |
-        Files: `videocatcher-v2.exe` (Windows; `videocatcher-v2-arm64.exe` for ARM64), `videocatcher-v2-linux-x86_64` or `-aarch64` (Linux) and the extension (`videocatcher-v2-extension-chromium.zip`, `videocatcher-v2-extension-firefox.zip` or `.xpi`).
+        Files: `videocatcher.exe` (Windows; `videocatcher-arm64.exe` for ARM64), `videocatcher-linux-x86_64` or `-aarch64` (Linux) and the extension (`videocatcher-extension-chromium.zip`, `videocatcher-extension-firefox.zip` or `.xpi`).
 
         The files are not digitally signed yet; Windows SmartScreen may warn. Every file is built by GitHub Actions from this repository, and `SHA256SUMS.txt` lists their checksums.
     steps:

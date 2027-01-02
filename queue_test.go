@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -121,7 +121,7 @@ func TestFailedJobIsExplainedAndCanBeRetried(t *testing.T) {
 	waitFor(t, "done after retry", func() bool { return jobByID(q, j.ID).Status == jobDone })
 }
 
-// A link from a web page (videocatcher-v2://) never starts by itself.
+// A link from a web page (videocatcher://) never starts by itself.
 func TestLinksFromOutsideWaitForTheUser(t *testing.T) {
 	r := &fakeRunner{}
 	q, _ := newTestQueue(t, r)
@@ -154,7 +154,7 @@ func TestBadInputIsRefused(t *testing.T) {
 	}
 }
 
-// Closing VideoCatcher-v2 while downloads run: they start again next time.
+// Closing VideoCatcher while downloads run: they start again next time.
 func TestListSurvivesARestart(t *testing.T) {
 	r := &fakeRunner{wait: true}
 	data := t.TempDir()
@@ -380,7 +380,7 @@ func TestPauseAllAndResumeAll(t *testing.T) {
 	}
 }
 
-// Closing VideoCatcher-v2 during a download keeps the parts; after the next
+// Closing VideoCatcher during a download keeps the parts; after the next
 // start the job continues them. Parts of jobs that are gone are removed.
 func TestRestartContinuesParts(t *testing.T) {
 	data := t.TempDir()

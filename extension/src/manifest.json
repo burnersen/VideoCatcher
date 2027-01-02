@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "short_name": "VideoCatcher-v2",
+  "short_name": "VideoCatcher",
   "description": "__MSG_extDescription__",
   "version": "0.0.0",
   "default_locale": "en",
-  "homepage_url": "https://github.com/burnersen/videocatcher-v2",
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAraKPDugAp3BHsBkRFRh4O1gDzasPQ/4Y3Ty2Brawq22j/FdWMBOJEzk1P0GFRDsTm8epT//z+qJBoSo6sc1TOUj6xTM/YVPCJBSNtoo01XC5S5RC99OMn6v3ndvSErUZTFZuktyWeHSZ3I12NdhkzlypSVL5ZlS8w9A7KdDpdR1Mxwy1KKndK6WnUY523XypI8mSQr1KeYaYAlFYH5rnFp2akLqhkY/s/+oZYb2WhbxMAsozZG5oDBY4UQ+9LZR3GDJ2VWt9bxq110cnz60eoStp9hn9MegjhIG5Z/fCvQu36ocjp4oLIjacaRDUFRHzVdvYzR6NxF2lY5/0NfngSwIDAQAB",
+  "homepage_url": "https://github.com/burnersen/VideoCatcher",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2Dci7N7cFBKhnGtYMmVEfnlLwMvinU2KjcDNemslSYUP9x9rQXKr3NZWHKoSv1ghSbTz4aCR4HBZXq8x4+ZgupuQ2RPS3leb4Cn5LPbEBjGTC7FdJijJDOypsOEcXjr8P/CWvR96we8FxGBmULr1zvfklms6XEFH+8qnop+ELCJKLLsgxvWqYN8UXLV8xJC3f3ZbrQvnRDE0ndonSuJ97/JaZiyrSg72jS0T6l6L+TgDjUBnmJwmSKLSjtcfO9sYFdoZKPDRlXTSPekTy3GCowW6AI2iCYmx1sXKeVHoiig/htMeLC1YySGZ8VYcKqaX4AuEtZUiiSVB/lp9019unwIDAQAB",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": {
     "default_popup": "popup.html",
@@ -37,7 +37,7 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "videocatcher-v2@burnersen.de",
+      "id": "videocatcher@burnersen.de",
       "strict_min_version": "140.0",
       "data_collection_permissions": { "required": ["authenticationInfo", "browsingActivity", "websiteContent"] }
     },

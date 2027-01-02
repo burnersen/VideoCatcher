@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -13,7 +13,7 @@
 # Both are built to look for releases at http://127.0.0.1:8098 (e2e.yml).
 
 set -Eeuo pipefail
-trap 'echo "FAILED in line $LINENO: $BASH_COMMAND"; sudo journalctl -u videocatcher-v2 -u caddy --no-pager -n 60; sudo ss -Htlnp; sudo tail -n 40 /var/log/videocatcher-v2-setup.log ~/.local/state/videocatcher-v2/videocatcher-v2.log' ERR
+trap 'echo "FAILED in line $LINENO: $BASH_COMMAND"; sudo journalctl -u videocatcher -u caddy --no-pager -n 60; sudo ss -Htlnp; sudo tail -n 40 /var/log/videocatcher-setup.log ~/.local/state/videocatcher/videocatcher.log' ERR
 [[ "${CI:-}" == true ]] || { echo "Only on a computer to throw away (CI=true)."; exit 1; }
 program="$(readlink -f "$1")"
 next="$(readlink -f "$2")"
@@ -47,8 +47,8 @@ sudo ufw --force enable >/dev/null
 # own_certificate: Let's Encrypt gives none for a name that does not exist, so
 # after a setup the site gets one of Caddy's own.
 own_certificate() {
-	sudo sed -i "s/^$host {\$/&\n\ttls internal/" /etc/caddy/videocatcher-v2.caddy
-	grep -q 'tls internal' /etc/caddy/videocatcher-v2.caddy
+	sudo sed -i "s/^$host {\$/&\n\ttls internal/" /etc/caddy/videocatcher.caddy
+	grep -q 'tls internal' /etc/caddy/videocatcher.caddy
 	sudo systemctl reload caddy
 	for _ in $(seq 1 30); do curl -s -o /dev/null "$url/" && return; sleep 1; done
 	return 1
@@ -59,10 +59,10 @@ answers="$work/tty"
 mkfifo "$answers"
 exec 9<>"$answers"
 printf '%s\n' "" "$HOME/Filme von mir" "$other" "$host" "kurz" "drei kleine Worte" "drei kleine Worte" >&9
-sudo VC2_TTY="$answers" VC2_HTTPS_TRIES=2 "$program" setup
+sudo VC_TTY="$answers" VC_HTTPS_TRIES=2 "$program" setup
 own_certificate
-test -x /usr/local/bin/videocatcher-v2
-check "the service runs as the user" "$USER" "$(ps -o user= -p "$(systemctl show -p MainPID --value videocatcher-v2)")"
+test -x /usr/local/bin/videocatcher
+check "the service runs as the user" "$USER" "$(ps -o user= -p "$(systemctl show -p MainPID --value videocatcher)")"
 check "the other site goes on" "the other program" "$(curl -sS "https://$other/")"
 check "nothing listens to the outside" "" "$(sudo ss -Htlnp | grep videocatcher | grep -v '127.0.0.1:' || true)"
 
@@ -80,7 +80,7 @@ for _ in $(seq 1 40); do
 done
 check "the right one" '{}' "$answer"
 check "no rule of fail2ban for the page" 0 "$(sudo fail2ban-client status 2>/dev/null | grep -c videocatcher || true)"
-check "logins for yt-dlp go into memory" "tmpfs 700 $USER" "$(stat -f -c %T /run/videocatcher-v2) $(stat -c '%a %U' /run/videocatcher-v2)"
+check "logins for yt-dlp go into memory" "tmpfs 700 $USER" "$(stat -f -c %T /run/videocatcher) $(stat -c '%a %U' /run/videocatcher)"
 check "the page" 200 "$(curl -s -b "$work/jar" -o /dev/null -w '%{http_code}' "$url/")"
 check "the line for its events, through Caddy" "101" "$(curl -s --http1.1 -m 3 -b "$work/jar" -o "$work/events" -w '%{http_code}' -H "Origin: $url" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
 	-H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "$url/api/events" || true)"
@@ -92,13 +92,13 @@ done
 check "yt-dlp, FFmpeg and Deno are there" 3 "$(post call/Initial '[]' | jq '[.value.tools[] | select(.state == "ready")] | length')"
 
 echo "--- a kept login is never in plain text, and still there after a start"
-kept="$HOME/.local/state/videocatcher-v2/logins.json"
+kept="$HOME/.local/state/videocatcher/logins.json"
 post call/SaveLogins '["sid=very-private-value", "example.org"]' >/dev/null
 check "kept, sealed with the key of the service" "0 1" "$(grep -c very-private "$kept" || true) $(grep -c '"sealed":"sealed:service:' "$kept")"
-sudo systemctl restart videocatcher-v2
+sudo systemctl restart videocatcher
 for _ in $(seq 1 30); do [[ "$(post call/Logins '[]' | jq -r '.value[0].site')" == example.org ]] && break; sleep 1; done
 check "read again after a start" "example.org 1" "$(post call/Logins '[]' | jq -r '.value[0] | "\(.site) \(.cookies)"')"
-check "the key is only for root" "root 600" "$(sudo stat -c '%U %a' /etc/videocatcher-v2/seal.cred)"
+check "the key is only for root" "root 600" "$(sudo stat -c '%U %a' /etc/videocatcher/seal.cred)"
 
 echo "--- a film only for somebody who is signed in, with the logins of Firefox"
 ffmpeg -loglevel error -f lavfi -i testsrc2=size=320x180:rate=24:duration=5 -c:v libx264 -pix_fmt yuv420p "$work/film.mp4"
@@ -185,7 +185,7 @@ check "phones: into the internet through the server" 200 "$(surf)"
 mine="$(curl -4 -sS --retry 4 https://checkip.amazonaws.com)"
 check "phones: with the address of the server" "$mine" "$(on_phone curl -4 -sS -m 20 --retry 4 --retry-all-errors https://checkip.amazonaws.com)"
 check "phones: the page sees it is connected" "iPhone true" "$(phones '{"what":"state"}' | jq -r '.phones[] | "\(.name) \(.last > 0)"')"
-videocatcher-v2 setup status | grep '^Phones:'
+videocatcher setup status | grep '^Phones:'
 # A second one comes and goes; the first is not cut off.
 token="$(phones '{"what":"add","name":"iPad","password":"drei kleine Worte"}' | jq -r .token)"
 for _ in $(seq 1 30); do
@@ -206,25 +206,25 @@ sudo systemctl start wg-quick@wg-catcher
 check "phones: after a new start of the server" "1 200" "$(sysctl -n net.ipv4.ip_forward) $(surf)"
 
 echo "--- crash, restart, update, back"
-sudo kill -9 "$(systemctl show -p MainPID --value videocatcher-v2)"
-for _ in $(seq 1 30); do sleep 1; videocatcher-v2 status >/dev/null && break; done
-videocatcher-v2 status
+sudo kill -9 "$(systemctl show -p MainPID --value videocatcher)"
+for _ in $(seq 1 30); do sleep 1; videocatcher status >/dev/null && break; done
+videocatcher status
 check "still signed in, the list is there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
-pid=$(systemctl show -p MainPID --value videocatcher-v2)
+pid=$(systemctl show -p MainPID --value videocatcher)
 post call/Restart '[]' >/dev/null
 for _ in $(seq 1 30); do
   sleep 1
-  now=$(systemctl show -p MainPID --value videocatcher-v2)
-  [[ "$now" != 0 && "$now" != "$pid" ]] && videocatcher-v2 status >/dev/null && break
+  now=$(systemctl show -p MainPID --value videocatcher)
+  [[ "$now" != 0 && "$now" != "$pid" ]] && videocatcher status >/dev/null && break
 done
 check "started again from the page of another device" "yes done" "$([[ "$now" != "$pid" ]] && echo yes || echo no) $(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
 printf '\n\n\n' >&9 # user, folder, host as they are
-sudo VC2_TTY="$answers" VC2_HTTPS_TRIES=2 "$program" setup
+sudo VC_TTY="$answers" VC_HTTPS_TRIES=2 "$program" setup
 own_certificate
 check "setup once more: nothing doubled" "$(($(wc -l <"$work/Caddyfile") + 2))" "$(wc -l </etc/caddy/Caddyfile)"
 
 echo "--- a new version, installed from the page of another device"
-name="videocatcher-v2-linux-$(uname -m)"
+name="videocatcher-linux-$(uname -m)"
 release="$work/web/releases/download/v0.0.2"
 mkdir -p "$release"
 cp "$next" "$release/$name"
@@ -251,40 +251,40 @@ check "the page names the new version, and can install it" "0.0.2 true" "$(state
 post call/InstallUpdate '[]' >/dev/null
 for _ in $(seq 1 60); do [[ "$(state .value.update.busy)" == false ]] && break; sleep 1; done
 check "a wrong checksum: refused, the old one goes on" 0.0.1 "$(state .value.version)"
-grep -q "does not match the checksum" /var/lib/videocatcher-v2/result
+grep -q "does not match the checksum" /var/lib/videocatcher/result
 (cd "$release" && sha256sum "$name" >SHA256SUMS.txt)
 post call/InstallUpdate '[]' >/dev/null
 for _ in $(seq 1 90); do [[ "$(state .value.version 2>/dev/null || true)" == 0.0.2 ]] && break; sleep 1; done
 check "the new version runs, still signed in" 0.0.2 "$(state .value.version)"
 check "the list is still there" "done" "$(post call/Jobs '[]' | jq -r --arg id "$id" '.value[] | select(.id == $id) | .status')"
-for _ in $(seq 1 30); do [[ "$(cut -d' ' -f2 /var/lib/videocatcher-v2/result)" == ok ]] && break; sleep 1; done
-check "the setup says it worked" ok "$(cut -d' ' -f2 /var/lib/videocatcher-v2/result)"
+for _ in $(seq 1 30); do [[ "$(cut -d' ' -f2 /var/lib/videocatcher/result)" == ok ]] && break; sleep 1; done
+check "the setup says it worked" ok "$(cut -d' ' -f2 /var/lib/videocatcher/result)"
 check "the phone still goes through the server" 200 "$(surf)"
 phones "{\"what\":\"remove\",\"key\":\"$key\"}" >/dev/null
 check "phones: removed is out" no "$(on_phone curl -4 -s -m 6 -o /dev/null https://github.com && echo yes || echo no)"
 check "phones: nothing is left with the last one" "no 0 0" "$(sudo test -e /etc/wireguard/wg-catcher.conf && echo yes || echo no) $(sudo iptables-save | grep -c wg-catcher || true) $(sudo ufw status | grep -c "$port/udp" || true)"
-sudo videocatcher-v2 setup back
-check "back" "VideoCatcher-v2 0.0.1" "$(videocatcher-v2 -version)"
+sudo videocatcher setup back
+check "back" "VideoCatcher 0.0.1" "$(videocatcher -version)"
 # The rule of before beta 26 goes with an update.
-sudo touch /etc/fail2ban/jail.d/videocatcher-v2.conf /etc/fail2ban/filter.d/videocatcher-v2.conf
-sudo videocatcher-v2 setup update
-check "the old rule of fail2ban is gone" "" "$(ls /etc/fail2ban/*/videocatcher-v2.conf 2>/dev/null || true)"
-check "the update in the terminal" "VideoCatcher-v2 0.0.2" "$(videocatcher-v2 -version)"
-sudo videocatcher-v2 setup update | grep -q "is the newest"
+sudo touch /etc/fail2ban/jail.d/videocatcher.conf /etc/fail2ban/filter.d/videocatcher.conf
+sudo videocatcher setup update
+check "the old rule of fail2ban is gone" "" "$(ls /etc/fail2ban/*/videocatcher.conf 2>/dev/null || true)"
+check "the update in the terminal" "VideoCatcher 0.0.2" "$(videocatcher -version)"
+sudo videocatcher setup update | grep -q "is the newest"
 kill "$releases"
 
 printf 'ein neues Passwort\nein neues Passwort\n' >&9
-sudo VC2_TTY="$answers" videocatcher-v2 setup password
+sudo VC_TTY="$answers" videocatcher setup password
 check "after a new password" 401 "$(curl -s -b "$work/jar" -o /dev/null -w '%{http_code}' "$url/")"
-videocatcher-v2 setup status
+videocatcher setup status
 
 echo "--- uninstall"
 printf 'y\n' >&9
-sudo VC2_TTY="$answers" videocatcher-v2 uninstall
-check "the helper is gone" no "$(test -e /var/lib/videocatcher-v2 -o -e /etc/systemd/system/videocatcher-v2-update.path && echo yes || echo no)"
-check "the program is gone" no "$(test -e /usr/local/bin/videocatcher-v2 && echo yes || echo no)"
+sudo VC_TTY="$answers" videocatcher uninstall
+check "the helper is gone" no "$(test -e /var/lib/videocatcher -o -e /etc/systemd/system/videocatcher-update.path && echo yes || echo no)"
+check "the program is gone" no "$(test -e /usr/local/bin/videocatcher && echo yes || echo no)"
 check "the other site still goes on" "the other program" "$(curl -sS "https://$other/")"
 check "the Caddyfile is as before" "$(cat "$work/Caddyfile")" "$(cat /etc/caddy/Caddyfile)"
 test -n "$(ls "$HOME/Filme von mir")"
-check "the key of the kept logins stays with them" seal.cred "$(sudo ls /etc/videocatcher-v2)"
+check "the key of the kept logins stays with them" seal.cred "$(sudo ls /etc/videocatcher)"
 echo "all good"

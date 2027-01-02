@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -8,26 +8,26 @@
 const german = String(navigator.language || "").toLowerCase().startsWith("de");
 const words = german ? {
   label0: "Benutzername", label: "Passwort", go: "Anmelden", wrong: "Benutzername oder Passwort stimmt nicht.", wait: "Zu viele falsche Versuche. In {n} Sekunden geht es von selbst weiter.",
-  none: "Auf dem Server ist noch kein Passwort gesetzt. Dort im Terminal: videocatcher-v2 password", error: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
+  none: "Auf dem Server ist noch kein Passwort gesetzt. Dort im Terminal: videocatcher password", error: "Das hat nicht geklappt. Versuch es gleich noch einmal.",
   sent: "Nach dem Anmelden geht es mit deinem Video weiter.",
   label2: "Code aus der App oder ein Ersatzcode", code: "Noch der Code aus deiner Authenticator-App.", badcode: "Der Code stimmt nicht oder war schon benutzt. Warte auf den nächsten.",
   passkey: "Mit Passkey anmelden", passkeyHint: "Face ID, Fingerabdruck oder Windows Hello",
   nopasskey: "Diesen Passkey kennt das Programm nicht. Vielleicht wurde er gelöscht. Melde dich mit dem Passwort an.", device: "Das Gerät konnte das nicht. Schau, ob dort Face ID, Fingerabdruck oder eine Bildschirmsperre eingerichtet ist.",
   forgot: "Passwort vergessen oder Handy weg?",
-  steps: ["Geh an den Server selbst, zum Beispiel per Remotedesktop, mit dem Benutzer, unter dem VideoCatcher-v2 läuft.", "Öffne dort im Browser http://127.0.0.1:47924",
+  steps: ["Geh an den Server selbst, zum Beispiel per Remotedesktop, mit dem Benutzer, unter dem VideoCatcher läuft.", "Öffne dort im Browser http://127.0.0.1:47924",
     "Geh auf Einstellungen, dann auf „Benutzername und Passwort ändern“. Das alte Passwort brauchst du dort nicht, und der Name steht da.", "Ist auch das Handy mit den Codes weg, setz dort noch den Haken für den zweiten Schritt."],
-  terminal: "Ohne Bildschirm geht es im Terminal des Servers: sudo videocatcher-v2 setup password",
+  terminal: "Ohne Bildschirm geht es im Terminal des Servers: sudo videocatcher setup password",
 } : {
   label0: "User name", label: "Password", go: "Sign in", wrong: "The user name or the password is not right.", wait: "Too many wrong tries. It goes on by itself in {n} seconds.",
-  none: "No password is set on the server yet. There, in a terminal: videocatcher-v2 password", error: "That did not work. Please try again in a moment.",
+  none: "No password is set on the server yet. There, in a terminal: videocatcher password", error: "That did not work. Please try again in a moment.",
   sent: "After signing in it goes on with your video.",
   label2: "Code from the app, or a spare code", code: "Now the code from your authenticator app.", badcode: "The code is not right, or it was used already. Wait for the next one.",
   passkey: "Sign in with a passkey", passkeyHint: "Face ID, fingerprint or Windows Hello",
   nopasskey: "This passkey is not known here. Perhaps it was deleted. Sign in with the password.", device: "The device could not do that. Check that Face ID, the fingerprint or a screen lock is set up on it.",
   forgot: "Forgot the password, or lost the phone?",
-  steps: ["Go to the server itself, for example over remote desktop, as the user VideoCatcher-v2 runs as.", "Open http://127.0.0.1:47924 in the browser there.",
+  steps: ["Go to the server itself, for example over remote desktop, as the user VideoCatcher runs as.", "Open http://127.0.0.1:47924 in the browser there.",
     "Go to Settings, then to \"Change user name and password\". The old password is not needed there, and the name is shown.", "If the phone with the codes is gone too, tick the box for the second step there."],
-  terminal: "Without a screen, in a terminal of the server: sudo videocatcher-v2 setup password",
+  terminal: "Without a screen, in a terminal of the server: sudo videocatcher setup password",
 };
 
 // wirePasskey offers it when there is one for this address (passkeydoor.go).

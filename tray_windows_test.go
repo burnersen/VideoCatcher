@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -18,12 +18,12 @@ func TestTrayStartsAndCloses(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tr.SetTexts(TrayTexts{Open: "Öffnen", Quit: "Beenden", Running: "{n}", BalloonTitle: "VideoCatcher-v2", BalloonText: "läuft weiter"})
-		if err := tr.Show("VideoCatcher-v2: 1", true); err != nil {
+		tr.SetTexts(TrayTexts{Open: "Öffnen", Quit: "Beenden", Running: "{n}", BalloonTitle: "VideoCatcher", BalloonText: "läuft weiter"})
+		if err := tr.Show("VideoCatcher: 1", true); err != nil {
 			t.Logf("icon not shown here: %v", err)
 		}
-		tr.SetTip("VideoCatcher-v2: 2")
-		tr.Notify("VideoCatcher-v2", "All downloads are done")
+		tr.SetTip("VideoCatcher: 2")
+		tr.Notify("VideoCatcher", "All downloads are done")
 		if !tr.Copy("http://127.0.0.1:47924/") || clipboardText() != "http://127.0.0.1:47924/" {
 			t.Errorf("the clipboard holds %q", clipboardText())
 		}

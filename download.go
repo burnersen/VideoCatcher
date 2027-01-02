@@ -1,10 +1,10 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
-// Downloads of the programs VideoCatcher-v2 needs (yt-dlp, FFmpeg, Deno), with
+// Downloads of the programs VideoCatcher needs (yt-dlp, FFmpeg, Deno), with
 // the rule of dev-starterkit 08-sicherheit.md S4: whatever is downloaded and
 // then run is checked before it is used. Written into ".part", checked,
 // then renamed; a file that does not match never takes the place of one
@@ -39,7 +39,7 @@ type pinnedFile struct {
 }
 
 // userAgent names the program, nothing about the user (08 S12).
-const userAgent = "VideoCatcher-v2 (+https://github.com/burnersen/videocatcher-v2)"
+const userAgent = "VideoCatcher (+https://github.com/burnersen/VideoCatcher)"
 
 // newHTTPClient never hangs forever: every phase has a limit. The body has no
 // overall limit (large files on slow lines); cancel the context to stop.

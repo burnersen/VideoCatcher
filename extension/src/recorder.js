@@ -1,13 +1,13 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
 // The last way to a video whose player cannot be asked from outside: while
 // the user records a tab, page.js copies every piece the player hands to
 // the browser, content.js passes the pieces on, and this file sends them to
-// the helper of VideoCatcher-v2 (nativehost.go), which writes them to disk.
+// the helper of VideoCatcher (nativehost.go), which writes them to disk.
 // When the video is complete, the helper gives the recording to
-// VideoCatcher-v2, which makes one film of it (record.go).
+// VideoCatcher, which makes one film of it (record.go).
 //
 // When the page is loaded anew in the middle (by the user, or here because
 // its player hangs), the recording goes on: the films it knows go back to
@@ -93,7 +93,7 @@
     if (!reply.ok) {
       recordings.delete(tab.id);
       rec.port.disconnect();
-      // A VideoCatcher-v2 that does not know the word yet.
+      // A VideoCatcher that does not know the word yet.
       return reply.code === "bad-message" ? { ...reply, code: "old-app" } : reply;
     }
     show(rec, earlier ? "again" : "waiting");

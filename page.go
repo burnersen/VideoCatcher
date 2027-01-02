@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -119,7 +119,7 @@ func (a *App) downloadDir() string {
 	return a.downloadDirLocked()
 }
 
-// defaultDownloadDir is VideoCatcher-v2 in the user's folder for downloads.
+// defaultDownloadDir is VideoCatcher in the user's folder for downloads.
 func defaultDownloadDir() string {
 	dir := systemDownloads()
 	if dir == "" {
@@ -201,7 +201,7 @@ func (a *App) Probe(link, playlist, cookies string) (MediaInfo, error) {
 // anyway. With secondOff the second step goes too (a lost phone).
 func (a *App) NewServerPassword(user, password string, secondOff bool) error {
 	if a.signIn == nil {
-		return a.uiError(userError(errors.New("no server address"), "There is no page for other devices here", "It is set up with: videocatcher-v2 setup"))
+		return a.uiError(userError(errors.New("no server address"), "There is no page for other devices here", "It is set up with: videocatcher setup"))
 	}
 	if err := a.signIn.change(user, password, secondOff); err != nil {
 		return a.uiError(err)
@@ -391,7 +391,7 @@ func (a *App) OpenFile(id string, index int) error {
 }
 
 // JobReport is everything a bug report needs about a job: what
-// VideoCatcher-v2 said, and what yt-dlp said. The page copies it.
+// VideoCatcher said, and what yt-dlp said. The page copies it.
 func (a *App) JobReport(id string) (string, error) {
 	for _, j := range a.queue.List() {
 		if j.ID == id {
@@ -620,7 +620,7 @@ func (a *App) CheckUpdates() error {
 	return nil
 }
 
-// watchClipboard offers links that are copied while VideoCatcher-v2 runs. The
+// watchClipboard offers links that are copied while VideoCatcher runs. The
 // page decides what to do with them (it shows them, nothing starts).
 func (a *App) watchClipboard(ctx context.Context) {
 	last := copiedLink()
@@ -658,10 +658,10 @@ func copiedLink() string {
 	return ""
 }
 
-// BrowserLinks says whether videocatcher-v2:// links open VideoCatcher-v2.
+// BrowserLinks says whether videocatcher:// links open VideoCatcher.
 func (a *App) BrowserLinks() bool { return protocolRegistered() }
 
-// BrowserExtension says whether the browsers know VideoCatcher-v2's helper
+// BrowserExtension says whether the browsers know VideoCatcher's helper
 // for the extension (nativehost.go).
 func (a *App) BrowserExtension() bool {
 	exe, err := os.Executable()
@@ -686,7 +686,7 @@ func (a *App) SetBrowserExtension(on bool) error {
 	return nil
 }
 
-// SetBrowserLinks turns videocatcher-v2:// links on or off for this user.
+// SetBrowserLinks turns videocatcher:// links on or off for this user.
 func (a *App) SetBrowserLinks(on bool) error {
 	var err error
 	if on {

@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,7 +11,7 @@ package main
 //     reports with events: "tools" (the tools panel), "job" (one download
 //     changed), "log" (a line for the activity log), "logcleared", "speed" (the speed
 //     slider and what flows), "afterall" (when all downloads are done),
-//     "update" (a newer VideoCatcher-v2 is out), "repair" (one video of the
+//     "update" (a newer VideoCatcher is out), "repair" (one video of the
 //     window "Repair videos" changed), "title" (how far everything is),
 //     "clipboard" (a copied link), "space" (free space of a server),
 //     "settings" (changed in another page), "quit" (the program ends)
@@ -67,7 +67,7 @@ type App struct {
 	probes  map[string]MediaInfo // the last links looked up, for the preview
 	order   []string             // probe IDs, oldest first
 	logBuf  []logLine            // the last lines of the activity log, for a page that loads later
-	update  UpdateState          // a newer VideoCatcher-v2 (selfupdate.go)
+	update  UpdateState          // a newer VideoCatcher (selfupdate.go)
 	restart bool                 // the new version takes over: the pages wait for it
 	title   string               // the window title as it was last set
 	ready   chan struct{}        // closed when startup is done
@@ -196,7 +196,7 @@ func (a *App) trayIcon() *trayIcon {
 }
 
 // refreshNativeHost: the browser extension was turned on for a copy of
-// VideoCatcher-v2 in another folder (an update downloaded somewhere else).
+// VideoCatcher in another folder (an update downloaded somewhere else).
 // The browsers then start this copy from now on.
 func (a *App) refreshNativeHost() {
 	exe, err := os.Executable()
@@ -278,7 +278,7 @@ func (a *App) showPage(asked bool) {
 	}
 }
 
-// quit ends VideoCatcher-v2. Running downloads go on at the next start.
+// quit ends VideoCatcher. Running downloads go on at the next start.
 func (a *App) quit() { a.endOnce.Do(func() { close(a.ended) }) }
 
 // tell shows a message of the system when nobody has a page in front.
@@ -435,9 +435,9 @@ func (a *App) afterAllDone(action string) {
 	}
 }
 
-// secondStart: VideoCatcher-v2 was started again (single.go), for example
+// secondStart: VideoCatcher was started again (single.go), for example
 // with "--add <link>", by the browser's extension or through a
-// videocatcher-v2:// link. This one takes the job. The answer says whether
+// videocatcher:// link. This one takes the job. The answer says whether
 // the page should open: for a plain start always, for a link only when it
 // waits for an OK and nobody would see that.
 func (a *App) secondStart(args []string) (open bool) {
@@ -509,7 +509,7 @@ func (a *App) prepareTools(check bool) {
 	a.uiLogKey("ok", "log.ready", "yt-dlp, FFmpeg and Deno are ready.", nil)
 }
 
-// lookForNewVersion asks whether a newer VideoCatcher-v2 was released and
+// lookForNewVersion asks whether a newer VideoCatcher was released and
 // tells the window. No answer is no news: the look for yt-dlp reports a
 // connection that is down.
 func (a *App) lookForNewVersion() {

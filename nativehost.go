@@ -1,17 +1,17 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
 package main
 
 // The helper for the browser extension (native messaging). The browser
-// starts videocatcher-v2.exe itself, only for the extension named in the
+// starts videocatcher.exe itself, only for the extension named in the
 // manifest below, and talks to it through stdin and stdout: each message is
 // 4 bytes of length (little endian, the order of x86 and ARM) and then JSON.
 // There is no network port a web page could reach.
 //
 // The helper does not open a window. For a link it writes a request file
-// into the inbox and starts "videocatcher-v2.exe --request <name>"; a running
+// into the inbox and starts "videocatcher.exe --request <name>"; a running
 // window takes it over (single instance lock), otherwise the window starts.
 // The request format is the one in intake.go and docs/browser-bridge.md.
 //
@@ -21,8 +21,8 @@ package main
 //
 // How the browser starts it (no way to add our own argument):
 //
-//	Chrome, Edge:  videocatcher-v2.exe chrome-extension://<id>/ [--parent-window=<n>]
-//	Firefox:       videocatcher-v2.exe <path of the manifest> videocatcher-v2@burnersen.de
+//	Chrome, Edge:  videocatcher.exe chrome-extension://<id>/ [--parent-window=<n>]
+//	Firefox:       videocatcher.exe <path of the manifest> videocatcher@burnersen.de
 
 import (
 	"context"
@@ -37,19 +37,20 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 const (
 	// nativeHostName is the name the extension asks for. Lower case letters,
 	// digits, dots and underscores only (Chrome's rule).
-	nativeHostName = "de.burnersen.videocatcher_v2"
+	nativeHostName = "de.burnersen.videocatcher"
 	// chromeExtensionID follows from the public key in the extension's
 	// manifest ("key"), the same in Chrome and Edge. The test
 	// TestExtensionIDMatchesKey checks that both still fit together.
-	chromeExtensionID = "nkaiggjbpiodjfgfnndjfdfjaebmknkl"
+	chromeExtensionID = "lmloindgceipinokjbodjgcbfmihmlhd"
 	// firefoxExtensionID is browser_specific_settings.gecko.id.
-	firefoxExtensionID = "videocatcher-v2@burnersen.de"
+	firefoxExtensionID = "videocatcher@burnersen.de"
 
 	// Chrome allows at most 1 MB from the helper to the extension; to the
 	// helper up to 64 MB, but a link, a title and the cookies of one site
@@ -60,11 +61,23 @@ const (
 	maxNativeMessages = 20
 )
 
+// hostID is a name the helper has in the browsers, and the extensions that
+// may use it there.
+type hostID struct{ name, chrome, firefox string }
+
+// hostIDs: the extension of today, and the one of before 1.0.0, which goes on
+// until the user has the new one (CLAUDE.md, "The old name").
+var hostIDs = []hostID{
+	{nativeHostName, chromeExtensionID, firefoxExtensionID},
+	{"de.burnersen.videocatcher_v2", "nkaiggjbpiodjfgfnndjfdfjaebmknkl", "videocatcher-v2@burnersen.de"},
+}
+
 // isNativeHostStart says whether a browser started this program as the
 // extension's helper.
 func isNativeHostStart(args []string) bool {
 	for _, a := range args {
-		if strings.HasPrefix(a, "chrome-extension://") || a == firefoxExtensionID || a == "--native-host" {
+		if strings.HasPrefix(a, "chrome-extension://") || a == "--native-host" ||
+			slices.ContainsFunc(hostIDs, func(id hostID) bool { return a == id.firefox }) {
 			return true
 		}
 	}
@@ -143,7 +156,7 @@ type nativeHost struct {
 	data   string // the data folder, for recordings
 	rec    *recorder
 	recReq nativeMessage                  // the message a recording began with
-	start  func(requestName string) error // starts videocatcher-v2.exe --request <name>
+	start  func(requestName string) error // starts videocatcher.exe --request <name>
 	awake  *awake                         // keeps the PC from sleeping while it records; nil: made when needed
 	checks *checker                       // nil: cannot check
 	config func() DownloadOptions         // the settings of the window; nil: the defaults
@@ -450,13 +463,13 @@ type hostManifest struct {
 }
 
 // nativeManifests returns the manifest for Chrome and Edge and the one for
-// Firefox. Each allows exactly our extension, nothing else.
-func nativeManifests(exe string) (chromium, firefox []byte, err error) {
-	base := hostManifest{Name: nativeHostName, Description: displayName + " helper for the browser extension", Path: exe, Type: "stdio"}
+// Firefox. Each allows exactly one extension of ours, nothing else.
+func nativeManifests(id hostID, exe string) (chromium, firefox []byte, err error) {
+	base := hostManifest{Name: id.name, Description: displayName + " helper for the browser extension", Path: exe, Type: "stdio"}
 	c := base
-	c.AllowedOrigins = []string{"chrome-extension://" + chromeExtensionID + "/"}
+	c.AllowedOrigins = []string{"chrome-extension://" + id.chrome + "/"}
 	f := base
-	f.AllowedExtensions = []string{firefoxExtensionID}
+	f.AllowedExtensions = []string{id.firefox}
 	if chromium, err = json.MarshalIndent(c, "", "  "); err != nil {
 		return nil, nil, err
 	}
@@ -466,33 +479,36 @@ func nativeManifests(exe string) (chromium, firefox []byte, err error) {
 	return chromium, firefox, nil
 }
 
-// manifestFiles are where VideoCatcher-v2 keeps the two manifests.
-func manifestFiles(dataDir string) (chromium, firefox string) {
+// manifestFiles are where VideoCatcher keeps the two manifests of a name.
+func manifestFiles(dataDir string, id hostID) (chromium, firefox string) {
 	dir := filepath.Join(dataDir, "native")
-	return filepath.Join(dir, nativeHostName+".chromium.json"), filepath.Join(dir, nativeHostName+".firefox.json")
+	return filepath.Join(dir, id.name+".chromium.json"), filepath.Join(dir, id.name+".firefox.json")
 }
 
-// writeManifests writes both manifests for exe.
-func writeManifests(dataDir, exe string) error {
-	c, f, err := nativeManifests(exe)
+// writeManifests writes both manifests of a name for exe.
+func writeManifests(dataDir string, id hostID, exe string) error {
+	c, f, err := nativeManifests(id, exe)
 	if err != nil {
 		return err
 	}
-	cp, fp := manifestFiles(dataDir)
+	cp, fp := manifestFiles(dataDir, id)
 	if err := writeFileAtomic(cp, append(c, '\n'), 0o644); err != nil {
 		return err
 	}
 	return writeFileAtomic(fp, append(f, '\n'), 0o644)
 }
 
-// manifestPointsTo says whether the manifest at p names exe.
-func manifestPointsTo(p, exe string) bool {
+// manifestPointsTo says whether the manifest at p is that of id and names exe.
+func manifestPointsTo(p string, id hostID, exe string) bool {
 	data, err := readLimited(p, 64<<10)
 	if err != nil {
 		return false
 	}
 	var m hostManifest
-	return json.Unmarshal(data, &m) == nil && m.Name == nativeHostName && strings.EqualFold(filepath.Clean(m.Path), filepath.Clean(exe))
+	if json.Unmarshal(data, &m) != nil || m.Name != id.name || !strings.EqualFold(filepath.Clean(m.Path), filepath.Clean(exe)) {
+		return false
+	}
+	return slices.Contains(m.AllowedOrigins, "chrome-extension://"+id.chrome+"/") || slices.Contains(m.AllowedExtensions, id.firefox)
 }
 
 // runNativeHost is the whole program when a browser started it.

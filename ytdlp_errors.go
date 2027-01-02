@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 
@@ -34,7 +34,7 @@ const loginHint = "Log in to the site in your browser, then choose it at \"Login
 var errorRules = []errorRule{
 	{why: "disk", any: []string{"failed to extract entry:", "decompression resulted in return code", "create temporary directory"}, // yt-dlp unpacks itself at every start (unpack.go)
 		msg:  "yt-dlp could not start: there is no room to unpack it",
-		hint: "It needs about 100 MB on the disk VideoCatcher-v2 keeps its data on. Free some space there and try again."},
+		hint: "It needs about 100 MB on the disk VideoCatcher keeps its data on. Free some space there and try again."},
 	{why: "cookies", any: []string{"could not find firefox cookies"},
 		msg: noFirefoxMsg,
 		hint: "Open Firefox there (on a server: on its desktop, as the user the program runs as), sign in to the site and try again. " +
@@ -67,7 +67,7 @@ var errorRules = []errorRule{
 		hint: `Choose "best" or another quality and try again.`},
 	{why: "tools", any: []string{"ffmpeg is not installed", "ffmpeg not found", "ffprobe not found", "ffprobe and ffmpeg not found"},
 		msg:  "FFmpeg is missing for this download",
-		hint: "Click \"Check for updates\" so VideoCatcher-v2 can install it, then try again."},
+		hint: "Click \"Check for updates\" so VideoCatcher can install it, then try again."},
 	{why: "tools", any: []string{"impersonate target", "impersonation dependency", "missing dependencies"},
 		msg:  "The site wants a real browser, and this yt-dlp cannot answer like one",
 		hint: "Click \"Check for updates\" to get the newest yt-dlp, then try again."},
@@ -95,7 +95,7 @@ var errorRules = []errorRule{
 		msg:  "The disk is full",
 		hint: "Free some space or choose another download folder."},
 	{why: "disk", any: []string{"permission denied", "errno 13", "access is denied"},
-		msg:  "VideoCatcher-v2 may not write into the download folder",
+		msg:  "VideoCatcher may not write into the download folder",
 		hint: "Choose another folder, or check that no other program has the file open."},
 	{why: "connection", any: []string{"unable to download webpage", "getaddrinfo failed", "name or service not known", "timed out", "connection reset", "connection refused", "network is unreachable", "temporary failure in name resolution", "ssl", "tunnel connection failed"},
 		msg:  "The site could not be reached",
@@ -125,10 +125,10 @@ func explainYtDlp(errorLines []string, exitErr error) error {
 }
 
 const (
-	noFirefoxMsg = "There is no Firefox with logins on the computer VideoCatcher-v2 runs on"
+	noFirefoxMsg = "There is no Firefox with logins on the computer VideoCatcher runs on"
 
 	signInAgainMsg  = "The site asks for a login, although it got the one of your browser"
-	signInAgainHint = "Open that browser on the computer VideoCatcher-v2 runs on (a server: its desktop), sign in to the site again and look whether the video plays there. Then try again."
+	signInAgainHint = "Open that browser on the computer VideoCatcher runs on (a server: its desktop), sign in to the site again and look whether the video plays there. Then try again."
 )
 
 // withBrowserLogin says it differently when the logins of a browser went
@@ -171,7 +171,7 @@ func ruleFor(text string) *errorRule {
 var wallWords = []string{"cloudflare", "anti-bot", "generic:impersonate"}
 
 const (
-	wallMsg  = "The site checks for a real browser and did not let VideoCatcher-v2 in"
+	wallMsg  = "The site checks for a real browser and did not let VideoCatcher in"
 	wallHint = "Open the page in your browser until it plays, then send the video again with the browser extension right away: " +
 		"it passes along the proof that you got in. If that fails too, tick \"Send the site's login (cookies) along\" there."
 )

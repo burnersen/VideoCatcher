@@ -1,4 +1,4 @@
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -150,9 +150,9 @@ jobs:
       - name: a program and the next version of it
         run: |
           for v in 0.0.1 0.0.2; do
-            go build -trimpath -ldflags "-X main.version=$v -X main.appRepo=http://127.0.0.1:8098" -o "$RUNNER_TEMP/videocatcher-v2-$v" .
+            go build -trimpath -ldflags "-X main.version=$v -X main.appRepo=http://127.0.0.1:8098" -o "$RUNNER_TEMP/videocatcher-$v" .
           done
-      - run: bash linux/tests/server.sh "$RUNNER_TEMP/videocatcher-v2-0.0.1" "$RUNNER_TEMP/videocatcher-v2-0.0.2"
+      - run: bash linux/tests/server.sh "$RUNNER_TEMP/videocatcher-0.0.1" "$RUNNER_TEMP/videocatcher-0.0.2"
 
   windows:
     name: Windows ${{ matrix.part }}
@@ -182,7 +182,7 @@ jobs:
       - name: end to end
         shell: bash
         env:
-          E2E_EXE: dist/videocatcher-v2.exe
+          E2E_EXE: dist/videocatcher.exe
           E2E_PART: ${{ matrix.part }}
           E2E_DIR: ${{ runner.temp }}/e2e
           E2E_NODE_MODULES: ${{ runner.temp }}/pw

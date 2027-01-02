@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+# VideoCatcher (https://github.com/burnersen/VideoCatcher)
 # Copyright (C) 2026 burnersen
 # SPDX-License-Identifier: GPL-3.0-only
 #
@@ -8,7 +8,7 @@
 #
 # The page (wireguard.go) asks for it, as for an update: the program is a
 # normal user and puts the file "wireguard" into REQUESTS, systemd starts
-# "videocatcher-v2 setup phones" as root. The file is one line,
+# "videocatcher setup phones" as root. The file is one line,
 #
 #   ID look | ID add KEY | ID remove KEY
 #
@@ -23,8 +23,8 @@ readonly PHONES_IF="wg-catcher"
 readonly PHONES_CONF="$ROOT/etc/wireguard/$PHONES_IF.conf"
 readonly PHONES_REQUEST="$HELPER_REQUESTS/wireguard"
 readonly PHONES_STATE="$HELPER_DIR/wireguard" # only public keys: everyone may read it
-readonly PHONES_UNIT="videocatcher-v2-wireguard"
-readonly PHONES_FORWARD="$ROOT/etc/systemd/system/wg-quick@$PHONES_IF.service.d/videocatcher-v2.conf"
+readonly PHONES_UNIT="videocatcher-wireguard"
+readonly PHONES_FORWARD="$ROOT/etc/systemd/system/wg-quick@$PHONES_IF.service.d/videocatcher.conf"
 readonly PHONES_MOST=20
 # What went wrong, for the page (its words are in i18n.js).
 readonly PHONES_NO_PACKAGES=10 PHONES_NO_KERNEL=11 PHONES_NO_PLACE=12 PHONES_TOO_MANY=13
@@ -34,7 +34,7 @@ install_phones_helper() {
 $MARKER
 # The page of the program asks for WireGuard by putting this file there.
 [Unit]
-Description=VideoCatcher-v2: WireGuard for phones, asked for on the page
+Description=VideoCatcher: WireGuard for phones, asked for on the page
 
 [Path]
 PathExists=$HELPER_PATH/requests/wireguard
@@ -46,7 +46,7 @@ UNIT_END
 	cat >"$(dirname "$UNIT")/$PHONES_UNIT.service" <<UNIT_END
 $MARKER
 [Unit]
-Description=VideoCatcher-v2: WireGuard for phones, asked for on the page
+Description=VideoCatcher: WireGuard for phones, asked for on the page
 # The page asks every few seconds while it waits for a phone.
 StartLimitIntervalSec=0
 
@@ -123,9 +123,9 @@ phones_address() {
 	local ip
 	ip="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1 || true)"
 	if [[ -z "$ip" ]] || is_private "$ip"; then
-		ip="$(getent ahostsv4 "$VC2_HOST" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
+		ip="$(getent ahostsv4 "$VC_HOST" 2>/dev/null | awk 'NR == 1 { print $1 }' || true)"
 	fi
-	if [[ -z "$ip" ]] || is_private "$ip"; then ip="$VC2_HOST"; fi
+	if [[ -z "$ip" ]] || is_private "$ip"; then ip="$VC_HOST"; fi
 	printf '%s\n' "$ip"
 }
 
@@ -225,7 +225,7 @@ CONF_END
 		phones_fail "$PHONES_NO_KERNEL" "WireGuard does not start on this server."
 	fi
 	# ufw keeps the rule also while it is off.
-	if command -v ufw >/dev/null; then ufw allow "$port/udp" comment "VideoCatcher-v2 WireGuard"; fi
+	if command -v ufw >/dev/null; then ufw allow "$port/udp" comment "VideoCatcher WireGuard"; fi
 	ok "WireGuard runs on port $port (UDP)"
 }
 

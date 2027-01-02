@@ -1,4 +1,4 @@
-// VideoCatcher-v2 (https://github.com/burnersen/videocatcher-v2)
+// VideoCatcher (https://github.com/burnersen/VideoCatcher)
 // Copyright (C) 2026 burnersen
 // SPDX-License-Identifier: GPL-3.0-only
 //
@@ -30,7 +30,7 @@ const popupFor = `
   }`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const firefoxID = "videocatcher-v2@burnersen.de";
+const firefoxID = "videocatcher@burnersen.de";
 
 export async function startChromium({ chromium, ext, profile }) {
   // German: in English the browser would send the very language yt-dlp makes up when it plays one.
