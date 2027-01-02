@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The way from the page to the program: window.go.main.App.<Method>(...)
 // calls the method of the same name in Go (server.go), and

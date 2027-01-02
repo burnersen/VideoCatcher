@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The list of downloads: what a row shows and its buttons; the order, the
 // tabs and the marks are in list.js. This file adds its part to the "ui" object of app.js, which index.html loads

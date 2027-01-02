@@ -109,6 +109,19 @@ It finds them in several ways, because sites hide their videos differently: by t
 
 The extension cannot get around DRM, and it cannot download what a site keeps from you.
 
+## 🔁 From VideoCatcher-v2
+
+Up to 1.0.0-beta.29 this program was called VideoCatcher-v2. **Update now** at the top of its page makes it VideoCatcher, on a PC and on a server, and takes everything along: settings, list, kept logins, password, signed-in devices, phones, the start with the computer. Your videos stay in the folder they are in. If a step fails, everything goes back to where it was and the program goes on under its old name.
+
+- **The browser extension** has to be installed once more, because it has a new name inside, too: **Settings**, **General**, then as [above](#-browser-extension). If yours sends to a server, enter its address again in the new one. Then remove the old one (*VideoCatcher-v2*); until 2 March 2027 it still works.
+- **The command on a server** is `videocatcher` now, for example `sudo videocatcher setup update`.
+- **iPhone:** the button in Safari, the Shortcut and the bookmark go on working. An icon on the home screen gets the new name when you add it again.
+- **Your authenticator app** goes on working under the old name.
+- **The first VideoCatcher** (up to 0.13, a window on Windows) is replaced by this program. What it kept is put aside, not deleted: `%APPDATA%\VideoCatcher-v1` and `%LOCALAPPDATA%\VideoCatcher-v1`; its settings can be taken over in **Settings**, **General**. Do not start it any more, it would write into the folders of this one.
+- The small files as they were before the move are in the folder `before-1.0.0` beside the list ([where its files live](#-where-its-files-live)). Going back to VideoCatcher-v2 is not possible with one click.
+
+Links to the old address on GitHub lead to the new one.
+
 ## 🩹 Repair videos
 
 **Repair videos** at the top of the page looks for faults in videos you already have. Choose videos or a folder (with everything below it), look at the list, tick, **Repair**. The repaired video is a new file beside yours, called `Name (repaired).mp4`; yours is never changed. Nothing is converted: picture and sound are copied as they are, only what the file says about them is put right. So it takes seconds to a few minutes, and no quality is lost.
@@ -235,7 +248,7 @@ bash build.sh 1.2.3                # the programs for Windows and Linux in dist
 
 ## 📜 License
 
-GPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work. yt-dlp (Unlicense), FFmpeg (GPL) and Deno (MIT) are separate programs from their own projects; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+AGPL-3.0-only, see [LICENSE](LICENSE), with a few terms about name and origin: [NOTICE.md](NOTICE.md). Free to use, at home and at work. yt-dlp (Unlicense), FFmpeg (GPL) and Deno (MIT) are separate programs from their own projects; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## 💬 Feedback
 

@@ -1,6 +1,6 @@
 # VideoCatcher (https://github.com/burnersen/VideoCatcher)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Builds and publishes a release. Two ways to start it:
 #
@@ -100,7 +100,14 @@ jobs:
           node extension/player_check.js
 
       - name: build
-        run: bash build.sh "$VERSION"
+        run: |
+          bash build.sh "$VERSION"
+          # Until 2027-03-02 (CLAUDE.md, "The old name") the same files under
+          # the names of before 1.0.0 too: an installed VideoCatcher-v2 looks
+          # for exactly these, and becomes VideoCatcher with them.
+          for f in videocatcher.exe videocatcher-arm64.exe videocatcher-linux-x86_64 videocatcher-linux-aarch64; do
+            cp -p "dist/$f" "dist/${f/videocatcher/videocatcher-v2}"
+          done
 
       # The browser extension, same version. Chrome and Edge load the
       # unpacked folder from the zip; Firefox needs a file signed by Mozilla

@@ -1,6 +1,6 @@
 # VideoCatcher (https://github.com/burnersen/VideoCatcher)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # The whole way, for real (dev-starterkit 06 T14): pages that hide their
 # videos in all the ways sites do (e2e/site.mjs), a browser with the

@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // A notice when somebody tries to get in at the sign-in of a server
 // (tally.go). Nothing is blocked for it: it says what happened and what to

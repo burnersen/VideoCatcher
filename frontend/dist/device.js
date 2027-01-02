@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // What came with the page in the browser: finished videos onto the device
 // that has the page open, playing them there, deleting files, the kept

@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The logic of the page. Plain JavaScript: no framework, no npm, no build
 // step. More parts of "ui" are in jobs.js, list.js, settings.js, repair.js,

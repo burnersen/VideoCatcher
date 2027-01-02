@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The words of the page in English and German. Every text the page shows
 // comes from here; elements with data-i18n="key" get theirs on start.
@@ -558,6 +558,14 @@ const texts = {
     "cat.updates.hint": "Version, look for new ones",
     "cat.log": "Activity",
     "cat.log.hint": "Look at it and delete it",
+    "cat.about": "About VideoCatcher",
+    "cat.about.hint": "License and source code",
+    "about.free": "Free software under the GNU AGPL, version 3. You may use it, at home and at work, change it and pass it on. It comes without any warranty.",
+    "about.terms": "Whoever passes it on or runs a changed version for others keeps this license, shows the source code and names where it comes from. A changed version needs a name of its own.",
+    "about.source": "Source code of this version",
+    "about.license": "License",
+    "about.notice": "Name and origin",
+    "about.parts": "Parts of other projects",
     "set.back": "Back",
     "set.kept": "Saved",
     "set.atOnce": "Every change counts at once, there is nothing to save.",
@@ -1126,6 +1134,14 @@ const texts = {
     "cat.updates.hint": "Version, nach neuen suchen",
     "cat.log": "Verlauf",
     "cat.log.hint": "Ansehen und löschen",
+    "cat.about": "Über VideoCatcher",
+    "cat.about.hint": "Lizenz und Quellcode",
+    "about.free": "Freie Software unter der GNU AGPL, Version 3. Du darfst sie benutzen, privat und im Beruf, ändern und weitergeben. Ohne jede Gewähr.",
+    "about.terms": "Wer sie weitergibt oder eine geänderte Version für andere betreibt, behält diese Lizenz, zeigt den Quellcode und nennt die Herkunft. Eine geänderte Version braucht einen eigenen Namen.",
+    "about.source": "Quellcode dieser Version",
+    "about.license": "Lizenz",
+    "about.notice": "Name und Herkunft",
+    "about.parts": "Teile aus anderen Projekten",
     "set.back": "Zurück",
     "set.kept": "Gespeichert",
     "set.atOnce": "Jede Änderung gilt sofort, du musst nichts speichern.",

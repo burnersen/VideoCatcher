@@ -12,11 +12,11 @@
 [![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#-voraussetzungen)
 [![Linux x86_64 | ARM64](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-E95420?logo=linux&logoColor=white)](#-voraussetzungen)
 [![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](MANUAL.md#-building-it-yourself)
-[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#-lizenz)
+[![License: AGPLv3](https://img.shields.io/badge/License-AGPLv3-blue)](#-lizenz)
 
 **[⬇️ Neuestes Release herunterladen](https://github.com/burnersen/VideoCatcher/releases/latest)** · **[☕ Spendier mir einen Kaffee](https://ko-fi.com/burnersen)**
 
-*Kostenlos für alle, privat und im Beruf. Open Source unter der [GPLv3](#-lizenz).*
+*Kostenlos für alle, privat und im Beruf. Open Source unter der [AGPLv3](#-lizenz).*
 
 <img src="docs/screenshot.png" alt="Die Seite von VideoCatcher: oben ein Feld für den Link, darunter die Tabelle der Downloads mit Größe, Fortschritt und Tempo, die laufenden zuerst, und unten der Tempo-Regler" width="860">
 
@@ -28,7 +28,7 @@
 
 ---
 
-> **Stand:** der Nachfolger von [VideoCatcher](https://github.com/burnersen/VideoCatcher), das nur unter Windows läuft. Er hat eigene Einstellungen und eine eigene Erweiterung, beide können also gleichzeitig installiert sein. Jede Änderung wird unter Windows und Linux getestet.
+> **Neuer Name:** Bis 1.0.0-beta.29 hieß dieses Programm **VideoCatcher-v2**. Jetzt ist es VideoCatcher, und **Jetzt aktualisieren** auf seiner Seite nimmt alles mit: Einstellungen, Liste, Anmeldungen und Passwort, am PC und auf dem Server. Nur die Browser-Erweiterung muss einmal neu installiert werden ([so geht es](MANUAL.md#-from-videocatcher-v2), Englisch). Es löst auch das erste VideoCatcher (bis 0.13) ab, das als [VideoCatcher-v1](https://github.com/burnersen/VideoCatcher-v1) ohne neue Versionen stehen bleibt.
 
 ## ⚡ 30 Sekunden, ohne Anleitung
 
@@ -110,7 +110,7 @@ VideoCatcher ist kostenlose Hobby-Software, bereitgestellt wie sie ist, ohne jed
 
 ## 📜 Lizenz
 
-GPL-3.0-only, siehe [LICENSE](LICENSE). Kostenlos nutzbar, privat und im Beruf. yt-dlp (Unlicense), FFmpeg (GPL) und Deno (MIT) sind eigene Programme aus eigenen Projekten, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+AGPL-3.0-only, siehe [LICENSE](LICENSE), mit ein paar Zusätzen zu Name und Herkunft: [NOTICE.md](NOTICE.md). Kostenlos nutzbar, privat und im Beruf. Wer es weitergibt oder eine geänderte Version für andere betreibt, behält die Lizenz, zeigt den Quellcode, sagt, woher es kommt, und gibt ihm einen eigenen Namen. yt-dlp (Unlicense), FFmpeg (GPL) und Deno (MIT) sind eigene Programme aus eigenen Projekten, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## 💬 Rückmeldung
 

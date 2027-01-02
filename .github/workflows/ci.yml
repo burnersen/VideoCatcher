@@ -1,6 +1,6 @@
 # VideoCatcher (https://github.com/burnersen/VideoCatcher)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Checks every pull request and main after a merge; a branch without a pull
 # request is not checked, or everything would run twice. A change of texts
@@ -118,8 +118,42 @@ jobs:
       - uses: ./.github/actions/packages
         with:
           packages: shellcheck caddy
-      - run: shellcheck -x -S warning build.sh linux/setup.sh linux/wireguard.sh linux/tests/*.sh repair/compare.sh
+      - run: shellcheck -x -S warning build.sh linux/setup.sh linux/wireguard.sh linux/tests/*.sh .github/ci/*.sh repair/compare.sh
       - run: bash linux/tests/setup_test.sh
+      - run: bash linux/tests/rename_test.sh
+
+  # 1.0.0-beta.29, the last VideoCatcher-v2, becomes this version, as the
+  # user's update does it (until 2027-03-02, CLAUDE.md "The old name").
+  move:
+    name: move from VideoCatcher-v2 (${{ matrix.what }})
+    runs-on: ${{ matrix.what == 'Windows' && 'windows-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [server, Linux, Windows]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: ./.github/actions/packages
+        if: matrix.what == 'server'
+        with:
+          packages: caddy
+      - name: a server
+        if: matrix.what == 'server'
+        run: bash .github/ci/server-move.sh
+      - name: a computer
+        if: matrix.what != 'server'
+        shell: bash
+        env:
+          FILE: ${{ matrix.what == 'Windows' && 'videocatcher-v2.exe' || 'videocatcher-v2-linux-x86_64' }}
+        run: |
+          bash .github/ci/old-release.sh "$PWD/../old" "$FILE"
+          old="$PWD/../old/$FILE"
+          [ "$RUNNER_OS" != Windows ] || old=$(cygpath -w "$old")
+          VIDEOCATCHER_TEST_OLD="$old" go test -count=1 -v -run TestLiveMoveFromBeta .
 
   windows:
     runs-on: windows-latest

@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // Checks of the page logic, without a browser: node app_check.js
 "use strict";
@@ -1105,6 +1105,23 @@ check("counts with paused", x.el("tabs").innerHTML.includes('Lädt <span class="
     check("the end is said", x.el("ended").hidden === false);
     x.events.online(true);
     check("a new start takes the note away", x.el("ended").hidden === true);
+  }
+
+  // "About VideoCatcher": the license wants the source of exactly this version
+  // within reach of everybody who uses the page, from afar too.
+  {
+    const b = backend();
+    const first = b.Initial;
+    b.Initial = async () => Object.assign(await first(), { version: "1.2.3", remote: true, server: true });
+    const x = loadPage(b);
+    await x.docListeners.DOMContentLoaded();
+    x.ui.openSettings("about");
+    check("about: open, also from afar", x.el("page-about").hidden === false && x.el("cat-about").hidden !== true);
+    check("about: the source of exactly this version", x.el("about-source").href === "https://github.com/burnersen/VideoCatcher/tree/v1.2.3", x.el("about-source").href);
+    check("about: license and origin", /\/v1\.2\.3\/LICENSE$/.test(x.el("about-license").href) && /\/v1\.2\.3\/NOTICE\.md$/.test(x.el("about-notice").href));
+    x.ui.init.version = "0.0.0-dev";
+    x.ui.showAbout();
+    check("about: a build of one's own leads to main", x.el("about-source").href.endsWith("/tree/main"), x.el("about-source").href);
   }
 
   // Videos sent by the bookmark: read from the address, shown, sent on a tap only.

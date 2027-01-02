@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- VideoCatcher (https://github.com/burnersen/VideoCatcher)
-     Copyright (C) 2026 burnersen
-     SPDX-License-Identifier: GPL-3.0-only -->
+     Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+     SPDX-License-Identifier: AGPL-3.0-only -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -239,6 +239,7 @@
       <button type="button" id="cat-account" data-cat="account" data-icon="user"><span><span data-i18n="cat.account"></span><small data-i18n="cat.account.hint"></small></span></button>
       <button type="button" id="cat-updates" data-cat="updates" data-icon="refresh"><span><span data-i18n="cat.updates"></span><small data-i18n="cat.updates.hint"></small></span></button>
       <button type="button" id="cat-log" data-cat="log" data-icon="clock"><span><span data-i18n="cat.log"></span><small data-i18n="cat.log.hint"></small></span></button>
+      <button type="button" id="cat-about" data-cat="about" data-icon="info"><span><span data-i18n="cat.about"></span><small data-i18n="cat.about.hint"></small></span></button>
     </nav>
     <div id="set-main" class="set-main">
       <div class="set-top"><button id="set-back" type="button" class="ghost short" data-icon="left"><span data-i18n="set.back"></span></button>
@@ -513,6 +514,21 @@
         <p id="log-empty" class="muted" data-i18n="log.empty" hidden></p>
         <p class="two"><button id="clear-log" type="button" class="ghost" data-i18n="log.clear"></button>
           <button id="open-log" type="button" class="ghost" data-i18n="log.openLog"></button></p>
+      </section>
+      <!-- The license asks for this page (section 13 of the AGPL: whoever uses the program gets its source;
+           NOTICE.md: it stays in changed versions, which add "Based on VideoCatcher by burnersen"). -->
+      <section id="page-about">
+        <div class="box about">
+          <p><b>VideoCatcher <span id="about-version"></span></b><br>Copyright © 2026 burnersen</p>
+          <p data-i18n="about.free"></p>
+          <p class="hint-small" data-i18n="about.terms"></p>
+          <ul>
+            <li><a id="about-source" target="_blank" rel="noopener noreferrer" data-i18n="about.source"></a></li>
+            <li><a id="about-license" target="_blank" rel="noopener noreferrer" data-i18n="about.license"></a></li>
+            <li><a id="about-notice" target="_blank" rel="noopener noreferrer" data-i18n="about.notice"></a></li>
+            <li><a id="about-parts" target="_blank" rel="noopener noreferrer" data-i18n="about.parts"></a></li>
+          </ul>
+        </div>
       </section>
       <p id="set-at-once" class="hint-small" data-i18n="set.atOnce"></p>
     </div>

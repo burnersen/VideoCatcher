@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # VideoCatcher (https://github.com/burnersen/VideoCatcher)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Turns an Ubuntu or Debian server into a VideoCatcher server: the program
 # runs as a service and is reached from every device at a host name of your

@@ -12,10 +12,10 @@
 [![Windows x64 | ARM64](https://img.shields.io/badge/Windows-10%2F11%20x64%20%7C%20ARM64-0078D6?logo=windows)](#-requirements)
 [![Linux x86_64 | ARM64](https://img.shields.io/badge/Linux-x86__64%20%7C%20ARM64-E95420?logo=linux&logoColor=white)](#-requirements)
 [![Made with Go](https://img.shields.io/badge/Made%20with-Go-00ADD8?logo=go)](MANUAL.md#-building-it-yourself)
-[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#-license)
+[![License: AGPLv3](https://img.shields.io/badge/License-AGPLv3-blue)](#-license)
 **[⬇️ Download the latest release](https://github.com/burnersen/VideoCatcher/releases/latest)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
 
-*Free for everyone, at home or at work. Open source under the [GPLv3](#-license).*
+*Free for everyone, at home or at work. Open source under the [AGPLv3](#-license).*
 
 <img src="docs/screenshot.png" alt="The page of VideoCatcher: a field for the link at the top, below it the table of the downloads with size, progress and speed, the running ones first, and the speed slider at the bottom" width="860">
 
@@ -31,8 +31,10 @@
 
 ---
 
-> **Status:** the successor of [VideoCatcher](https://github.com/burnersen/VideoCatcher), which runs on Windows only. It has its own
-> settings and its own extension, so both can be installed at the same time. Every change is tested on Windows and Linux.
+> **New name:** up to 1.0.0-beta.29 this program was called **VideoCatcher-v2**. It is VideoCatcher now, and **Update now** on its page takes
+> everything along: settings, list, logins and password, on a PC and on a server. Only the browser extension has to be installed once
+> more ([what to do](MANUAL.md#-from-videocatcher-v2)). It also takes the place of the first VideoCatcher (up to 0.13), which goes on as
+> [VideoCatcher-v1](https://github.com/burnersen/VideoCatcher-v1) without new versions.
 
 ## ⚡ 30 seconds, no manual
 
@@ -114,7 +116,7 @@ VideoCatcher is free hobby software, provided "as is", without any warranty, at 
 
 ## 📜 License
 
-GPL-3.0-only, see [LICENSE](LICENSE). Free to use, at home and at work. yt-dlp (Unlicense), FFmpeg (GPL) and Deno (MIT) are separate programs from their own projects; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+AGPL-3.0-only, see [LICENSE](LICENSE), with a few terms about name and origin: [NOTICE.md](NOTICE.md). Free to use, at home and at work. Whoever passes it on or runs a changed version for others keeps the license, shows the source code, says where it comes from and gives it a name of its own. yt-dlp (Unlicense), FFmpeg (GPL) and Deno (MIT) are separate programs from their own projects; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## 💬 Feedback
 

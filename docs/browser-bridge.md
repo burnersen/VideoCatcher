@@ -42,9 +42,9 @@ and needs no administrator rights; turning the setting off removes it.
 The extension (`extension/`, for Firefox, Chrome and Edge) talks to a helper
 through the browser's [native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging).
 The helper is the program itself, started by the browser without a page (`nativehost.go`). The browser starts it only for the extension named
-in the helper's manifest (Chrome and Edge: ID `nkaiggjbpiodjfgfnndjfdfjaebmknkl`,
+in the helper's manifest (Chrome and Edge: ID `lmloindgceipinokjbodjgcbfmihmlhd`,
 fixed by the `key` in the extension's manifest; Firefox:
-`videocatcher@burnersen.de`); the extension needs no network port. (VideoCatcher opens
+`videocatcher@burnersen.de`; until 2 March 2027 also the extension of VideoCatcher-v2, which has names of its own); the extension needs no network port. (VideoCatcher opens
 two on 127.0.0.1: its page, which answers nobody without its key, and the relay for the
 speed slider for yt-dlp only, with a password that is new at every start. README, "What it does on the network".)
 

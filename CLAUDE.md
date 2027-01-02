@@ -13,12 +13,12 @@ Applies to every AI working here (`AGENTS.md` points here). This file is public:
 
 | | |
 |---|---|
-| Purpose | The successor of VideoCatcher (Windows only) for Windows and Linux, also as a server for PC and phone. A modern page and download manager for yt-dlp: catch videos from almost any site, by link or straight from the browser |
+| Purpose | VideoCatcher (until 1.0.0-beta.29 VideoCatcher-v2, see "The old name") for Windows and Linux, also as a server for PC and phone. A modern page and download manager for yt-dlp: catch videos from almost any site, by link or straight from the browser |
 | Visibility | public (GitHub Actions cost nothing here) |
 | Language of code, comments, commits, docs | English |
 | Language of the user interface | German and English (switchable) |
 | Platforms | Windows and Linux, x64 and ARM64: one program file each, running in the background; its page opens in the browser. Linux also as a server (`linux/setup.sh`) |
-| License | GPL-3.0-only |
+| License | AGPL-3.0-only since 1.0.0, with the additional terms of `NOTICE.md` (name and origin); `repair/` stays GPL-3.0-only |
 
 ## Commands
 
@@ -32,11 +32,31 @@ node extension/player_check.js      # the same for the harder cases and recordin
 node e2e/run.mjs [case ...]         # the whole way with a real browser, yt-dlp and FFmpeg (see "End to end")
 node e2e/passkey.mjs                # signing in with a passkey, the real program and Chromium
 node extension/build.js 1.2.3       # builds extension/dist/chromium and extension/dist/firefox
+bash linux/tests/rename_test.sh     # a server of before 1.0.0 gets its names of today, or everything goes back
 bash linux/tests/setup_test.sh      # the setup of a server without changing the computer; the real one: linux/tests/server.sh (only in CI)
 bash build.sh 1.2.3 [TARGET ...]    # the four programs into dist
 ```
 
 Release: write `.github/release-notes/1.2.3.md`, merge, then start "Release > Run workflow" with the version (or push the tag `v1.2.3`). Program and extension have the same version, except a `-beta.N` (extension 0.100.N, see `release.yml`). `releases/latest` never leads to a pre-release.
+
+## The old name (until 2027-03-02)
+
+Until 1.0.0-beta.29 the program was called **VideoCatcher-v2** (repository `burnersen/videocatcher-v2`), since 1.0.0 it is **VideoCatcher**; the first one (Windows only, up to 0.13, repository now `burnersen/VideoCatcher-v1`) is retired. The user wanted no leftovers of "v2", also not inside, an update that moves everything by itself, and two months with both names: **2027-01-02 to 2027-03-02**. Do not remove any of this before that day, and after it only with the user's okay.
+
+How it works: the update puts the new program in the place of the old one; there it answers `-version` with the old name (`spokenName`), or the old one would refuse it. Its first start moves folders, start entries, links and its own file (`oldname.go`, `goon_*.go`, `rename.go` from the kit: renamed, never copied, the small files kept in `before-1.0.0`, all of it taken back when a step fails). On Windows the folders `VideoCatcher` of the first one go aside first (`VideoCatcher-v1`). On a server `linux/setup.sh` does it as root (section "The name of before 1.0.0": a journal in `/var/lib/videocatcher-move`, `undo_rename` after any failure, `sweep_old_name` for what the old script still used), and the program itself leaves it alone.
+
+What keeps both names alive, and what becomes of it after 2027-03-02:
+
+| What | After the day |
+|---|---|
+| Every release also has `videocatcher-v2.exe`, `-arm64.exe`, `-linux-x86_64`, `-linux-aarch64`: older versions look for exactly these (`release.yml`, "build") | may go; who updates later takes the new file by hand |
+| The job `move` in `ci.yml`, `.github/ci/`, `oldname_live_test.go`: beta 29 becomes this version, on a server, Linux and Windows | goes with the file names above |
+| The extension of before: second entry of `hostIDs` (`nativehost.go`), its origin in `extension.go` | may go |
+| The note in README.md and README.de.md, "From VideoCatcher-v2" in MANUAL.md | may go |
+| The move itself: `oldname.go`, `goon_*.go`, the section in `linux/setup.sh`, `linux/tests/rename_test.sh`, `vc2-sort` in `list.js`, `/videocatcher-v2.user.js`, the scheme `videocatcher-v2://` | better stays longer, it costs nothing: somebody always updates late |
+| Logins sealed by Windows under the old label (`seal_windows.go`) | **stays for good** |
+
+**Never make a repository named `videocatcher-v2` again**: GitHub leads the old address here only as long as there is none.
 
 ## Structure
 
@@ -75,7 +95,8 @@ See the head comment in `main.go` (list of all files). `queue.go` is the downloa
 - `Restart` in `page.go` (beta 29, the user's okay of 02.01.2027: no terminal needed when something hangs): also from afar. A desktop starts its own file with `--after-update`, a service only ends and systemd starts it again. A double click must start one, not two. `TestRestartOnAServer`, `TestUpdateWithRealPrograms`, `linux/tests/server.sh`. A question of `twice` belongs to one button (its id is in the key).
 - `passkeydoor.go`, `passkey.go` (beta 24, the user's wish and choice: a passkey takes the place of password and code): `passkey.go` does the checks with the standard library alone, **the same file as in CryptCentral (`internal/access/passkey.go`), a change goes into both**. Making one asks for password and code. Nothing slows passkeys down: nobody can guess one, and a device goes on offering a deleted one. `secondOff` (the phone is gone) deletes them too. `passkey.js` serves the sign-in page and the settings, so it is a public file. `passkeydoor_test.go`, `e2e/passkey.mjs` (the device played by Chromium).
 - Linux: `tray_other.go` (fyne systray, no cgo), notifications, sleep and staying awake over D-Bus (`desktop_other_test.go` plays the desktop), `install_other.go` (`install`, `setup`, `uninstall`), `linux/setup.sh` (modelled on CryptCentral's; its line goes to the very top of the Caddyfile, or CryptCentral's setup would write the file anew, which looks at the first line).
-- Own names everywhere (`appinfo.go`: folders, scheme `videocatcher://`, helper, extension IDs), so both VideoCatchers can be installed; `oldsettings.go` takes the old settings over on a click. `plugin/` and `repair/` are the same as in VideoCatcher, byte for byte: a change goes into all of them.
+- Names: `appinfo.go` (folders, scheme `videocatcher://`, helper, extension IDs: since 1.0.0 those of the first VideoCatcher, whose place it takes); `oldsettings.go` takes the settings of the first one over on a click. `plugin/` and `repair/` also lie in `burnersen/VideoCatcher-v1`, which gets no changes any more; `plugin/` is kept **here** now (CryptCentral imports it), `repair/` is shared with CryptCentral and ShrinkForge.
+- The license (1.0.0, the user's wish of 02.01.2027, as CryptCentral): AGPL-3.0-only, because it also runs as a server for others, with terms under its section 7 in `NOTICE.md`. A new file gets the header of the others (the line *name and origin: NOTICE.md* ties the terms to it). *About VideoCatcher* in the settings (`showAbout` in `settings.js`) leads to the source of exactly this version: **it must stay reachable for everybody who is signed in.** Code of others comes in only under a license that fits the AGPL.
 
 **The program, since when** (up to 0.13 in VideoCatcher; where it says window, it is the page now):
 - 0.3.0: `speed.go`, the speed slider, a small proxy on 127.0.0.1 only with a password per start that only yt-dlp gets (`--proxy`); the only open port. `names.go` tidies file names, `afterall.go` does "when all are done", `tray_windows.go` the icon (plain Win32). Paused jobs keep their parts in `partial\<job>`.

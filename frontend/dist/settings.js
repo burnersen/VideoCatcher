@@ -1,6 +1,6 @@
 // VideoCatcher (https://github.com/burnersen/VideoCatcher)
-// Copyright (C) 2026 burnersen
-// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+// SPDX-License-Identifier: AGPL-3.0-only
 //
 // The settings: what they are about on the left, one page of them on the
 // right. A phone shows first the one, then the other. Every change counts at
@@ -10,7 +10,9 @@
 
 /* global t, ui */
 
-const pages = ["downloads", "general", "logins", "phone", "account", "updates", "log"];
+const pages = ["downloads", "general", "logins", "phone", "account", "updates", "log", "about"];
+// A changed version names its own repository here (NOTICE.md).
+const home = "https://github.com/burnersen/VideoCatcher";
 const lookWait = 90000; // then the look for updates counts as over
 
 Object.assign(ui, {
@@ -84,9 +86,22 @@ Object.assign(ui, {
     this.showPhones();
     this.el("cat-phone").hidden = !this.remote;
     this.el("cat-account").hidden = !this.remote && !this.init.server;
+    this.showAbout();
     this.showPage(page || this.page);
     if (!page) this.el("settings").classList.remove("in");
     this.el("settings").showModal();
+  },
+
+  // showAbout leads to the source of exactly this version; a build of one's
+  // own has no tag.
+  showAbout() {
+    const v = this.init.version;
+    const at = /^[1-9]\d*\.\d+\.\d+/.test(v) ? "v" + v : "main";
+    this.el("about-version").textContent = v;
+    this.el("about-source").href = home + "/tree/" + at;
+    for (const [id, file] of [["license", "LICENSE"], ["notice", "NOTICE.md"], ["parts", "THIRD_PARTY_NOTICES.md"]]) {
+      this.el("about-" + id).href = home + "/blob/" + at + "/" + file;
+    }
   },
 
   showPage(page) {

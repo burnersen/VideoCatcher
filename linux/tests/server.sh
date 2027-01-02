@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # VideoCatcher (https://github.com/burnersen/VideoCatcher)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # The whole setup of a server, for real: packages, service, Caddy, sign-in,
 # a download with the logins of the user's Firefox, the way to the device,

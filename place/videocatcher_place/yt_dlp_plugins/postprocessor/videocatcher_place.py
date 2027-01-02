@@ -1,6 +1,6 @@
 # VideoCatcher (https://github.com/burnersen/VideoCatcher)
-# Copyright (C) 2026 burnersen
-# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 burnersen (name and origin: NOTICE.md)
+# SPDX-License-Identifier: AGPL-3.0-only
 #
 # Hands a finished film to VideoCatcher while it is still in the folder
 # for unfinished parts (place.go). The program looks at it, repairs it, gives
